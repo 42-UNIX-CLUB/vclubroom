@@ -1,12 +1,14 @@
+import { readdirSync } from "node:fs";
 import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
 
-const FEATURES = [
-  "auth", "discovery", "clubs", "membership", "groups", "spaces", "forum",
-  "chat", "media", "calendar", "notifications", "history", "admin", "support", "platform", "developer",
-];
+// Every folder in src/features is a feature. Read them rather than listing them: a hand-kept list missed "support"
+// (E17) and then "platform" (E19), and a feature missing from it could be deep-imported without a lint error.
+const FEATURES = readdirSync(`${import.meta.dirname}/src/features`, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
 
 export default [
   { ignores: ["dist", "src/shared/api/schema.d.ts"] },
