@@ -4,7 +4,7 @@
 
 ## 1. Repository layout and golden rules
 
-- **Repository:** [`42-UNIX-CLUB/vclubroom`](https://github.com/42-UNIX-CLUB/vclubroom), private. Until the hackathon ended (2026-10-19), this code lived in `UNIX_CLUB/` of the hackathon repository `megyant/Hackathon_SA_2026`. That copy stays as the submission; its history was kept here, with the paths moved to the root.
+- **Repository:** [`42-UNIX-CLUB/vclubroom`](https://github.com/42-UNIX-CLUB/vclubroom), public. Until the hackathon ended (2026-10-19), this code lived in `UNIX_CLUB/` of the hackathon repository `megyant/Hackathon_SA_2026`. That copy stays as the submission; its history was kept here, with the paths moved to the root.
 - **Integration branch:** **`main`**. It must always build and be demo-able: releases are tagged from it, and the demo server can still build and deploy it directly (`deploy/deploy.sh`).
 - **`main` changes only through squash-merged PRs.** Never push to it directly; the `pre-push` hook enforces this.
 - **Backlog:** [`vclubroom/vclubroom`](https://tickets.ensui.dev/vclubroom/vclubroom) in our Forgejo (E18): epics, stories, tasks, bugs and chores, each an issue titled with its ID (`E04-S01 · …`). A story depends on its tasks and an epic on its stories, so they show their state and close after them. The GitHub Project is no longer updated.
@@ -151,7 +151,7 @@ flowchart LR
 5. **Merge:** **Squash and merge** (D-38). Check that GitHub's proposed commit title is still your PR title.
 6. **After merge:** delete the branch, then close the Forgejo issue with a comment linking the PR. Its story or epic can close once all it depends on is closed. If backend DTOs changed, the merger regenerates frontend types in a follow-up `build(<ID>): regenerate api types` commit (§6.3).
 
-> **No branch protection:** GitHub Free has no protected branches or rulesets for private repositories, so the rules above are conventions, backed by the local hooks (§5). The repository only allows squash merging (Settings → General → Pull Requests). To squash locally instead:
+> **No branch protection:** `main` has no protection rule or ruleset on GitHub, so the rules above are conventions, backed by the local hooks (§5). The repository only allows squash merging (Settings → General → Pull Requests). To squash locally instead:
 > ```bash
 > git switch main && git pull
 > git merge --squash feat/E04-S01-club-creation-request
