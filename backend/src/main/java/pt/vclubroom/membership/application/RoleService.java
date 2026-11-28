@@ -97,14 +97,15 @@ public class RoleService {
     }
 
     /**
-     * A member's custom roles become exactly roleIds; their Owner and Member roles stay as they are. Only roles you
-     * add count against your permissions: taking one away is never an escalation.
+     * A member's custom roles become exactly roleIds; their Owner and Member roles stay as they are. You need every
+     * permission the member already holds (BR-14b), and every permission of the roles you add (BR-14).
      */
     @Transactional
     public Set<UUID> assign(Actor actor, UUID clubId, UUID userId, Set<UUID> roleIds) {
         authorization.require(clubId, actor, ClubPermission.ROLE_MANAGE);
         Membership member = memberships.findActive(clubId, userId)
             .orElseThrow(() -> new NotFoundException("MEMBER_NOT_FOUND", "This person is not a member of the club."));
+        MemberRank.ensureNotAbove(authorization, roles, clubId, actor, userId);
         Map<UUID, ClubRole> clubRoles = roles.findByClubIdOrderByPositionAsc(clubId).stream()
             .collect(Collectors.toMap(ClubRole::id, Function.identity()));
         if (!roleIds.stream().allMatch(id -> clubRoles.containsKey(id) && !clubRoles.get(id).isSystem())) {

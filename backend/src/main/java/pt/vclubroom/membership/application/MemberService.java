@@ -57,7 +57,7 @@ public class MemberService {
     /**
      * MEMBER_REMOVE ends someone else's membership (their history stays). Owners are never removed this way (BR-05):
      * an admin first takes the ownership away (D-22). The Owner role row is locked, as for every ownership change,
-     * so the member cannot become an owner in between.
+     * so the member cannot become an owner in between. Nor are members who hold a permission you lack (BR-14b).
      */
     @Transactional
     public void remove(Actor actor, UUID clubId, UUID userId) {
@@ -68,6 +68,7 @@ public class MemberService {
         if (owner.filter(role -> member.holds(role.id())).isPresent()) {
             throw new ForbiddenException("CANNOT_REMOVE_OWNER", "Owners cannot be removed. An admin can take their ownership away first.");
         }
+        MemberRank.ensureNotAbove(authorization, roles, clubId, actor, userId);         // BR-14b
         Instant now = clock.instant();
         member.remove(actor.userId(), now);
         events.publishEvent(new MemberLeft(clubId, userId, member.id(), "REMOVED", actor.userId(), now));
