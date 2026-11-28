@@ -136,6 +136,10 @@ app:
   public-url: ${APP_PUBLIC_URL:http://localhost:5173}
   release-notes:
     file: ${RELEASE_NOTES_FILE:../deploy/release-notes/changelog.json}   # written by deploy.sh (E19-S03); none: no changelog
+  two-factor:
+    # E23: 32 random bytes in base64 (openssl rand -base64 32) to encrypt authenticator secrets. Empty: the second
+    # factor is unavailable. Changing it makes every set-up authenticator unusable: keep it with the backups.
+    key: ${APP_TWO_FACTOR_KEY:}
   admin:
     # Comma-separated 42 logins that receive ROLE_ADMIN at login (R-09 bootstrap)
     bootstrap-logins: ${APP_ADMIN_BOOTSTRAP_LOGINS:}

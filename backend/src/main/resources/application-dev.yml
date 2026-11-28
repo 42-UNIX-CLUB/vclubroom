@@ -12,3 +12,9 @@ logging:
 springdoc:
   swagger-ui:
     enabled: true
+
+# A fixed key so authenticators set up in development keep working across restarts. Development only: production
+# takes APP_TWO_FACTOR_KEY from .env.
+app:
+  two-factor:
+    key: ${APP_TWO_FACTOR_KEY:ZGV2ZWxvcG1lbnQtb25seS10d28tZmFjdG9yLWtleSE=}

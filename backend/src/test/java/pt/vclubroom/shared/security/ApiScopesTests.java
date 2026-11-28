@@ -34,6 +34,8 @@ class ApiScopesTests {
         assertThat(ApiScopes.required("POST", "/api/auth/login")).isEmpty();
         assertThat(ApiScopes.required("PUT", "/api/me/password")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/me/tokens")).isEmpty();
+        assertThat(ApiScopes.required("GET", "/api/me/two-factor")).isEmpty();
+        assertThat(ApiScopes.required("DELETE", "/api/me/two-factor")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/brand-new")).isEmpty();        // until it is given an area
     }
 

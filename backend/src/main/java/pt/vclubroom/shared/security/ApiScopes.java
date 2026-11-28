@@ -12,14 +12,14 @@ import org.springframework.web.util.pattern.PathPatternParser;
 /**
  * The scope an API request needs when it comes with a token (E20-S01): the area of its path, read for GET and HEAD,
  * write for anything else. A path without an area is refused to tokens: the admin console, logging in, passwords,
- * the management of tokens and apps themselves, and any new endpoint until it is given an area here.
+ * the management of tokens and apps themselves, the second factor, and any new endpoint until it is given an area here.
  */
 public final class ApiScopes {
 
     /** Never with a token, whatever its scopes. */
     private static final List<PathPattern> NOT_FOR_TOKENS = patterns(
-        "/api/admin/**", "/api/auth/**", "/api/me/password", "/api/me/tokens/**", "/api/me/apps/**",
-        "/api/me/authorized-apps/**", "/api/oauth/**");
+        "/api/admin/**", "/api/auth/**", "/api/me/password", "/api/me/two-factor/**", "/api/me/tokens/**",
+        "/api/me/apps/**", "/api/me/authorized-apps/**", "/api/oauth/**");
 
     /** The first match wins: specific paths before the general ones. */
     private static final List<Map.Entry<PathPattern, ApiArea>> AREAS = Stream.of(
