@@ -4,6 +4,7 @@ import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
 import { NotificationBell } from "@/features/notifications";
 import { SiteFooter } from "@/features/platform";
+import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 import { buttonVariants } from "@/shared/ui/button";
 import { navLinkClass } from "./navLinkClass";
@@ -23,14 +24,14 @@ export function AppLayout() {
         <PostLoginRedirect />
         <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 sm:gap-2">
-            <Link to="/" className="mr-2 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
+            <Link to="/" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
               <img src="/duck-no-border.svg" alt="" className="size-6" />
               <span className="sr-only sm:not-sr-only">Virtual Clubroom</span>
             </Link>
-            <nav className="flex items-center gap-1" aria-label="Main">
-              <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
-              {me && <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>}
-              {me?.admin && <NavLink to="/admin" className={navLinkClass}>Admin</NavLink>}
+            <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Main">
+              <NavLink to="/clubs" className={topNavLinkClass}>Clubs</NavLink>
+              {me && <NavLink to="/calendar" className={topNavLinkClass}>Calendar</NavLink>}
+              {me?.admin && <NavLink to="/admin" className={topNavLinkClass}>Admin</NavLink>}
             </nav>
             <div className="ml-auto flex items-center gap-1">
               {me ? (
@@ -54,6 +55,11 @@ export function AppLayout() {
       </div>
     </RealtimeProvider>
   );
+}
+
+/** Top bar links: tighter on phones, so an admin's three links, the bell and the account menu fit in 320 px. */
+function topNavLinkClass(state: { isActive: boolean }) {
+  return cn(navLinkClass(state), "px-1.5 sm:px-3");
 }
 
 /** The page title after each navigation (not the first page): pages set it as they render (usePageTitle). */
