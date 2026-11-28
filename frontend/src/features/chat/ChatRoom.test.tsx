@@ -7,6 +7,7 @@ import { ChatRoom, type ChatChannel } from "./ChatRoom";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/features/media/uploadMedia", () => ({ uploadMedia: vi.fn(() => Promise.resolve("m-1")) }));
 const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));
 vi.mock("@/shared/realtime/RealtimeProvider", () => ({
   useTopic: (destination: string | null, handler: (envelope: { type: string; payload: unknown }) => void) => {
@@ -116,5 +117,24 @@ describe("ChatRoom", () => {
     renderRoom({ id: "ch2", canWrite: false, currentEra: 1 });
     await waitFor(() => expect(bodies()).toEqual(["second", "third"]));
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+  });
+
+  it("sends a photo without text once it has uploaded, and shows attachments in the history", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [
+      { ...message(2, ""), media: [{ id: "m-0", kind: "IMAGE", url: "/media/board.png" }] },
+    ], nextBefore: null } } as never);
+    vi.mocked(api.POST).mockReturnValue(new Promise(() => {}) as never);
+    renderRoom();
+
+    await waitFor(() => expect(document.querySelector("img[src=\"/media/board.png\"]")).not.toBeNull());
+    fireEvent.change(screen.getByLabelText("Choose files"), { target: { files: [new File(["x"], "move.png", { type: "image/png" })] } });
+    const sendButton = screen.getByRole("button", { name: /^Send/ });
+    await waitFor(() => expect(sendButton.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(sendButton);
+
+    await waitFor(() => expect(api.POST).toHaveBeenCalled());
+    expect((vi.mocked(api.POST).mock.calls[0]?.[1] as { body: { body: string; mediaIds: string[] } }).body)
+      .toMatchObject({ body: "", mediaIds: ["m-1"] });
+    expect(screen.getByText("1 attachment")).toBeTruthy();                                  // shown as sending
   });
 });

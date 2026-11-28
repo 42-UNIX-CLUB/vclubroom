@@ -20,6 +20,6 @@ describe("Enter while an input method is composing", () => {
     const box = screen.getByRole("textbox", { name: "Write a message" });
     fireEvent.change(box, { target: { value: "hello" } });
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(onSend).toHaveBeenCalledWith("hello");
+    expect(onSend).toHaveBeenCalledWith("hello", []);
   });
 });

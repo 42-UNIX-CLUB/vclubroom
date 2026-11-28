@@ -62,7 +62,7 @@ export function useChatLive(channelId: string, onCreated?: (message: ChatMessage
 export function useSendMessage(channelId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (message: { body: string; clientNonce: string }) =>
+    mutationFn: async (message: { body: string; mediaIds: string[]; clientNonce: string }) =>
       (await api.POST("/api/channels/{channelId}/messages", { params: { path: { channelId } }, body: message })).data as ChatMessage,
     onSuccess: (message) => addMessage(queryClient, channelId, message),
   });
