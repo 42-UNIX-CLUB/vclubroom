@@ -147,6 +147,9 @@ switch_to() {
     main@*) git switch -q --detach "${target#main@}" || return 1 ;;
     *)      git switch -q --detach "refs/tags/$target" || return 1 ;;
   esac
+  # Halite's agent refuses a deploy.sh that others can write to. A checkout under umask 002 rewrites this file as
+  # 775 when its content changes; git doesn't track that bit, so this leaves the tree clean.
+  chmod go-w deploy/deploy.sh
   deploy/seaweedfs/render-s3-config.sh 2>&1 || return 1
   write_changelog
   if [[ $target =~ $VERSION_RE ]]; then
