@@ -8,6 +8,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useSendMessage } from "./api";
@@ -141,7 +142,7 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
             })}
             {waiting.map((item) => (
               <li key={item.clientNonce} className={cn("text-sm", !item.failed && "opacity-60")}>
-                <p className="break-words whitespace-pre-wrap">{item.body}</p>
+                <p className="break-words whitespace-pre-wrap"><LinkedText>{item.body}</LinkedText></p>
                 {item.failed
                   ? <p className="text-xs text-destructive">Not sent. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => deliver(item)}>Retry</Button></p>
                   : <p className="text-xs text-muted-foreground">Sending…</p>}
@@ -197,7 +198,7 @@ function MessageItem({ message, channelId, canEdit, canDelete }: { message: Chat
             </div>
           </form>
         ) : (
-          <p className="break-words whitespace-pre-wrap">{message.body}</p>
+          <p className="break-words whitespace-pre-wrap"><LinkedText>{message.body ?? ""}</LinkedText></p>
         )}
         {draft === null && (canEdit || canDelete) && (
           <p className="flex gap-2">
