@@ -1,6 +1,7 @@
 // Public API of the auth feature: other features and src/app import only from here.
 export { LoginPage } from "./LoginPage";
 export { PasswordForm } from "./PasswordForm";
+export { TwoFactorPanel } from "./TwoFactorPanel";
 export { PostLoginRedirect } from "./PostLoginRedirect";
 export { RequireAdmin } from "./RequireAdmin";
 export { RequireAuth } from "./RequireAuth";
