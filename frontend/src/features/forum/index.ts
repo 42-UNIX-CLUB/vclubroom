@@ -2,3 +2,4 @@
 export { ChannelFeed, type FeedChannel } from "./ChannelFeed";
 export { ClubFeed } from "./ClubFeed";
 export { PostRedirectPage } from "./PostRedirectPage";
+export { useForumUnread } from "./api";

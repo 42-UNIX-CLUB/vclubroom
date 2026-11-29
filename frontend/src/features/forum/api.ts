@@ -272,3 +272,23 @@ export function usePostLive(postId: string) {
     }
   });
 }
+
+/** Unread posts per forum channel of a club (E24-S02); 100 means "99+". */
+export function useForumUnread(clubId: string) {
+  return useQuery({
+    queryKey: ["forum-unread", clubId],
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/forum-unread", { params: { path: { clubId } } })).data ?? [],
+    enabled: !!clubId,
+  });
+}
+
+/** Opening (and leaving) a forum channel: everything in it so far is read. */
+export function useMarkForumRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (channelId: string) => {
+      await api.PUT("/api/channels/{channelId}/posts/read", { params: { path: { channelId } } });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["forum-unread"] }),
+  });
+}
