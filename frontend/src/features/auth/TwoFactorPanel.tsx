@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -22,11 +23,15 @@ import {
  */
 export function TwoFactorPanel() {
   const { data: status, isPending } = useTwoFactorStatus();
+  const queryClient = useQueryClient();
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
 
   if (isPending) return <Skeleton className="h-24" />;
-  if (codes) return <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />;
+  if (codes) {
+    // Only now: an administrator's setup screen (AdminSetupGate) goes away when "me" says it's done.
+    return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); }} />;
+  }
   if (!status?.available) {
     return <p className="text-sm text-muted-foreground">Two-factor sign-in isn't available on this server yet.</p>;
   }

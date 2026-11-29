@@ -139,6 +139,17 @@ export function useRevokeUserTokens() {
   });
 }
 
+/** For a lost phone (E23-S03): someone else's second factor is turned off, and they're told. */
+export function useResetUserTwoFactor() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (userId: string) => {
+      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId } } });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 export type CampusGroup = components["schemas"]["CampusGroupView"];
 export type CampusGroupMember = components["schemas"]["GroupMemberView"];
 
