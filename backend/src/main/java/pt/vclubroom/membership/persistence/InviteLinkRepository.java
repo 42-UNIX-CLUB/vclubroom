@@ -32,8 +32,10 @@ public interface InviteLinkRepository extends JpaRepository<InviteLink, UUID> {
         and (l.maxUses is null or l.uses < l.maxUses)""")
     int countActive(@Param("clubId") UUID clubId, @Param("now") Instant now);
 
+    /** Someone who left and comes back through the same link: the latest time they joined. */
     @Modifying
-    @Query(value = "insert into membership.invite_link_uses (link_id, user_id, joined_at) values (:link, :user, :at)",
-        nativeQuery = true)
+    @Query(value = """
+        insert into membership.invite_link_uses (link_id, user_id, joined_at) values (:link, :user, :at)
+        on conflict (link_id, user_id) do update set joined_at = excluded.joined_at""", nativeQuery = true)
     void recordUse(@Param("link") UUID linkId, @Param("user") UUID userId, @Param("at") Instant at);
 }

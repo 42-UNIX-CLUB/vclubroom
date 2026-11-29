@@ -150,4 +150,16 @@ class InviteLinkIntegrationTests {
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INVITE_LINK_NOT_FOUND"));
         assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
     }
+
+    @Test
+    void someoneWhoLeftCanComeBackThroughTheSameLink() throws Exception {
+        String token = create("{\"expiresInHours\":24}");
+        UUID ada = person();
+        send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
+        send(delete("/api/clubs/{id}/members/me", clubId), ada, "").andExpect(status().isNoContent());
+        assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
+
+        send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
+        assertThat(authorization.isActiveMember(clubId, ada)).isTrue();
+    }
 }
