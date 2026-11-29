@@ -16,10 +16,13 @@ const items = [
   { id: "n2", type: "CLUB_APPROVED", title: "Chess Club is approved", link: "/c/chess", read: true, createdAt: new Date().toISOString() },
 ];
 
-function backend(unread: number[]) {
-  const counts = [...unread];
+/** The unread count the server reports, whenever and however often it's asked: tests change it explicitly. */
+let unreadCount = 0;
+
+function backend(count: number) {
+  unreadCount = count;
   vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
-    data: path === "/api/notifications/unread-count" ? { count: counts.length > 1 ? counts.shift() : counts[0] } : { items, nextCursor: null },
+    data: path === "/api/notifications/unread-count" ? { count: unreadCount } : { items, nextCursor: null },
   })) as never);
   vi.mocked(api.POST).mockResolvedValue({} as never);
 }
@@ -40,16 +43,17 @@ afterEach(() => {
 
 describe("NotificationBell", () => {
   it("shows the unread count, live", async () => {
-    backend([1, 2]);
+    backend(1);
     renderBell();
 
     expect(await screen.findByRole("button", { name: "Notifications, 1 unread" })).toBeTruthy();
+    unreadCount = 2;                                                               // a new notification arrives
     act(() => live.handlers.get("/user/queue/notifications")?.());                 // a push: ask again
     expect(await screen.findByRole("button", { name: "Notifications, 2 unread" })).toBeTruthy();
   });
 
   it("opens a notification: marks it read and goes to its target", async () => {
-    backend([1]);
+    backend(1);
     const router = renderBell();
 
     fireEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
