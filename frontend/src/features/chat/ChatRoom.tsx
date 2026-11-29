@@ -52,12 +52,14 @@ export function ChatRoom({ channel, readFrom }: {
   const mine = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState("");
   // E24-S02: where I stopped reading, as it was when I came in: the "New" divider stays there until I leave.
-  const [stoppedAt, setStoppedAt] = useState<number | null | undefined>(undefined);
+  // Kept with its channel: moving to another chat channel keeps this component mounted (ChannelPage).
+  const [stopped, setStopped] = useState<{ channelId?: string; at: number | null } | undefined>(undefined);
+  const stoppedAt = stopped && stopped.channelId === channelId ? stopped.at : undefined;
   const { mutate: markRead } = useMarkChatRead();
   useEffect(() => {
     if (stoppedAt !== undefined || readFrom === undefined) return;
-    setStoppedAt(readFrom);
-  }, [readFrom, stoppedAt]);
+    setStopped({ channelId, at: readFrom });
+  }, [readFrom, stoppedAt, channelId]);
   useEffect(() => {
     if (stoppedAt === undefined || viewingHistory || !channelId) return;
     markRead(channelId);                                        // opening reads it, and so does leaving
