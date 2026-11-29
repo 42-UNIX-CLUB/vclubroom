@@ -137,6 +137,7 @@ public class TwoFactorService {
 
     /** Counts the wrong code, then refuses: the methods that check codes commit despite WrongCode. */
     private void wrong(TwoFactor t, String errorCode, String message) {
+        log.info("Wrong two-factor code for user {} ({})", t.userId(), errorCode);
         if (t.reject(clock.instant())) {
             log.warn("Two-factor code checks locked for user {} after {} wrong codes", t.userId(), TwoFactor.MAX_FAILED_ATTEMPTS);
         }
