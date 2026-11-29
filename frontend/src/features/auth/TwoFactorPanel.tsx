@@ -1,0 +1,178 @@
+import QRCode from "qrcode";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { formatDate } from "@/shared/lib/dates";
+import { Button } from "@/shared/ui/button";
+import { Field, FieldLabel } from "@/shared/ui/field";
+import { Input } from "@/shared/ui/input";
+import { Skeleton } from "@/shared/ui/skeleton";
+import {
+  type TwoFactorSetup,
+  useConfirmTwoFactor,
+  useRegenerateRecoveryCodes,
+  useStartTwoFactor,
+  useTurnOffTwoFactor,
+  useTwoFactorStatus,
+} from "./twoFactor";
+
+/**
+ * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
+ * browser: the secret never goes to another site) and the key to type, then needs one code from the app. The recovery
+ * codes are shown once, right after.
+ */
+export function TwoFactorPanel() {
+  const { data: status, isPending } = useTwoFactorStatus();
+  const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+
+  if (isPending) return <Skeleton className="h-24" />;
+  if (codes) return <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />;
+  if (!status?.available) {
+    return <p className="text-sm text-muted-foreground">Two-factor sign-in isn't available on this server yet.</p>;
+  }
+  if (setup) {
+    return <SetupSteps setup={setup} onCancel={() => setSetup(null)} onDone={(fresh) => { setSetup(null); setCodes(fresh); }} />;
+  }
+  if (status.enabled) return <EnabledState enabledAt={status.enabledAt} left={status.recoveryCodesLeft ?? 0} onNewCodes={setCodes} />;
+  return <StartButton onStarted={setSetup} />;
+}
+
+function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void }) {
+  const start = useStartTwoFactor();
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
+        code from your phone, so a stolen password isn't enough.
+      </p>
+      <Button onClick={() => start.mutate(undefined, { onSuccess: onStarted, onError: (error) => toast.error(error.message) })}
+              disabled={start.isPending}>
+        Turn on two-factor sign-in
+      </Button>
+    </div>
+  );
+}
+
+/** "JBSWY3DPEHPK3PXP" → "JBSW Y3DP EHPK 3PXP", easier to type. */
+const grouped = (key: string) => key.match(/.{1,4}/g)?.join(" ") ?? key;
+
+function SetupSteps({ setup, onCancel, onDone }: { setup: TwoFactorSetup; onCancel: () => void; onDone: (codes: string[]) => void }) {
+  const confirm = useConfirmTwoFactor();
+  const [code, setCode] = useState("");
+  const [qr, setQr] = useState<string | null>(null);
+  useEffect(() => {
+    let current = true;
+    QRCode.toDataURL(setup.otpauthUri ?? "", { margin: 1, width: 192 })
+      .then((url) => { if (current) setQr(url); })
+      .catch(() => { if (current) setQr(null); });
+    return () => { current = false; };
+  }, [setup.otpauthUri]);
+
+  return (
+    <form className="space-y-4" onSubmit={(event) => {
+      event.preventDefault();
+      confirm.mutate(code, { onSuccess: onDone, onError: (error) => toast.error(error.message) });
+    }}>
+      <ol className="list-decimal space-y-4 pl-5 text-sm">
+        <li className="space-y-2">
+          <p>Scan this QR code with your authenticator app.</p>
+          {qr ? <img src={qr} alt="QR code for your authenticator app" width={192} height={192} className="rounded-md border bg-white" />
+              : <Skeleton className="size-48" />}
+          <p className="text-muted-foreground">
+            Or type this key: <code className="rounded bg-muted px-1 font-mono tracking-wider">{grouped(setup.secret ?? "")}</code>
+          </p>
+        </li>
+        <li>
+          <Field className="max-w-48">
+            <FieldLabel htmlFor="two-factor-code">Enter the 6-digit code it shows</FieldLabel>
+            <Input id="two-factor-code" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code}
+                   onChange={(event) => setCode(event.target.value)} />
+          </Field>
+        </li>
+      </ol>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={code.replace(/\s/g, "").length !== 6 || confirm.isPending}>Turn on</Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  const text = codes.join("\n");
+  function download() {
+    const url = URL.createObjectURL(new Blob([`Virtual Clubroom recovery codes\n\n${text}\n`], { type: "text/plain" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "virtual-clubroom-recovery-codes.txt";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">
+        <strong>Save these recovery codes</strong> somewhere safe. Each one signs you in once if you lose your phone.
+        They won't be shown again.
+      </p>
+      <ul aria-label="Recovery codes" className="grid max-w-sm grid-cols-2 gap-x-6 gap-y-1 rounded-lg border p-3 font-mono text-sm">
+        {codes.map((code) => <li key={code}>{code}</li>)}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => navigator.clipboard?.writeText(text).then(() => toast.success("Copied."))}>Copy</Button>
+        <Button variant="outline" onClick={download}>Download</Button>
+        <Button onClick={onDone}>I've saved them</Button>
+      </div>
+    </div>
+  );
+}
+
+function EnabledState({ enabledAt, left, onNewCodes }: { enabledAt?: string; left: number; onNewCodes: (codes: string[]) => void }) {
+  const [action, setAction] = useState<"codes" | "off" | null>(null);
+  const [code, setCode] = useState("");
+  const regenerate = useRegenerateRecoveryCodes();
+  const turnOff = useTurnOffTwoFactor();
+  const busy = regenerate.isPending || turnOff.isPending;
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const onError = (error: Error) => toast.error(error.message);
+    if (action === "codes") {
+      regenerate.mutate(code, { onSuccess: (fresh) => { setAction(null); setCode(""); onNewCodes(fresh); }, onError });
+    } else {
+      turnOff.mutate(code, { onSuccess: () => { setAction(null); setCode(""); toast.success("Two-factor sign-in is off."); }, onError });
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm">
+        On{enabledAt ? ` since ${formatDate(enabledAt)}` : ""}.{" "}
+        <span className={left <= 2 ? "text-destructive" : "text-muted-foreground"}>
+          {left === 1 ? "1 recovery code left." : `${left} recovery codes left.`}
+        </span>
+      </p>
+      {action === null ? (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setAction("codes")}>New recovery codes</Button>
+          <Button variant="outline" onClick={() => setAction("off")}>Turn off</Button>
+        </div>
+      ) : (
+        <form className="space-y-3" onSubmit={submit}>
+          <Field className="max-w-48">
+            <FieldLabel htmlFor="two-factor-current">
+              {action === "codes" ? "A code from your app, to make new recovery codes" : "A code from your app, to turn it off"}
+            </FieldLabel>
+            <Input id="two-factor-current" inputMode="numeric" autoComplete="one-time-code" maxLength={7} autoFocus value={code}
+                   onChange={(event) => setCode(event.target.value)} />
+          </Field>
+          <div className="flex gap-2">
+            <Button type="submit" variant={action === "off" ? "destructive" : "default"} disabled={code.replace(/\s/g, "").length !== 6 || busy}>
+              {action === "codes" ? "Make new codes" : "Turn off"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => { setAction(null); setCode(""); }}>Cancel</Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

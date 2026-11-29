@@ -3,3 +3,5 @@
 5d6251d37230bcf2e32ee99b4d4919d82797ed03:frontend/src/features/auth/PasswordForm.test.tsx:generic-api-key:38
 # A fake personal access token in a frontend test (E20-S02), checked 2026-11-28.
 c00a404c0a20e334b3be19f0aadaefe36537f9b9:frontend/src/features/developer/TokensPanel.test.tsx:generic-api-key:10
+# A fixed test-only key for two-factor secrets (E23-S01): base64 of "tests-only-two-factor-key-32byte", checked 2026-11-28.
+f0c7c6d1442be9695e40edb5cf8c26e15dd8951f:backend/src/test/resources/application.properties:generic-api-key:5

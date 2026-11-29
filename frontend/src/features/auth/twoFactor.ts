@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import type { components } from "@/shared/api/schema";
+
+export type TwoFactorStatus = components["schemas"]["TwoFactorStatus"];
+export type TwoFactorSetup = components["schemas"]["TwoFactorSetup"];
+
+/** My second factor (E23-S01). Recovery codes only ever come back in the answer that makes them. */
+const keys = { status: ["two-factor"] as const };
+
+export function useTwoFactorStatus() {
+  return useQuery({
+    queryKey: keys.status,
+    queryFn: async () => (await api.GET("/api/me/two-factor")).data as TwoFactorStatus,
+  });
+}
+
+export function useStartTwoFactor() {
+  return useMutation({
+    mutationFn: async () => (await api.POST("/api/me/two-factor")).data as TwoFactorSetup,
+  });
+}
+
+function useCodeAction(run: (code: string) => Promise<string[]>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: run,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.status }),
+  });
+}
+
+export function useConfirmTwoFactor() {
+  return useCodeAction(async (code) =>
+    (await api.POST("/api/me/two-factor/confirm", { body: { code } })).data?.recoveryCodes ?? []);
+}
+
+export function useRegenerateRecoveryCodes() {
+  return useCodeAction(async (code) =>
+    (await api.POST("/api/me/two-factor/recovery-codes", { body: { code } })).data?.recoveryCodes ?? []);
+}
+
+export function useTurnOffTwoFactor() {
+  return useCodeAction(async (code) => {
+    await api.DELETE("/api/me/two-factor", { body: { code } });
+    return [];
+  });
+}

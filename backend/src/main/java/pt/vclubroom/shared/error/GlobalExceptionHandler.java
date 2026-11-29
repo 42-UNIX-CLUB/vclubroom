@@ -52,6 +52,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, ex.code(), ex.getMessage());
     }
 
+    @ExceptionHandler(UnavailableException.class)
+    ProblemDetail unavailable(UnavailableException ex) {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, ex.code(), ex.getMessage());
+    }
+
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     ProblemDetail concurrentModification(ObjectOptimisticLockingFailureException ex) {
         return problem(HttpStatus.CONFLICT, "CONCURRENT_MODIFICATION",

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router";
-import { PasswordForm, useMe } from "@/features/auth";
+import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
@@ -42,6 +42,10 @@ export function SettingsPage() {
         <section id="apps" aria-labelledby="apps-heading" className="space-y-3">
           <h2 id="apps-heading" className="text-lg font-semibold">Your apps</h2>
           <AppsPanel />
+        </section>
+        <section id="security" aria-labelledby="security-heading" className="space-y-3">
+          <h2 id="security-heading" className="text-lg font-semibold">Two-factor sign-in</h2>
+          <TwoFactorPanel />
         </section>
         {me?.provider === "LOCAL" && (
           <section aria-labelledby="password-heading" className="space-y-3">
