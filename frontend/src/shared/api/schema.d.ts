@@ -727,6 +727,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["secondFactorState"];
+        put?: never;
+        post: operations["secondFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -2305,9 +2321,9 @@ export interface components {
             /** Format: date-time */
             editedAt?: string;
         };
-        LoginRequest: {
-            username: string;
-            password: string;
+        SecondFactorRequest: {
+            code?: string;
+            recoveryCode?: string;
         };
         MeResponse: {
             /** Format: uuid */
@@ -2318,6 +2334,10 @@ export interface components {
             avatarUrl?: string;
             provider?: string;
             admin?: boolean;
+        };
+        LoginRequest: {
+            username: string;
+            password: string;
         };
         CreateLocalAccountRequest: {
             username: string;
@@ -2781,6 +2801,9 @@ export interface components {
             items?: components["schemas"]["ChatMessageView"][];
             /** Format: int64 */
             nextBefore?: number;
+        };
+        SecondFactorState: {
+            waiting?: boolean;
         };
         PageResponseAdminUserView: {
             items?: components["schemas"]["AdminUserView"][];
@@ -4316,6 +4339,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    secondFactorState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SecondFactorState"];
+                };
+            };
+        };
+    };
+    secondFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondFactorRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MeResponse"];
+                };
             };
         };
     };

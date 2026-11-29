@@ -15,15 +15,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-function renderLogin(path = "/login", me: object | null = null) {
+function renderLogin(path = "/login", me: object | null = null, waiting = false) {
   const queryClient = new QueryClient();
   queryClient.setQueryData(["me"], me);     // null: logged out
+  queryClient.setQueryData(["auth", "two-factor"], waiting);   // no sign-in waiting for a code
   render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/clubs/new" element={<p>club wizard</p>} />
+          <Route path="/login/two-factor" element={<p>code page</p>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -71,5 +73,21 @@ describe("LoginPage", () => {
   it("tells the user when Login with 42 failed", () => {
     renderLogin("/login?error");
     expect(screen.getByRole("alert").textContent).toContain("Login with 42 did not complete");
+  });
+
+  it("goes to the code page when the account has a second factor (E23-S02)", async () => {
+    vi.mocked(api.POST).mockRejectedValue(new ApiError(401, { status: 401, code: "TWO_FACTOR_REQUIRED" }));
+    renderLogin("/login?returnTo=%2Fclubs%2Fnew");
+
+    submit("ada", "right-password");
+
+    expect(await screen.findByText("code page")).toBeTruthy();
+    expect(screen.queryByText("Invalid username or password.")).toBeNull();
+  });
+
+  it("sends a sign-in that waits for a code back to the code page", async () => {
+    renderLogin("/login", null, true);
+
+    expect(await screen.findByText("code page")).toBeTruthy();
   });
 });

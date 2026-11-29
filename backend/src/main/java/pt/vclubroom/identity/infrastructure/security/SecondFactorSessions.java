@@ -1,0 +1,103 @@
+package pt.vclubroom.identity.infrastructure.security;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.authentication.session.ChangeSessionIdAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.stereotype.Component;
+import pt.vclubroom.identity.application.TwoFactorService;
+import pt.vclubroom.shared.security.AuthenticatedUser;
+
+/**
+ * Where a successful first step goes (E23-S02): straight into the session, or, for an account with a second factor,
+ * into a SecondFactorPending until the code is right. Both ways of signing in (password and Login with 42) use it.
+ * The moment the sign-in completes is kept in the session as AUTH_TIME (the future OIDC auth_time).
+ */
+@Component
+public class SecondFactorSessions {
+
+    public static final String AUTH_TIME = "vclubroom.authTime";
+
+    private final TwoFactorService twoFactor;
+    private final SecurityContextRepository repository;
+    private final Clock clock;
+    private final SessionAuthenticationStrategy rotateSessionId = new ChangeSessionIdAuthenticationStrategy();
+    private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
+
+    SecondFactorSessions(TwoFactorService twoFactor, SecurityContextRepository repository, Clock clock) {
+        this.twoFactor = twoFactor;
+        this.repository = repository;
+        this.clock = clock;
+    }
+
+    /** Saves the signed-in user, or holds them for a code: true when a code is needed now. */
+    public boolean signIn(Authentication full, HttpServletRequest request, HttpServletResponse response) {
+        UUID userId = ((AuthenticatedUser) full.getPrincipal()).userId();
+        if (twoFactor.isOn(userId)) {
+            save(new SecondFactorPending(userId, full, clock.instant()), request, response);
+            return true;
+        }
+        save(full, request, response);
+        request.getSession().setAttribute(AUTH_TIME, clock.instant());
+        return false;
+    }
+
+    /** The session's waiting sign-in, if there is one and it hasn't timed out. */
+    public Optional<SecondFactorPending> waiting() {
+        Authentication current = holder.getContext().getAuthentication();
+        if (current instanceof SecondFactorPending pending && !pending.expiredAt(clock.instant())) {
+            return Optional.of(pending);
+        }
+        return Optional.empty();
+    }
+
+    /** The code was right: the full authentication takes its place, under a new session id. */
+    public void complete(SecondFactorPending pending, HttpServletRequest request, HttpServletResponse response) {
+        rotateSessionId.onAuthentication(pending.completed(), request, response);
+        save(pending.completed(), request, response);
+        request.getSession().setAttribute(AUTH_TIME, clock.instant());
+    }
+
+    private void save(Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
+        SecurityContext context = holder.createEmptyContext();
+        context.setAuthentication(authentication);
+        holder.setContext(context);
+        repository.saveContext(context, request, response);
+    }
+
+    /** The 401 that tells the app to ask for a code, from the login answer or from any request while waiting. */
+    public static ProblemDetail requiredProblem() {
+        ProblemDetail pd = ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED,
+            "Enter the code from your authenticator app to finish signing in.");
+        pd.setProperty("code", "TWO_FACTOR_REQUIRED");
+        return pd;
+    }
+
+    /**
+     * The API's 401 (SecurityConfig): plain for someone signed out, TWO_FACTOR_REQUIRED for a session waiting for a
+     * code, so the app can send them to the code page.
+     */
+    static AuthenticationEntryPoint apiEntryPoint(ObjectMapper json) {
+        return (request, response, exception) -> {
+            response.setStatus(HttpStatus.UNAUTHORIZED.value());
+            // The context is already cleared here; the exception still carries the authentication that was refused.
+            if (exception.getAuthenticationRequest() instanceof SecondFactorPending) {
+                response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                json.writeValue(response.getOutputStream(), requiredProblem());
+            }
+        };
+    }
+}

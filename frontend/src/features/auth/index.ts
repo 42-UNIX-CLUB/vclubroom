@@ -5,5 +5,6 @@ export { TwoFactorPanel } from "./TwoFactorPanel";
 export { PostLoginRedirect } from "./PostLoginRedirect";
 export { RequireAdmin } from "./RequireAdmin";
 export { RequireAuth } from "./RequireAuth";
+export { SecondFactorPage } from "./SecondFactorPage";
 export { useMe, type Me } from "./useMe";
 export { UserMenu } from "./UserMenu";

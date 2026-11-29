@@ -21,7 +21,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
@@ -120,11 +119,12 @@ class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http,
                                             FortyTwoOAuth2UserService fortyTwoUserService,
                                             SecurityContextRepository securityContextRepository,
-                                            RateLimiter limiter, RateLimitProperties limits, ObjectMapper json) throws Exception {
+                                            RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
+                                            SecondFactorSessions secondFactor) throws Exception {
         http
             .addFilterAfter(RateLimitFilter.forAnonymous(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/public/**", "/api/auth/login", "/api/auth/csrf").permitAll()
+                .requestMatchers("/api/public/**", "/api/auth/login", "/api/auth/csrf", "/api/auth/two-factor").permitAll()
                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                 .requestMatchers("/ical/**").permitAll()                         // token is the credential
                 .requestMatchers("/error", "/actuator/health/**", "/actuator/info").permitAll()
@@ -140,14 +140,15 @@ class SecurityConfig {
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
-                .defaultSuccessUrl("/", true)
+                .successHandler((request, response, authentication) ->                // E23-S02: a code first?
+                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? "/login/two-factor" : "/"))
                 .failureUrl("/login?error"))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
                 .deleteCookies("SESSION"))
             .exceptionHandling(ex -> ex
-                .defaultAuthenticationEntryPointFor(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED), API_OR_WS))
+                .defaultAuthenticationEntryPointFor(SecondFactorSessions.apiEntryPoint(json), API_OR_WS))
             .formLogin(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable);
         return http.build();
