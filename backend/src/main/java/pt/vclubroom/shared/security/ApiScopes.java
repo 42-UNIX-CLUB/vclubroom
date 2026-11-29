@@ -31,6 +31,7 @@ public final class ApiScopes {
                 "/api/comments/**", "/api/reactions"),
             area(ApiArea.CHAT, "/api/channels/{channelId}/messages/**", "/api/messages/**"),
             area(ApiArea.CLUBS, "/api/clubs/**", "/api/spaces/**", "/api/channels/**", "/api/ownership-invitations/**",
+                "/api/reports/**",
                 "/api/permissions", "/api/campus-groups"),
             area(ApiArea.SUPPORT, "/api/support/**"),
             area(ApiArea.MEDIA, "/api/media/**"))

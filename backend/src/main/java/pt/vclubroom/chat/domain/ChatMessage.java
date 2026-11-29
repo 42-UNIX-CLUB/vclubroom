@@ -112,6 +112,7 @@ public class ChatMessage {
     public boolean isDeleted() { return deletedAt != null; }
     public Long id() { return id; }
     public UUID channelId() { return channelId; }
+    public UUID clubId() { return clubId; }
     public UUID authorId() { return authorId; }
     public int era() { return era; }
     public String body() { return body; }
