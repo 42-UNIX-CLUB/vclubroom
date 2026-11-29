@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/sha
  * E23-S03: an administrator without a second factor sees only this, on every page that needs sign-in, until it's
  * set up and the recovery codes are saved. The backend holds back their admin rights meanwhile.
  */
-export function AdminSetupGate() {
+export function AdminSetupGate({ onDone }: { onDone: () => void }) {
   const queryClient = useQueryClient();
   async function signOut() {
     await logout().catch(() => undefined);
@@ -25,7 +25,7 @@ export function AdminSetupGate() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <TwoFactorPanel />
+          <TwoFactorPanel onCodesSaved={onDone} />
           <Button variant="link" className="h-auto px-0 text-muted-foreground" onClick={signOut}>Sign out</Button>
         </CardContent>
       </Card>
