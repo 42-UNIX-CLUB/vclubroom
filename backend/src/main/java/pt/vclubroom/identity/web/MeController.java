@@ -3,6 +3,7 @@ package pt.vclubroom.identity.web;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -33,6 +34,15 @@ class MeController {
     @GetMapping
     MeResponse me(@AuthenticationPrincipal AuthenticatedUser me) {
         return userDirectory.requireMe(me.userId());
+    }
+
+    record ProfileRequest(@Size(max = 600) String bio) { }
+
+    /** Settings › Profile (E24-S01): the bio on your profile page. */
+    @PutMapping("/profile")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changeProfile(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody ProfileRequest request) {
+        userDirectory.changeBio(me.userId(), request.bio());
     }
 
     /** Local accounts only (E15-S02): this browser stays logged in, the others are logged out. */

@@ -19,5 +19,8 @@ public interface UserDirectory {
 
     Optional<UserContact> contactOf(UUID userId);
 
+    /** For profile pages (E24-S01), by login ignoring case. */
+    Optional<UserProfile> profileByLogin(String login);
+
     List<UUID> adminIds();
 }

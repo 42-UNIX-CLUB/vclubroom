@@ -69,6 +69,9 @@ public class User {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    @Column(name = "bio")
+    private String bio;
+
     @Version
     private Long version;   // null until the first save, so Spring Data persists (not merges) new users
 
@@ -116,6 +119,12 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
+    /** null or blank clears it. */
+    public void changeBio(String text, Instant now) {
+        this.bio = text == null || text.isBlank() ? null : text.strip();
+        this.updatedAt = now;
+    }
+
     public void recordLogin(Instant now) {
         this.lastLoginAt = now.truncatedTo(ChronoUnit.MICROS);
     }
@@ -156,4 +165,5 @@ public class User {
     public UserStatus status() { return status; }
     public Instant createdAt() { return createdAt; }
     public Instant lastLoginAt() { return lastLoginAt; }
+    public String bio() { return bio; }
 }
