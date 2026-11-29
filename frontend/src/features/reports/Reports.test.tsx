@@ -1,0 +1,53 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { ReportButton } from "./ReportButton";
+import { ReportQueue } from "./ReportQueue";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+
+function renderWith(ui: React.ReactNode) {
+  vi.mocked(api.POST).mockResolvedValue({ data: { id: "r1" } } as never);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("reports (E25-S02)", () => {
+  it("reports a message with a reason and details, which are required in that order", async () => {
+    renderWith(<ReportButton targetType="MESSAGE" targetId="42" />);
+    fireEvent.click(screen.getByRole("button", { name: "Report" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/moderators will look at it/)).toBeTruthy();
+    const send = within(dialog).getByRole("button", { name: "Send report" });
+    expect(send.hasAttribute("disabled")).toBe(true);
+
+    fireEvent.click(within(dialog).getByLabelText("Harassment or bullying"));
+    fireEvent.change(within(dialog).getByLabelText(/Anything else/), { target: { value: " third time " } });
+    fireEvent.click(send);
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports",
+      { body: { targetType: "MESSAGE", targetId: "42", reason: "HARASSMENT", details: "third time" } }));
+  });
+
+  it("lists open reports without the reporter, and dismisses or marks one handled", async () => {
+    renderWith(<ReportQueue isPending={false} reports={[
+      { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" }, details: "again" },
+      { id: "r2", targetType: "COMMENT", reason: "OTHER", deleted: true, link: "/posts/p2", targetAuthor: { displayName: "Cy" } },
+    ]} />);
+
+    const [first, second] = within(screen.getByRole("list", { name: "Reports" })).getAllByRole("listitem");
+    expect(within(first).getByText("Buy now")).toBeTruthy();
+    expect(within(first).getByRole("link", { name: "Open" }).getAttribute("href")).toBe("/posts/p1");
+    expect(within(second).getByText("Already deleted.")).toBeTruthy();
+    fireEvent.click(within(first).getByRole("button", { name: "Handled" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/handled", { params: { path: { reportId: "r1" } } }));
+    fireEvent.click(within(second).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/reports/{reportId}/dismiss", { params: { path: { reportId: "r2" } } }));
+  });
+});

@@ -2,6 +2,7 @@ import { MessageSquareIcon, PinIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { MediaView } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
+import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -38,6 +39,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {post.pinned && <Badge variant="secondary"><PinIcon aria-hidden="true" /> Pinned</Badge>}
           <PostActions post={post} />
+          {!post.canEdit && !post.deleted && post.id && <ReportButton targetType="POST" targetId={post.id} variant="icon" />}
         </div>
       </CardHeader>
       <CardContent className="space-y-3">

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
+import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
@@ -51,6 +52,7 @@ export function ProfilePage() {
               onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
             })}>Unblock</Button>
           : <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Block</Button>)}
+        {!isMe && person.id && person.active && <ReportButton targetType="USER" targetId={person.id} variant="icon" />}
       </header>
       <ConfirmDialog open={confirming} title={`Block ${name}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."

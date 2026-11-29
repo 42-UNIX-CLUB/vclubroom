@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MediaView } from "@/features/media";
 import { BlockedContent } from "@/features/profiles";
+import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
@@ -140,7 +141,8 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
               const mine = !!me?.id && message.author?.id === me.id && !!channel.canWrite;
               return (
                 <li key={message.id}>
-                  <MessageItem message={message} channelId={channelId} canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)} />
+                  <MessageItem message={message} channelId={channelId} canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)}
+                               canReport={!message.deleted && !!me?.id && message.author?.id !== me.id} />
                 </li>
               );
             })}
@@ -166,7 +168,9 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
   );
 }
 
-function MessageItem({ message, channelId, canEdit, canDelete }: { message: ChatMessage; channelId: string; canEdit: boolean; canDelete: boolean }) {
+function MessageItem({ message, channelId, canEdit, canDelete, canReport }: {
+  message: ChatMessage; channelId: string; canEdit: boolean; canDelete: boolean; canReport: boolean;
+}) {
   const author = message.author?.displayName ?? "Unknown user";
   const edit = useEditMessage(channelId);
   const remove = useDeleteMessage(channelId);
@@ -213,10 +217,11 @@ function MessageItem({ message, channelId, canEdit, canDelete }: { message: Chat
             )}
           </>
         )}
-        {draft === null && (canEdit || canDelete) && (
+        {draft === null && (canEdit || canDelete || canReport) && (
           <p className="flex gap-2">
             {canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setDraft(message.body ?? "")}>Edit</Button>}
             {canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={() => setDeleting(true)}>Delete</Button>}
+            {canReport && <ReportButton targetType="MESSAGE" targetId={String(message.id)} />}
           </p>
         )}
       </div>
