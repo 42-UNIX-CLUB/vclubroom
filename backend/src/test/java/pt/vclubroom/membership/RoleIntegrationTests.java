@@ -198,7 +198,26 @@ class RoleIntegrationTests {
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_ESCALATION"));
 
         assign(founder, bob, eventLead).andExpect(status().isOk());
-        assign(ada, bob).andExpect(status().isOk());                                          // taking away is fine
-        scheduleEvent(bob).andExpect(status().isForbidden());
+        assign(ada, bob)                                                                       // bob can do more than ada
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        scheduleEvent(bob).andExpect(status().isCreated());
+    }
+
+    @Test
+    void nobodyActsOnAMemberWhoCanDoMoreThanThem() throws Exception {
+        String moderator = createRole(founder, "Moderator", "\"ROLE_MANAGE\",\"MEMBER_REMOVE\"");
+        String eventLead = createRole(founder, "Event lead", "\"EVENT_MANAGE\"");
+        assign(founder, ada, moderator).andExpect(status().isOk());
+        assign(founder, bob, eventLead).andExpect(status().isOk());
+
+        assign(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), ada, "")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        assign(ada, founder).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MEMBER_ABOVE_YOU"));
+        assign(ada, ada, moderator).andExpect(status().isOk());                               // herself: never above her
+
+        assign(founder, ada, moderator, eventLead).andExpect(status().isOk());                // now ada holds all of bob's
+        assign(ada, bob).andExpect(status().isOk());
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, bob), ada, "").andExpect(status().isNoContent());
     }
 }

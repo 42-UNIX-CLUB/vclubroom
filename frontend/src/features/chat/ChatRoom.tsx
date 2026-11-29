@@ -3,11 +3,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
+import { MediaView } from "@/features/media";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useSendMessage } from "./api";
@@ -22,7 +24,9 @@ export interface ChatChannel {
   currentEra?: number;
 }
 
-type Pending = { clientNonce: string; body: string; failed: boolean };
+type Pending = { clientNonce: string; body: string; mediaIds: string[]; failed: boolean };
+
+const describeMedia = (count: number) => (count === 1 ? "1 attachment" : `${count} attachments`);
 
 /**
  * A chat channel (08-frontend §9.3): history that grows upwards, live messages, and my own messages shown at once as
@@ -43,7 +47,7 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
   const [announcement, setAnnouncement] = useState("");
   useChatLive(viewingHistory ? "" : channelId, (message) => {
     if (!mine.current.has(message.clientNonce ?? "")) {
-      setAnnouncement(`${message.author?.displayName ?? "Someone"}: ${message.body ?? ""}`);
+      setAnnouncement(`${message.author?.displayName ?? "Someone"}: ${message.body || describeMedia(message.media?.length ?? 0)}`);
     }
   });
 
@@ -54,7 +58,7 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
   function deliver(item: Pending) {
     mine.current.add(item.clientNonce);
     setPending((list) => [...list.filter((p) => p.clientNonce !== item.clientNonce), { ...item, failed: false }]);
-    send.mutate({ body: item.body, clientNonce: item.clientNonce }, {
+    send.mutate({ body: item.body, mediaIds: item.mediaIds, clientNonce: item.clientNonce }, {
       onError: (error) => {
         setPending((list) => list.map((p) => p.clientNonce === item.clientNonce ? { ...p, failed: true } : p));
         toast.error(error.message);
@@ -141,7 +145,8 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
             })}
             {waiting.map((item) => (
               <li key={item.clientNonce} className={cn("text-sm", !item.failed && "opacity-60")}>
-                <p className="break-words whitespace-pre-wrap">{item.body}</p>
+                {item.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{item.body}</LinkedText></p>}
+                {item.mediaIds.length > 0 && <p className="text-xs text-muted-foreground">{describeMedia(item.mediaIds.length)}</p>}
                 {item.failed
                   ? <p className="text-xs text-destructive">Not sent. <Button variant="link" size="sm" className="h-auto p-0" onClick={() => deliver(item)}>Retry</Button></p>
                   : <p className="text-xs text-muted-foreground">Sending…</p>}
@@ -151,9 +156,9 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
         )}
       </div>
       {channel.canWrite && !viewingHistory && (
-        <MessageComposer onSend={(body) => {
+        <MessageComposer onSend={(body, mediaIds) => {
           atBottom.current = true;
-          deliver({ clientNonce: newNonce(), body, failed: false });
+          deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
         }} />
       )}
     </div>
@@ -197,7 +202,14 @@ function MessageItem({ message, channelId, canEdit, canDelete }: { message: Chat
             </div>
           </form>
         ) : (
-          <p className="break-words whitespace-pre-wrap">{message.body}</p>
+          <>
+            {message.body && <p className="break-words whitespace-pre-wrap"><LinkedText>{message.body}</LinkedText></p>}
+            {!!message.media?.length && (
+              <div className="mt-1 grid max-w-md gap-2">
+                {message.media.map((media, i) => <MediaView key={media.id ?? i} media={media} />)}
+              </div>
+            )}
+          </>
         )}
         {draft === null && (canEdit || canDelete) && (
           <p className="flex gap-2">
