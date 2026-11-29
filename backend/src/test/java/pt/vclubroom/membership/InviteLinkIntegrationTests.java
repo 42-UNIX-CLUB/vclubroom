@@ -1,0 +1,153 @@
+package pt.vclubroom.membership;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.startsWith;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.application.ClubService;
+import pt.vclubroom.club.application.CreateClubCommand;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.shared.security.Actor;
+
+/** Invite links (E07-S05): made by approvers, joined at once whatever the policy, until expired, used up or revoked. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class InviteLinkIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    ClubService clubs;
+
+    @Autowired
+    ClubAuthorization authorization;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private final UUID founder = UUID.randomUUID();
+    private UUID clubId;
+
+    private ResultActions send(MockHttpServletRequestBuilder request, UUID as, String json) throws Exception {
+        return mvc.perform(request.with(user(as, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private UUID person() {
+        String login = "inv-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, "Ivy " + login, login + "@example.test", "{noop}x", PlatformRole.USER, Instant.now())).id();
+    }
+
+    /** An APPROVAL club (the default): joining normally needs a request. */
+    @BeforeEach
+    void aClub() {
+        clubId = clubs.requestCreation(new Actor(founder, false),
+            new CreateClubCommand("Go " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(clubId, founder));
+    }
+
+    private String create(String json) throws Exception {
+        String body = send(post("/api/clubs/{id}/invite-links", clubId), founder, json).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.path").value(startsWith("/invite/")))
+            .andReturn().getResponse().getContentAsString();
+        return JsonPath.<String>read(body, "$.path").substring("/invite/".length());
+    }
+
+    @Test
+    void anyoneWithTheLinkJoinsAtOnceUntilItIsUsedUp() throws Exception {
+        String token = create("{\"expiresInHours\":24,\"maxUses\":2}");
+        UUID ada = person();
+        UUID bob = person();
+        UUID cy = person();
+
+        send(get("/api/invite-links/{token}", token), ada, "").andExpect(jsonPath("$.state").value("ACTIVE"))
+            .andExpect(jsonPath("$.clubId").value(clubId.toString())).andExpect(jsonPath("$.alreadyMember").value(false));
+        send(post("/api/clubs/{id}/join", clubId), ada, "{}").andExpect(jsonPath("$.status").value("REQUESTED"));
+        send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
+        assertThat(authorization.isActiveMember(clubId, ada)).isTrue();
+        assertThat(jdbc.queryForObject("select status from membership.join_requests where club_id = ? and user_id = ?",
+            String.class, clubId, ada)).isEqualTo("CANCELLED");                          // the request is withdrawn
+
+        send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());   // already in: no use
+        send(post("/api/invite-links/{token}/join", token), bob, "").andExpect(status().isOk());
+        send(post("/api/invite-links/{token}/join", token), cy, "")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INVITE_LINK_USED_UP"));
+        send(get("/api/invite-links/{token}", token), cy, "").andExpect(jsonPath("$.state").value("USED_UP"));
+
+        send(get("/api/clubs/{id}/invite-links", clubId), founder, "")
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].uses").value(2))
+            .andExpect(jsonPath("$[0].state").value("USED_UP"));
+        assertThat(jdbc.queryForObject("select count(*) from membership.invite_link_uses", Integer.class)).isGreaterThanOrEqualTo(2);
+    }
+
+    @Test
+    void onlyApproversManageLinksWithinTheAllowedExpiries() throws Exception {
+        UUID member = person();
+        String token = create("{\"expiresInHours\":720,\"maxUses\":null}");
+        send(post("/api/invite-links/{token}/join", token), member, "").andExpect(status().isOk());
+
+        send(post("/api/clubs/{id}/invite-links", clubId), member, "{\"expiresInHours\":24}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PERMISSION_DENIED"));
+        send(get("/api/clubs/{id}/invite-links", clubId), member, "").andExpect(status().isForbidden());
+        send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":48}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVITE_LINK_EXPIRY_INVALID"));
+        send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":0}")
+            .andExpect(status().isBadRequest());
+        send(post("/api/clubs/{id}/invite-links", clubId), founder, "{\"expiresInHours\":24,\"maxUses\":0}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVITE_LINK_USES_INVALID"));
+    }
+
+    @Test
+    void aRevokedOrExpiredLinkStopsWorking() throws Exception {
+        String revoked = create("{\"expiresInHours\":1}");
+        String expired = create("{\"expiresInHours\":1}");
+        String id = JsonPath.read(send(get("/api/clubs/{id}/invite-links", clubId), founder, "")
+            .andReturn().getResponse().getContentAsString(), "$[1].id");                     // the older one: "revoked"
+        send(delete("/api/clubs/{id}/invite-links/{linkId}", clubId, id), founder, "").andExpect(status().isNoContent());
+        jdbc.update("update membership.invite_links set expires_at = now() - interval '1 minute' "
+            + "where club_id = ? and revoked_at is null", clubId);
+
+        UUID ada = person();
+        send(post("/api/invite-links/{token}/join", revoked), ada, "")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INVITE_LINK_REVOKED"));
+        send(post("/api/invite-links/{token}/join", expired), ada, "")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INVITE_LINK_EXPIRED"));
+        send(get("/api/invite-links/{token}", "not-a-real-token"), ada, "")
+            .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INVITE_LINK_NOT_FOUND"));
+        assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
+    }
+}
