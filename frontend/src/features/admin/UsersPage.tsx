@@ -16,7 +16,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useRevokeUserTokens, useUpdateUser } from "./api";
+import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
@@ -32,6 +32,7 @@ export function UsersPage() {
   const { data, isPending } = useAdminUsers(useDeferredValue(query.trim()));
   const update = useUpdateUser();
   const revokeTokens = useRevokeUserTokens();
+  const resetTwoFactor = useResetUserTwoFactor();
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
@@ -69,6 +70,9 @@ export function UsersPage() {
                       <span className="text-sm font-normal text-muted-foreground">@{user.login}</span>
                       <Badge variant="outline">{user.provider === "LOCAL" ? "Local" : "42"}</Badge>
                       {user.role === "ADMIN" && <Badge>Admin</Badge>}
+                      {user.twoFactorEnabled
+                        ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
+                        : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
                       {disabled && <Badge variant="destructive">Disabled</Badge>}
                       {self && <Badge variant="secondary">You</Badge>}
                     </p>
@@ -94,6 +98,15 @@ export function UsersPage() {
                         label: "Revoke tokens",
                         run: () => revokeTokens.mutateAsync(user.id ?? ""),
                       })}>Revoke tokens</Button>
+                      {user.twoFactorEnabled && (
+                        <Button variant="ghost" size="sm" onClick={() => setConfirm({
+                          title: `Reset ${user.displayName ?? user.login}'s second factor?`,
+                          description: "Their authenticator app and recovery codes stop working, and they sign in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
+                            + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
+                          label: "Reset second factor",
+                          run: () => resetTwoFactor.mutateAsync(user.id ?? ""),
+                        })}>Reset second factor</Button>
+                      )}
                     </div>
                   )}
                 </CardContent>

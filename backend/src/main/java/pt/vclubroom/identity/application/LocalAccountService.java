@@ -2,6 +2,7 @@ package pt.vclubroom.identity.application;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.data.domain.PageRequest;
@@ -13,6 +14,8 @@ import pt.vclubroom.identity.api.PlatformRole;
 import pt.vclubroom.identity.domain.AuthProvider;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.domain.UserStatus;
+import pt.vclubroom.identity.domain.TwoFactor;
+import pt.vclubroom.identity.persistence.TwoFactorRepository;
 import pt.vclubroom.identity.persistence.UserRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ConflictException;
@@ -41,15 +44,18 @@ public class LocalAccountService {
     private final SessionRevocationService sessions;
     private final AccessTokenService tokens;
     private final AuthorizedAppService authorizedApps;
+    private final TwoFactorRepository twoFactors;
     private final Clock clock;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
-                        AccessTokenService tokens, AuthorizedAppService authorizedApps, Clock clock) {
+                        AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
+                        Clock clock) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
         this.tokens = tokens;
         this.authorizedApps = authorizedApps;
+        this.twoFactors = twoFactors;
         this.clock = clock;
     }
 
@@ -58,7 +64,9 @@ public class LocalAccountService {
     public PageResponse<AdminUserView> list(String query, int page, int size) {
         String q = query == null ? "" : query.strip();
         var found = users.searchAll(q, PageRequest.of(page, size, Sort.by("login")));
-        return new PageResponse<>(found.map(LocalAccountService::view).getContent(), page, size, found.getTotalElements());
+        Set<UUID> withSecondFactor = twoFactors.findConfirmedAmong(found.map(User::id).getContent());
+        return new PageResponse<>(found.map(u -> view(u, withSecondFactor.contains(u.id()))).getContent(), page, size,
+            found.getTotalElements());
     }
 
     @Transactional
@@ -145,8 +153,12 @@ public class LocalAccountService {
         return passwordEncoder.encode(password);
     }
 
-    private static AdminUserView view(User u) {
+    private AdminUserView view(User u) {
+        return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
+    }
+
+    private static AdminUserView view(User u, boolean twoFactorEnabled) {
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
-            u.createdAt(), u.lastLoginAt());
+            u.createdAt(), u.lastLoginAt(), twoFactorEnabled);
     }
 }

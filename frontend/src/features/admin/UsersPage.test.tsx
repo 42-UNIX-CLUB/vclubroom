@@ -10,7 +10,7 @@ vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const users = [
   { id: "u-me", login: "admin", displayName: "Alice Admin", provider: "LOCAL", role: "ADMIN", status: "ACTIVE", createdAt: "2026-10-01T10:00:00Z" },
-  { id: "u-nina", login: "nina", displayName: "Nina Partner", email: "nina@example.test", provider: "LOCAL", role: "USER", status: "ACTIVE", createdAt: "2026-10-02T10:00:00Z" },
+  { id: "u-nina", login: "nina", displayName: "Nina Partner", email: "nina@example.test", provider: "LOCAL", role: "USER", status: "ACTIVE", createdAt: "2026-10-02T10:00:00Z", twoFactorEnabled: true },
   { id: "u-sam", login: "sam", displayName: "Sam Student", provider: "FORTY_TWO", role: "USER", status: "DISABLED", createdAt: "2026-10-03T10:00:00Z", lastLoginAt: "2026-10-20T10:00:00Z" },
 ];
 
@@ -86,6 +86,20 @@ describe("UsersPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke tokens" }));
 
     await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/tokens", { params: { path: { userId: "u-sam" } } }));
+  });
+
+  it("resets someone's second factor after a warning, and shows who has one (E23-S03)", async () => {
+    renderPage();
+    const nina = await row("Nina Partner");
+    expect(within(nina).getByText("Second factor")).toBeTruthy();
+    expect(within(await row("Sam Student")).queryByRole("button", { name: "Reset second factor" })).toBeNull();
+
+    fireEvent.click(within(nina).getByRole("button", { name: "Reset second factor" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/lost their phone/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset second factor" }));
+
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/two-factor", { params: { path: { userId: "u-nina" } } }));
   });
 
   it("resets a local account's password", async () => {

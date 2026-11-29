@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pt.vclubroom.identity.application.AdminUserView;
 import pt.vclubroom.identity.application.AccessTokenService;
 import pt.vclubroom.identity.application.LocalAccountService;
+import pt.vclubroom.identity.application.TwoFactorService;
 import pt.vclubroom.identity.web.dto.CreateLocalAccountRequest;
 import pt.vclubroom.identity.web.dto.PasswordRequest;
 import pt.vclubroom.identity.web.dto.UpdateUserRequest;
@@ -30,10 +31,12 @@ class AdminUserController {
 
     private final LocalAccountService accounts;
     private final AccessTokenService tokens;
+    private final TwoFactorService twoFactor;
 
-    AdminUserController(LocalAccountService accounts, AccessTokenService tokens) {
+    AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor) {
         this.accounts = accounts;
         this.tokens = tokens;
+        this.twoFactor = twoFactor;
     }
 
     @GetMapping
@@ -66,5 +69,12 @@ class AdminUserController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void revokeTokens(@PathVariable("userId") UUID userId) {
         tokens.revokeAll(userId);
+    }
+
+    /** For a lost phone (E23-S03): never your own. The person is told in the app and by email. */
+    @DeleteMapping("/{userId}/two-factor")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+        twoFactor.resetByAdmin(me.actor(), userId);
     }
 }

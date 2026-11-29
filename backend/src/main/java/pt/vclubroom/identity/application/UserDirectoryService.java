@@ -29,10 +29,12 @@ import pt.vclubroom.shared.error.NotFoundException;
 public class UserDirectoryService implements UserDirectory {
 
     private final UserRepository users;
+    private final TwoFactorService twoFactor;
     private final Clock clock;
 
-    public UserDirectoryService(UserRepository users, Clock clock) {
+    public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock) {
         this.users = users;
+        this.twoFactor = twoFactor;
         this.clock = clock;
     }
 
@@ -79,12 +81,12 @@ public class UserDirectoryService implements UserDirectory {
     }
 
     public MeResponse requireMe(UUID userId) {
-        return users.findById(userId).map(UserDirectoryService::me)
+        return users.findById(userId).map(this::me)
             .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
     }
 
     public MeResponse requireMeByLogin(String login) {
-        return users.findLocalByLogin(login).map(UserDirectoryService::me)
+        return users.findLocalByLogin(login).map(this::me)
             .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
     }
 
@@ -97,8 +99,9 @@ public class UserDirectoryService implements UserDirectory {
         return new UserSummary(u.id(), u.login(), u.displayName(), u.avatarUrl());
     }
 
-    private static MeResponse me(User u) {
+    private MeResponse me(User u) {
+        boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
         return new MeResponse(u.id(), u.login(), u.displayName(), u.email(), u.avatarUrl(),
-            u.provider().name(), u.isAdmin());
+            u.provider().name(), u.isAdmin(), setupRequired);
     }
 }

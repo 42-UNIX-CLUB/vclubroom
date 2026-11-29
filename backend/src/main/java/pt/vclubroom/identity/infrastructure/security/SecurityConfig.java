@@ -31,6 +31,7 @@ import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import pt.vclubroom.identity.application.TwoFactorService;
 import pt.vclubroom.identity.application.BearerTokens;
 import pt.vclubroom.shared.security.RateLimitProperties;
 
@@ -120,8 +121,9 @@ class SecurityConfig {
                                             FortyTwoOAuth2UserService fortyTwoUserService,
                                             SecurityContextRepository securityContextRepository,
                                             RateLimiter limiter, RateLimitProperties limits, ObjectMapper json,
-                                            SecondFactorSessions secondFactor) throws Exception {
+                                            SecondFactorSessions secondFactor, TwoFactorService twoFactor) throws Exception {
         http
+            .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
             .addFilterAfter(RateLimitFilter.forAnonymous(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/public/**", "/api/auth/login", "/api/auth/csrf", "/api/auth/two-factor").permitAll()
@@ -148,7 +150,8 @@ class SecurityConfig {
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))
                 .deleteCookies("SESSION"))
             .exceptionHandling(ex -> ex
-                .defaultAuthenticationEntryPointFor(SecondFactorSessions.apiEntryPoint(json), API_OR_WS))
+                .defaultAuthenticationEntryPointFor(SecondFactorSessions.apiEntryPoint(json), API_OR_WS)
+                .accessDeniedHandler(AdminSecondFactorFilter.accessDeniedHandler(json)))
             .formLogin(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable);
         return http.build();

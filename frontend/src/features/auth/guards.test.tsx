@@ -37,6 +37,13 @@ describe("RequireAuth", () => {
     expect(screen.getByText("login page ?returnTo=%2Fclubs%2Fnew%3Fdraft%3D1")).toBeTruthy();
   });
 
+  it("shows an administrator without a second factor only its setup (E23-S03)", () => {
+    renderAt("/clubs/new", { ...student, admin: true, twoFactorSetupRequired: true }, <RequireAuth>secret</RequireAuth>);
+    expect(screen.getByText("Set up two-factor sign-in")).toBeTruthy();
+    expect(screen.queryByText("secret")).toBeNull();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+
   it("shows the page to logged-in users", () => {
     renderAt("/clubs/new", student, <RequireAuth>secret</RequireAuth>);
     expect(screen.getByText("secret")).toBeTruthy();
