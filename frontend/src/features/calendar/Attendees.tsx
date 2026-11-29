@@ -1,3 +1,4 @@
+import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { useAttendees } from "./api";
@@ -16,7 +17,7 @@ export function Attendees({ eventId }: { eventId: string }) {
             {attendees.map(({ user, status }) => (
               <li key={user?.id} className="flex items-center gap-2 rounded-full border py-1 pr-3 pl-1 text-sm">
                 <ClubAvatar name={user?.displayName ?? ""} url={user?.avatarUrl} size="sm" />
-                {user?.displayName}
+                <PersonLink login={user?.login} name={user?.displayName} />
                 {status === "INTERESTED" && <Badge variant="secondary">Interested</Badge>}
               </li>
             ))}

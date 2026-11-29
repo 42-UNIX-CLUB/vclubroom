@@ -2,6 +2,7 @@ import { MessageSquareIcon, PinIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { MediaView } from "@/features/media";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
+import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardHeader } from "@/shared/ui/card";
@@ -25,7 +26,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
       <CardHeader className="flex flex-row items-center gap-3">
         <ClubAvatar name={author} url={post.author?.avatarUrl} />
         <div className="min-w-0 text-sm">
-          <p className="truncate font-medium">{author}</p>
+          <p className="truncate font-medium"><PersonLink login={post.author?.login} name={author} /></p>
           {post.createdAt && (
             <time dateTime={post.createdAt} title={formatDateTime(post.createdAt)} className="text-muted-foreground">
               {formatRelative(post.createdAt)}{post.editedAt && " · edited"}
