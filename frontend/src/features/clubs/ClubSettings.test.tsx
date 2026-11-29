@@ -53,7 +53,7 @@ describe("club settings", () => {
     expect(router.state.location.pathname).toBe("/c/debate/settings/profile");
     expect(screen.getByRole("heading", { name: "Club settings", level: 2 })).toBeTruthy();  // under the club's h1
     const tabs = screen.getByRole("navigation", { name: "Club settings" });
-    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["Profile", "Join requests2", "Ownership"]);
+    expect(within(tabs).getAllByRole("link").map((link) => link.textContent)).toEqual(["Profile", "Join requests2", "Invite links", "Ownership"]);
     expect(await within(tabs).findByLabelText("2 pending")).toBeTruthy();
   });
 
