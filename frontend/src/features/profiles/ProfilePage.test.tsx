@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
@@ -7,6 +7,7 @@ import { ApiError } from "@/shared/api/errors";
 import { ProfilePage } from "./ProfilePage";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 function renderAt(login: string, answer: object | Error) {
   if (answer instanceof Error) vi.mocked(api.GET).mockRejectedValue(answer);
@@ -43,5 +44,16 @@ describe("ProfilePage", () => {
     cleanup();
     renderAt("ghost", new ApiError(404, { status: 404, code: "USER_NOT_FOUND" }));
     expect(await screen.findByText("Nobody by that name")).toBeTruthy();
+  });
+
+  it("blocks someone after a confirmation that says what it does (E25-S01)", async () => {
+    vi.mocked(api.PUT).mockResolvedValue({} as never);
+    renderAt("ada", { person: ada, clubs: [] });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Block" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/They aren't told/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Block" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/blocks/{userId}", { params: { path: { userId: "u1" } } }));
   });
 });

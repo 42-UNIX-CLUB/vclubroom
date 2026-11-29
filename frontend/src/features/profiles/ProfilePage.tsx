@@ -1,13 +1,18 @@
 import { CrownIcon, UserRoundXIcon } from "lucide-react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { toast } from "sonner";
+import { useMe } from "@/features/auth";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useProfile } from "./api";
+import { useBlock, useBlockedIds, useProfile } from "./api";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -16,6 +21,10 @@ import { useProfile } from "./api";
 export function ProfilePage() {
   const { login = "" } = useParams();
   const { data: profile, isPending, error } = useProfile(login);
+  const { data: me } = useMe();
+  const blocked = useBlockedIds();
+  const block = useBlock();
+  const [confirming, setConfirming] = useState(false);
 
   if (isPending) return <Skeleton className="h-48" />;
   if (error instanceof ApiError && error.status === 404) {
@@ -24,18 +33,29 @@ export function ProfilePage() {
   if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
   const person = profile.person;
   const name = person.displayName ?? person.login ?? "";
+  const isMe = !!me?.id && me.id === person.id;
+  const isBlocked = !!person.id && blocked.has(person.id);
 
   return (
     <div className="max-w-2xl space-y-8">
       <header className="flex items-center gap-4">
         <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold">{name}</h1>
           <p className="text-sm text-muted-foreground">
             @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
         </div>
+        {!isMe && person.id && (isBlocked
+          ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
+              onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
+            })}>Unblock</Button>
+          : <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Block</Button>)}
       </header>
+      <ConfirmDialog open={confirming} title={`Block ${name}?`}
+                     description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
+                     confirmLabel="Block" onClose={() => setConfirming(false)}
+                     onConfirm={() => block.mutateAsync({ userId: person.id ?? "", block: true }).then(() => { toast.success(`${name} is blocked.`); })} />
       {!person.active ? (
         <p className="text-sm text-muted-foreground">This account isn't active.</p>
       ) : (

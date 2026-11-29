@@ -4,7 +4,7 @@ import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
-import { BioForm } from "@/features/profiles";
+import { BioForm, BlockedPeople } from "@/features/profiles";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 
@@ -25,6 +25,10 @@ export function SettingsPage() {
             <BioForm login={me.login} />
           </section>
         )}
+        <section id="blocked" aria-labelledby="blocked-heading" className="space-y-3">
+          <h2 id="blocked-heading" className="text-lg font-semibold">Blocked people</h2>
+          <BlockedPeople />
+        </section>
         <section aria-labelledby="theme-heading" className="space-y-3">
           <h2 id="theme-heading" className="text-lg font-semibold">Theme Toggle</h2>
           <ThemeToggle />
