@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { Navigate, useSearchParams } from "react-router";
+import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -15,6 +15,7 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
 import { rememberReturnTo, resumesOnServer, takeReturnTo } from "./returnTo";
+import { useSecondFactorWaiting } from "./SecondFactorPage";
 import { useMe } from "./useMe";
 
 const loginSchema = z.object({
@@ -32,13 +33,16 @@ export function LoginPage() {
   const { data: me, isPending } = useMe();
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"));
+  const { data: waiting, isPending: checkingWaiting } = useSecondFactorWaiting(!isPending && !me);
 
   // A failed Login with 42 comes back here (/login?error): forget the page it was meant to resume.
   useEffect(() => {
     takeReturnTo();
   }, []);
 
-  if (isPending) return <FullPageSpinner />;
+  if (isPending || (!me && checkingWaiting)) return <FullPageSpinner />;
+  // The password or Login with 42 was right, and a code is still needed (E23-S02): a reload, or a page that needs sign-in.
+  if (!me && waiting) return <Navigate to={`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`} replace />;
   // Logged in already, or just now through the form below (it puts the user in the ["me"] cache).
   if (me) return resumesOnServer(returnTo) ? <ResumeOnServer to={returnTo} /> : <Navigate to={returnTo} replace />;
 
@@ -70,15 +74,16 @@ export function LoginPage() {
             or
             <Separator className="flex-1" />
           </div>
-          <LocalLoginForm />
+          <LocalLoginForm returnTo={returnTo} />
         </CardContent>
       </Card>
     </div>
   );
 }
 
-function LocalLoginForm() {
+function LocalLoginForm({ returnTo }: { returnTo: string }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const form = useForm({ resolver: zodResolver(loginSchema), defaultValues: { username: "", password: "" } });
   const { errors, isSubmitting } = form.formState;
 
@@ -87,6 +92,11 @@ function LocalLoginForm() {
       const { data } = await api.POST("/api/auth/login", { body: credentials });
       queryClient.setQueryData(["me"], data ?? null);   // LoginPage re-renders and redirects to returnTo
     } catch (error) {
+      if (error instanceof ApiError && error.code === "TWO_FACTOR_REQUIRED") {
+        queryClient.setQueryData(["auth", "two-factor"], true);
+        navigate(`/login/two-factor?returnTo=${encodeURIComponent(returnTo)}`);
+        return;
+      }
       form.setError("root", {
         message: error instanceof ApiError && error.status === 401
           ? "Invalid username or password."
