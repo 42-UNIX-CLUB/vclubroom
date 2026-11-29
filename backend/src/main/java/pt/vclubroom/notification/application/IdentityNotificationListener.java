@@ -9,9 +9,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.events.AccessTokenExpiring;
+import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.notification.domain.NotificationType;
 
-/** Personal access tokens (E20-S02): a week before one expires, its owner is told, in the app and by email. */
+/**
+ * Personal access tokens (E20-S02): a week before one expires, its owner is told, in the app and by email. A reset
+ * second factor (E23-S03): the person is told at once, in case it wasn't them who asked.
+ */
 @Component
 class IdentityNotificationListener {
 
@@ -30,6 +34,16 @@ class IdentityNotificationListener {
             "Your token “" + e.tokenName() + "” expires on " + day.format(e.expiresAt()),
             "Create a new one in Settings › Developer tokens before then, and put it in the scripts that use this one.",
             "/settings#tokens", Map.of("tokenId", e.tokenId().toString()), "ACCESS_TOKEN_EXPIRING:" + e.tokenId()),
+            Set.of(e.userId()));
+    }
+
+    @ApplicationModuleListener
+    void on(TwoFactorReset e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_RESET,
+            "Two-factor sign-in was turned off on your account",
+            "An administrator reset it on " + day.format(e.at()) + ", after a request about a lost phone. If you didn't "
+                + "ask for this, contact support now. Turn it on again in Settings › Two-factor sign-in.",
+            "/settings#security", Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
     }
 }

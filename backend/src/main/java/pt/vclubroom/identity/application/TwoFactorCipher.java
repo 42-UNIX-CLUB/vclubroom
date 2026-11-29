@@ -12,6 +12,7 @@ import javax.crypto.spec.SecretKeySpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.shared.error.UnavailableException;
 
@@ -28,14 +29,17 @@ class TwoFactorCipher {
     private static final int TAG_BITS = 128;
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** requiredForAdmins (E23-S03): on unless switched off; it only applies when a key is set. */
     @ConfigurationProperties("app.two-factor")
-    record Properties(String key) {
+    record Properties(String key, @DefaultValue("true") boolean requiredForAdmins) {
     }
 
     private final SecretKey key;
+    private final boolean requiredForAdmins;
 
     TwoFactorCipher(Properties properties) {
         this.key = parse(properties.key());
+        this.requiredForAdmins = properties.requiredForAdmins();
         if (key == null) {
             log.warn("APP_TWO_FACTOR_KEY is not set: the second factor (authenticator apps) is unavailable");
         }
@@ -43,6 +47,11 @@ class TwoFactorCipher {
 
     boolean available() {
         return key != null;
+    }
+
+    /** Administrators must have a second factor: never without a key, since nobody could set one up. */
+    boolean requiredForAdmins() {
+        return key != null && requiredForAdmins;
     }
 
     byte[] encrypt(UUID userId, byte[] plain) {

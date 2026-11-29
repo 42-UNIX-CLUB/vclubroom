@@ -33,6 +33,8 @@ public final class ClubroomOAuth2User implements OAuth2User, AuthenticatedUser {
     @Override
     public UUID userId() { return userId; }
 
+    public String login() { return login; }
+
     @Override
     public boolean admin() { return admin; }
 

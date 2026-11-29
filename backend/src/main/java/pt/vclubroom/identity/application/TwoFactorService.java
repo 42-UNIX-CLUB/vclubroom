@@ -11,19 +11,23 @@ import java.util.OptionalLong;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.domain.RecoveryCode;
 import pt.vclubroom.identity.domain.Totp;
 import pt.vclubroom.identity.domain.TwoFactor;
 import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.identity.persistence.RecoveryCodeRepository;
 import pt.vclubroom.identity.persistence.TwoFactorRepository;
 import pt.vclubroom.identity.persistence.UserRepository;
 import pt.vclubroom.shared.error.BusinessRuleException;
 import pt.vclubroom.shared.error.ConflictException;
+import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.security.Actor;
 
 /**
  * The second factor (E23): an authenticator app, set up from Settings › Security and confirmed with a first code, and
@@ -40,14 +44,16 @@ public class TwoFactorService {
     private final RecoveryCodeRepository recoveryCodes;
     private final UserRepository users;
     private final TwoFactorCipher cipher;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     TwoFactorService(TwoFactorRepository twoFactors, RecoveryCodeRepository recoveryCodes, UserRepository users,
-                     TwoFactorCipher cipher, Clock clock) {
+                     TwoFactorCipher cipher, ApplicationEventPublisher events, Clock clock) {
         this.twoFactors = twoFactors;
         this.recoveryCodes = recoveryCodes;
         this.users = users;
         this.cipher = cipher;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -98,14 +104,40 @@ public class TwoFactorService {
         return newRecoveryCodes(userId);
     }
 
-    /** Turns it off, after a code from the app. */
+    /** Turns it off, after a code from the app. Never for administrators (E23-S03): another one resets it. */
     @Transactional(noRollbackFor = WrongCode.class)    // the wrong-code count must be kept
     public void turnOff(UUID userId, String code) {
+        if (cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false)) {
+            throw new ForbiddenException("TWO_FACTOR_REQUIRED_FOR_ADMINS",
+                "Administrators must keep two-factor sign-in on. Another administrator can reset it if you lose your phone.");
+        }
         TwoFactor t = requireOn(userId);
         checkAppCode(t, code);
         recoveryCodes.deleteAllOf(userId);
         twoFactors.delete(t);
         log.info("Two-factor sign-in turned off for user {}", userId);
+    }
+
+    /**
+     * Another administrator turns someone's second factor off, after a lost phone (E23-S03): never their own. The
+     * person is told in the app and by email; the server log keeps who did it.
+     */
+    @Transactional
+    public void resetByAdmin(Actor admin, UUID userId) {
+        if (admin.userId().equals(userId)) {
+            throw new ForbiddenException("CANNOT_RESET_OWN_TWO_FACTOR", "Another administrator has to reset your two-factor sign-in.");
+        }
+        TwoFactor t = requireOn(userId);
+        recoveryCodes.deleteAllOf(userId);
+        twoFactors.delete(t);
+        log.warn("Two-factor sign-in of user {} reset by administrator {}", userId, admin.userId());
+        events.publishEvent(new TwoFactorReset(userId, admin.userId(), clock.instant()));
+    }
+
+    /** True for an administrator without a confirmed second factor: no administrator rights until they set it up. */
+    @Transactional(readOnly = true)
+    public boolean adminNeedsSetup(UUID userId) {
+        return cipher.requiredForAdmins() && users.findById(userId).map(User::isAdmin).orElse(false) && !isOn(userId);
     }
 
     /** A code from the app, or else a recovery code (used up by this): E23-S02's second step. */
