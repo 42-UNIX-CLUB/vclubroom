@@ -1,0 +1,67 @@
+import { CrownIcon, UserRoundXIcon } from "lucide-react";
+import { Link, useParams } from "react-router";
+import { ApiError } from "@/shared/api/errors";
+import { formatDate } from "@/shared/lib/dates";
+import { Badge } from "@/shared/ui/badge";
+import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { LinkedText } from "@/shared/ui/LinkedText";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useProfile } from "./api";
+
+/**
+ * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
+ * member list is for its members, so a profile never tells me more.
+ */
+export function ProfilePage() {
+  const { login = "" } = useParams();
+  const { data: profile, isPending, error } = useProfile(login);
+
+  if (isPending) return <Skeleton className="h-48" />;
+  if (error instanceof ApiError && error.status === 404) {
+    return <EmptyState icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
+  }
+  if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
+  const person = profile.person;
+  const name = person.displayName ?? person.login ?? "";
+
+  return (
+    <div className="max-w-2xl space-y-8">
+      <header className="flex items-center gap-4">
+        <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
+        <div className="min-w-0">
+          <h1 className="text-2xl font-semibold">{name}</h1>
+          <p className="text-sm text-muted-foreground">
+            @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
+          </p>
+        </div>
+      </header>
+      {!person.active ? (
+        <p className="text-sm text-muted-foreground">This account isn't active.</p>
+      ) : (
+        <>
+          {person.bio && <p className="text-sm whitespace-pre-wrap break-words"><LinkedText>{person.bio}</LinkedText></p>}
+          <section aria-labelledby="profile-clubs" className="space-y-3">
+            <h2 id="profile-clubs" className="text-lg font-semibold">Clubs</h2>
+            {profile.clubs?.length ? (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {profile.clubs.map((club) => (
+                  <li key={club.id}>
+                    <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
+                          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-accent">
+                      <ClubAvatar name={club.name ?? ""} size="sm" />
+                      <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
+                      {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">No clubs you share yet.</p>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

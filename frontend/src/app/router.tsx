@@ -57,6 +57,7 @@ export const routes: RouteObject[] = [
                   },
                 ],
               },
+              { path: "u/:login", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.ProfilePage })) },
               { path: "posts/:postId", lazy: () => import("@/features/forum").then((m) => ({ Component: m.PostRedirectPage })) },
               { path: "events/:eventId", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.EventPage })) },
               { path: "calendar", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.CampusCalendarPage })) },

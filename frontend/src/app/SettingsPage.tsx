@@ -4,6 +4,7 @@ import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
+import { BioForm } from "@/features/profiles";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 
@@ -18,6 +19,12 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="max-w-2xl space-y-10">
+        {me?.login && (
+          <section id="profile" aria-labelledby="profile-heading" className="space-y-3">
+            <h2 id="profile-heading" className="text-lg font-semibold">Profile</h2>
+            <BioForm login={me.login} />
+          </section>
+        )}
         <section aria-labelledby="theme-heading" className="space-y-3">
           <h2 id="theme-heading" className="text-lg font-semibold">Theme Toggle</h2>
           <ThemeToggle />

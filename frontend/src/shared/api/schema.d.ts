@@ -22,6 +22,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `profile:write`. */
+        put: operations["changeProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/password": {
         parameters: {
             query?: never;
@@ -1163,6 +1180,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/by-login/{login}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `profile:read`. */
+        get: operations["profileByLogin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/support/tickets/{number}": {
         parameters: {
             query?: never;
@@ -1903,6 +1937,9 @@ export interface components {
             };
             mine?: string[];
         };
+        ProfileRequest: {
+            bio?: string;
+        };
         ChangePasswordRequest: {
             currentPassword: string;
             newPassword: string;
@@ -2454,6 +2491,29 @@ export interface components {
             /** @enum {string} */
             status?: "ACTIVE" | "DISABLED";
         };
+        Profile: {
+            person?: components["schemas"]["UserProfile"];
+            clubs?: components["schemas"]["ProfileClub"][];
+        };
+        ProfileClub: {
+            /** Format: uuid */
+            id?: string;
+            slug?: string;
+            name?: string;
+            owner?: boolean;
+            shared?: boolean;
+        };
+        UserProfile: {
+            /** Format: uuid */
+            id?: string;
+            login?: string;
+            displayName?: string;
+            avatarUrl?: string;
+            bio?: string;
+            /** Format: date-time */
+            joinedAt?: string;
+            active?: boolean;
+        };
         LinkedWorkView: {
             ref?: string;
             title?: string;
@@ -2942,6 +3002,28 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ReactionsResponse"];
                 };
+            };
+        };
+    };
+    changeProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -5275,6 +5357,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["UserSummary"];
+                };
+            };
+        };
+    };
+    profileByLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                login: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Profile"];
                 };
             };
         };
