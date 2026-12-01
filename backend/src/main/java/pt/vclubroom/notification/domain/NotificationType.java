@@ -26,7 +26,9 @@ public enum NotificationType {
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
-    REPORT_HANDLED(true, false);                // E25: a report you made was handled
+    REPORT_HANDLED(true, false),                // E25: a report you made was handled
+    FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
+    FRIEND_REQUEST_ACCEPTED(true, false);       // E26: someone accepted your friend request
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
