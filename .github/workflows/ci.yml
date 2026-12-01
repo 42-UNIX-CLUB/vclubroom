@@ -89,7 +89,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           BRANCH: ${{ github.head_ref }}
           TITLE: ${{ github.event.pull_request.title }}
-        run: .github/scripts/check-conventions.sh "$BASE_SHA" "$HEAD_SHA" "$BRANCH" "$TITLE"
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: .github/scripts/check-conventions.sh "$BASE_SHA" "$HEAD_SHA" "$BRANCH" "$TITLE" "$AUTHOR"
 
   secrets:
     name: Secret scan (gitleaks)
