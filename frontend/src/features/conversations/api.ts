@@ -66,7 +66,9 @@ export function useConversationsLive() {
   const queryClient = useQueryClient();
   useTopic<DirectMessage>("/user/queue/conversations", ({ type, payload }) => {
     const id = payload?.conversationId;
-    if (id) {
+    if (id && type === "conversation.updated") {             // people or name changed (E27-S03): fetch it again
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
+    } else if (id) {
       queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => {
         if (!data) return data;
         const known = data.pages.some((page) => page.some((m) => m.id === payload.id));
@@ -82,10 +84,32 @@ export function useConversationsLive() {
   });
 }
 
+/** One person: our direct conversation. Several (E27-S03): a new group, with an optional name. */
 export function useStartConversation() {
   return useMutation({
-    mutationFn: async (userId: string) =>
-      (await api.POST("/api/conversations", { body: { userIds: [userId] } })).data as Conversation,
+    mutationFn: async ({ userIds, title }: { userIds: string[]; title?: string }) =>
+      (await api.POST("/api/conversations", { body: { userIds, title } })).data as Conversation,
+  });
+}
+
+/** Group changes (E27-S03): add someone, remove someone (or myself: leave), rename. */
+export function useGroupAction(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: { kind: "add" | "remove"; userId: string } | { kind: "rename"; title: string }) => {
+      if (action.kind === "rename") {
+        await api.PATCH("/api/conversations/{conversationId}", { params: { path: { conversationId: id } }, body: { title: action.title } });
+      } else if (action.kind === "add") {
+        await api.POST("/api/conversations/{conversationId}/participants", { params: { path: { conversationId: id } }, body: { userId: action.userId } });
+      } else {
+        await api.DELETE("/api/conversations/{conversationId}/participants/{userId}", { params: { path: { conversationId: id, userId: action.userId } } });
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) });
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
+    },
   });
 }
 

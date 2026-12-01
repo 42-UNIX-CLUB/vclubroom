@@ -12,7 +12,7 @@ export function MessageButton({ userId }: { userId: string }) {
   if (allowed !== true) return null;
   return (
     <Button variant="outline" size="sm" disabled={start.isPending}
-            onClick={() => start.mutate(userId, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toast.error(e.message) })}>
+            onClick={() => start.mutate({ userIds: [userId] }, { onSuccess: (c) => navigate(`/messages/${c.id}`), onError: (e) => toast.error(e.message) })}>
       <MessageCircleIcon aria-hidden="true" /> Message
     </Button>
   );

@@ -56,9 +56,24 @@ describe("MessagesPage (E27-S02)", () => {
     renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
     expect(await screen.findByText("No messages yet")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "New message" }));
-    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("button", { name: "Bob" }));
-    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"] } }));
+    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("checkbox", { name: "Bob" }));
+    expect(screen.queryByRole("textbox", { name: "Group name (optional)" })).toBeNull();             // one person: direct
+    fireEvent.click(screen.getByRole("button", { name: "Message" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"], title: undefined } }));
     expect(await screen.findByText("opened conversation")).toBeTruthy();
+  });
+
+  it("starts a named group with several friends (E27-S03)", async () => {
+    const cy = { id: "u-cy", login: "cy", displayName: "Cy" };
+    backend({ "/api/conversations": [], "/api/me/friends": [{ person: bob }, { person: cy }] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    fireEvent.click(await screen.findByRole("button", { name: "New message" }));
+    const friends = await screen.findByRole("list", { name: "Friends" });
+    fireEvent.click(within(friends).getByRole("checkbox", { name: "Bob" }));
+    fireEvent.click(within(friends).getByRole("checkbox", { name: "Cy" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Group name (optional)" }), { target: { value: "Trip" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start group" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob", "u-cy"], title: "Trip" } }));
   });
 });
 
@@ -100,6 +115,47 @@ describe("ConversationPage (E27-S02)", () => {
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
     expect(await screen.findByText(/You can't send messages here anymore/)).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+  });
+});
+
+describe("groups (E27-S03)", () => {
+  const cy = { id: "u-cy", login: "cy", displayName: "Cy" };
+  const dan = { id: "u-dan", login: "dan", displayName: "Dan" };
+  const group = { ...conversation, kind: "GROUP", title: "Trip", people: [bob, cy], createdBy: "u-ada", lastReadMessageId: 12 };
+  const lines = [...messages, { id: 13, conversationId: "c1", author: me, body: "Ada added Cy", system: true, deleted: false }];
+
+  it("shows system lines plainly, and lets whoever started it add, remove and rename", async () => {
+    backend({ "/api/conversations/{conversationId}": group, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
+      "/api/me/friends": [{ person: bob }, { person: dan }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText("Ada added Cy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    const people = await screen.findByRole("list", { name: "People" });
+    fireEvent.click(within(people).getAllByRole("button", { name: "Remove" })[1]);
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
+      { params: { path: { conversationId: "c1", userId: "u-cy" } } }));
+    const addable = screen.getByRole("list", { name: "Friends to add" });
+    expect(within(addable).queryByText("Bob")).toBeNull();                                           // already in it
+    fireEvent.click(within(addable).getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants",
+      { params: { path: { conversationId: "c1" } }, body: { userId: "u-dan" } }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Group name" }), { target: { value: "Weekend trip" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/conversations/{conversationId}",
+      { params: { path: { conversationId: "c1" } }, body: { title: "Weekend trip" } }));
+  });
+
+  it("offers no Remove to others, and leaves after a confirmation", async () => {
+    backend({ "/api/conversations/{conversationId}": { ...group, createdBy: "u-bob" }, "/api/conversations/{conversationId}/messages": lines,
+      "/api/me": me, "/api/me/friends": [] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }, { path: "/messages", element: <p>all messages</p> }]);
+    fireEvent.click(await screen.findByRole("button", { name: "People (3)" }));
+    expect(within(await screen.findByRole("list", { name: "People" })).queryByRole("button", { name: "Remove" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Leave group" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversations/{conversationId}/participants/{userId}",
+      { params: { path: { conversationId: "c1", userId: "u-ada" } } }));
+    expect(await screen.findByText("all messages")).toBeTruthy();
   });
 });
 

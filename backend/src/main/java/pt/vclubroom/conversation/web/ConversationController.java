@@ -20,11 +20,15 @@ import pt.vclubroom.conversation.application.DirectMessageView;
 import pt.vclubroom.conversation.application.MessagingSettings;
 import pt.vclubroom.shared.security.AuthenticatedUser;
 
-/** Direct messages (E27-S01). From the app only (ApiScopes): private conversations never go through tokens. */
+/** Direct messages (E27-S01), and groups (E27-S03). From the app only (ApiScopes): private conversations never go through tokens. */
 @RestController
 class ConversationController {
 
-    record StartConversationRequest(List<UUID> userIds) { }
+    record StartConversationRequest(List<UUID> userIds, String title) { }
+
+    record AddPersonRequest(UUID userId) { }
+
+    record RenameRequest(String title) { }
 
     record DirectMessageRequest(String body) { }
 
@@ -40,7 +44,7 @@ class ConversationController {
 
     @PostMapping("/api/conversations")
     ConversationView startConversation(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody StartConversationRequest request) {
-        return conversations.start(me.userId(), request == null ? null : request.userIds());
+        return conversations.start(me.userId(), request == null ? null : request.userIds(), request == null ? null : request.title());
     }
 
     @GetMapping("/api/conversations")
@@ -51,6 +55,26 @@ class ConversationController {
     @GetMapping("/api/conversations/{conversationId}")
     ConversationView getConversation(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId) {
         return conversations.one(me.userId(), conversationId);
+    }
+
+    @PatchMapping("/api/conversations/{conversationId}")
+    ConversationView renameConversation(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                                        @RequestBody RenameRequest request) {
+        return conversations.rename(me.userId(), conversationId, request == null ? null : request.title());
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/participants")
+    ConversationView addConversationParticipant(@AuthenticationPrincipal AuthenticatedUser me,
+                                                @PathVariable("conversationId") UUID conversationId, @RequestBody AddPersonRequest request) {
+        return conversations.addPerson(me.userId(), conversationId, request == null ? null : request.userId());
+    }
+
+    /** Removing myself is leaving. */
+    @DeleteMapping("/api/conversations/{conversationId}/participants/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeConversationParticipant(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                                       @PathVariable("userId") UUID userId) {
+        conversations.removePerson(me.userId(), conversationId, userId);
     }
 
     @GetMapping("/api/conversations/{conversationId}/messages")

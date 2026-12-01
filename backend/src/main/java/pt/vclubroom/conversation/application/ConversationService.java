@@ -24,6 +24,7 @@ import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.api.UserSummary;
 import pt.vclubroom.membership.api.ClubAuthorization;
 import pt.vclubroom.realtime.api.RealtimePublisher;
+import pt.vclubroom.shared.error.ConflictException;
 import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
@@ -33,7 +34,8 @@ import pt.vclubroom.social.api.Friends;
  * Direct messages (E27-S01). Someone may message me if we're friends, or if I accept messages from members of my
  * clubs and we share one; never across a block either way. A refusal reads the same whatever the reason, so it never
  * reveals a block. A conversation whose people can no longer message each other stays readable but read-only.
- * Messages are private to the current participants and pushed only to their own queues.
+ * Messages are private to the current participants and pushed only to their own queues; someone added to a group sees
+ * it from when they joined (E27-S03).
  */
 @Service
 public class ConversationService {
@@ -42,6 +44,8 @@ public class ConversationService {
     static final int PAGE = 50;
     static final int UNREAD_CAP = 100;
     static final String QUEUE = "/queue/conversations";
+    static final int MAX_PEOPLE = 20;
+    static final int MAX_TITLE = 80;
 
     private final JdbcTemplate jdbc;
     private final UserDirectory users;
@@ -65,7 +69,7 @@ public class ConversationService {
     }
 
     private record Message(long id, UUID conversationId, UUID authorId, String body, Instant createdAt, Instant editedAt,
-                           Instant deletedAt) { }
+                           Instant deletedAt, boolean system) { }
 
     // --- who may message whom -------------------------------------------------------------------------------------
 
@@ -103,13 +107,20 @@ public class ConversationService {
 
     // --- conversations --------------------------------------------------------------------------------------------
 
-    /** Finds or starts my direct conversation with one person (groups come with E27-S03). */
+    /**
+     * One person: finds or starts my direct conversation with them. Several (E27-S03): starts a group of up to
+     * MAX_PEOPLE, everyone in it someone who would accept a message from me, with an optional title.
+     */
     @Transactional
-    public ConversationView start(UUID me, List<UUID> userIds) {
+    public ConversationView start(UUID me, List<UUID> userIds, String title) {
         Set<UUID> others = userIds == null ? Set.of() : userIds.stream().filter(id -> id != null && !id.equals(me))
             .collect(Collectors.toSet());
-        if (others.size() != 1) {
-            throw new InvalidRequestException("CONVERSATION_PEOPLE_INVALID", "Choose one person to message.");
+        if (others.isEmpty() || others.size() > MAX_PEOPLE - 1) {
+            throw new InvalidRequestException("CONVERSATION_PEOPLE_INVALID",
+                "Choose between 1 and " + (MAX_PEOPLE - 1) + " people to message.");
+        }
+        if (others.size() > 1) {
+            return startGroup(me, others, title);
         }
         UUID other = others.iterator().next();
         if (users.findById(other).isEmpty() || !mayMessage(me, other)) {
@@ -132,6 +143,123 @@ public class ConversationService {
             }
         }
         return view(me, id);
+    }
+
+    private ConversationView startGroup(UUID me, Set<UUID> others, String title) {
+        for (UUID other : others) {
+            if (users.findById(other).isEmpty() || !mayMessage(me, other)) {
+                throw notAllowed();
+            }
+        }
+        UUID id = UUID.randomUUID();
+        Timestamp now = now();
+        jdbc.update("insert into conversation.conversations (id, kind, title, created_by, created_at) values (?, 'GROUP', ?, ?, ?)",
+            id, cleanedTitle(title), me, now);
+        for (UUID person : concat(me, others)) {
+            jdbc.update("insert into conversation.participants (conversation_id, user_id, joined_at) values (?, ?, ?)", id, person, now);
+        }
+        return view(me, id);
+    }
+
+    // --- groups (E27-S03) -----------------------------------------------------------------------------------------
+
+    /** Anyone in a group may add someone who would accept a message from them, up to MAX_PEOPLE. */
+    @Transactional
+    public ConversationView addPerson(UUID me, UUID conversationId, UUID userId) {
+        requireGroup(me, conversationId);
+        Set<UUID> current = otherParticipants(me, conversationId);
+        if (userId == null || userId.equals(me) || current.contains(userId)) {
+            return view(me, conversationId);
+        }
+        if (current.size() + 1 >= MAX_PEOPLE) {
+            throw new ConflictException("GROUP_FULL", "A group has at most " + MAX_PEOPLE + " people.");
+        }
+        if (users.findById(userId).isEmpty() || !mayMessage(me, userId)) {
+            throw notAllowed();
+        }
+        jdbc.update("""
+            insert into conversation.participants (conversation_id, user_id, joined_at) values (?, ?, ?)
+            on conflict (conversation_id, user_id) do update set left_at = null, joined_at = excluded.joined_at,
+                last_read_message_id = null""", conversationId, userId, now());
+        systemLine(me, conversationId, name(me) + " added " + name(userId));
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
+    /** Leaving is always allowed; removing someone else is for whoever started the group. */
+    @Transactional
+    public void removePerson(UUID me, UUID conversationId, UUID userId) {
+        Map<String, Object> c = requireGroup(me, conversationId);
+        boolean leaving = me.equals(userId);
+        if (!leaving && !me.equals(c.get("created_by"))) {
+            throw new ForbiddenException("NOT_GROUP_CREATOR", "Only whoever started this group can remove people.");
+        }
+        if (!leaving && !otherParticipants(me, conversationId).contains(userId)) {
+            throw new NotFoundException("PARTICIPANT_NOT_FOUND", "They're not in this conversation.");
+        }
+        Set<UUID> before = concat(me, otherParticipants(me, conversationId));
+        systemLine(me, conversationId, leaving ? name(me) + " left" : name(me) + " removed " + name(userId));
+        jdbc.update("update conversation.participants set left_at = ? where conversation_id = ? and user_id = ?",
+            now(), conversationId, userId);
+        pushUpdated(before, conversationId);                            // the one who left or was removed hears too
+    }
+
+    @Transactional
+    public ConversationView rename(UUID me, UUID conversationId, String title) {
+        requireGroup(me, conversationId);
+        String cleaned = cleanedTitle(title);
+        jdbc.update("update conversation.conversations set title = ? where id = ?", cleaned, conversationId);
+        systemLine(me, conversationId, cleaned == null ? name(me) + " removed the conversation's name"
+            : name(me) + " named the conversation “" + cleaned + "”");
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
+    private Map<String, Object> requireGroup(UUID me, UUID conversationId) {
+        requireParticipant(me, conversationId);
+        Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ?", conversationId);
+        if (!"GROUP".equals(c.get("kind"))) {
+            throw new InvalidRequestException("NOT_A_GROUP", "This is a conversation between two people.");
+        }
+        return c;
+    }
+
+    /** A line the app writes in a group: pushed like a message, never notified, never edited. */
+    private void systemLine(UUID me, UUID conversationId, String text) {
+        Timestamp now = now();
+        Long id = jdbc.queryForObject("""
+            insert into conversation.messages (conversation_id, author_id, body, created_at, system) values (?, ?, ?, ?, true)
+            returning id""", Long.class, conversationId, me, text, now);
+        jdbc.update("update conversation.conversations set last_message_at = ? where id = ?", now, conversationId);
+        DirectMessageView view = views(List.of(byId(id).orElseThrow())).getFirst();
+        push(me, otherParticipants(me, conversationId), "message.created", view);
+    }
+
+    private void pushUpdated(Set<UUID> people, UUID conversationId) {
+        Map<String, Object> payload = Map.of("conversationId", conversationId);
+        people.forEach(person -> realtime.toUser(person, QUEUE, "conversation.updated", payload));
+    }
+
+    private String name(UUID userId) {
+        return users.findById(userId).map(u -> u.displayName() != null && !u.displayName().isBlank() ? u.displayName() : u.login())
+            .orElse("Someone");
+    }
+
+    private static Set<UUID> concat(UUID me, Set<UUID> others) {
+        Set<UUID> all = new HashSet<>(others);
+        all.add(me);
+        return all;
+    }
+
+    private static String cleanedTitle(String title) {
+        if (title == null || title.isBlank()) {
+            return null;
+        }
+        String t = title.strip();
+        if (t.length() > MAX_TITLE) {
+            throw new InvalidRequestException("CONVERSATION_TITLE_INVALID", "A name has at most " + MAX_TITLE + " characters.");
+        }
+        return t;
     }
 
     /** My conversations, the most recently active first (ones without messages yet: by when they started). */
@@ -158,7 +286,8 @@ public class ConversationService {
         requireParticipant(me, conversationId);
         List<Message> page = jdbc.query("""
             select * from conversation.messages where conversation_id = ? and (?::bigint is null or id < ?::bigint)
-            order by id desc limit ?""", ConversationService::message, conversationId, before, before, PAGE);
+              and created_at >= (select joined_at from conversation.participants where conversation_id = ? and user_id = ?)
+            order by id desc limit ?""", ConversationService::message, conversationId, before, before, conversationId, me, PAGE);
         List<Message> ascending = new ArrayList<>(page);
         java.util.Collections.reverse(ascending);
         return views(ascending);
@@ -169,7 +298,7 @@ public class ConversationService {
         requireParticipant(me, conversationId);
         String text = cleaned(body);
         Set<UUID> others = otherParticipants(me, conversationId);
-        if (!canWrite(me, others)) {
+        if (!canWrite(me, conversationId, others)) {
             throw notAllowed();
         }
         Timestamp now = now();
@@ -189,7 +318,7 @@ public class ConversationService {
     public DirectMessageView edit(UUID me, long messageId, String body) {
         Message message = ownMessage(me, messageId);
         Set<UUID> others = otherParticipants(me, message.conversationId());
-        if (!canWrite(me, others)) {
+        if (!canWrite(me, message.conversationId(), others)) {
             throw notAllowed();
         }
         jdbc.update("update conversation.messages set body = ?, edited_at = ? where id = ?", cleaned(body), now(), messageId);
@@ -229,21 +358,35 @@ public class ConversationService {
         Long lastRead = jdbc.queryForObject("""
             select last_read_message_id from conversation.participants where conversation_id = ? and user_id = ?""",
             Long.class, conversationId, me);
-        DirectMessageView last = jdbc.query("select * from conversation.messages where conversation_id = ? order by id desc limit 1",
-            ConversationService::message, conversationId).stream().findFirst().map(m -> views(List.of(m)).getFirst()).orElse(null);
+        DirectMessageView last = jdbc.query("""
+            select * from conversation.messages where conversation_id = ? and created_at >= (select joined_at from conversation.participants where conversation_id = ? and user_id = ?)
+            order by id desc limit 1""", ConversationService::message, conversationId, conversationId, me).stream().findFirst().map(m -> views(List.of(m)).getFirst()).orElse(null);
         Integer unread = jdbc.queryForObject("""
             select count(*) from (select 1 from conversation.messages where conversation_id = ? and author_id <> ?
-                                  and deleted_at is null and id > coalesce(?::bigint, 0) limit ?) u""",
-            Integer.class, conversationId, me, lastRead, UNREAD_CAP);
+                                  and deleted_at is null and not system and id > coalesce(?::bigint, 0)
+                                  and created_at >= (select joined_at from conversation.participants where conversation_id = ? and user_id = ?) limit ?) u""",
+            Integer.class, conversationId, me, lastRead, conversationId, me, UNREAD_CAP);
         Timestamp lastAt = (Timestamp) c.get("last_message_at");
         return new ConversationView(conversationId, (String) c.get("kind"), (String) c.get("title"),
             others.stream().map(people::get).filter(java.util.Objects::nonNull).toList(), last,
-            unread == null ? 0 : unread, lastRead, canWrite(me, others), lastAt == null ? null : lastAt.toInstant());
+            unread == null ? 0 : unread, lastRead, canWrite((String) c.get("kind"), me, others), lastAt == null ? null : lastAt.toInstant(),
+            (UUID) c.get("created_by"));
     }
 
-    /** I may write while I may message everyone else in it (a direct conversation: the other person). */
-    private boolean canWrite(UUID me, Set<UUID> others) {
-        return !others.isEmpty() && others.stream().allMatch(other -> mayMessage(me, other));
+    /**
+     * A direct conversation: while we may still message each other. A group: while I'm in it and someone else is (a
+     * blocked person's lines collapse for the blocker instead).
+     */
+    private boolean canWrite(String kind, UUID me, Set<UUID> others) {
+        if (others.isEmpty()) {
+            return false;
+        }
+        return "GROUP".equals(kind) || others.stream().allMatch(other -> mayMessage(me, other));
+    }
+
+    private boolean canWrite(UUID me, UUID conversationId, Set<UUID> others) {
+        return canWrite(jdbc.queryForObject("select kind from conversation.conversations where id = ?", String.class, conversationId),
+            me, others);
     }
 
     private void requireParticipant(UUID me, UUID conversationId) {
@@ -264,7 +407,7 @@ public class ConversationService {
     private Message ownMessage(UUID me, long messageId) {
         Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
         requireParticipant(me, message.conversationId());
-        if (!message.authorId().equals(me) || message.deletedAt() != null) {
+        if (!message.authorId().equals(me) || message.deletedAt() != null || message.system()) {
             throw new ForbiddenException("NOT_YOUR_MESSAGE", "You can only change your own messages.");
         }
         return message;
@@ -282,7 +425,7 @@ public class ConversationService {
     private List<DirectMessageView> views(List<Message> messages) {
         Map<UUID, UserSummary> authors = users.findByIds(messages.stream().map(Message::authorId).collect(Collectors.toSet()));
         return messages.stream().map(m -> new DirectMessageView(m.id(), m.conversationId(), authors.get(m.authorId()),
-            m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null)).toList();
+            m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system())).toList();
     }
 
     private static Message message(ResultSet rs, int n) throws SQLException {
@@ -290,7 +433,7 @@ public class ConversationService {
         Timestamp deleted = rs.getTimestamp("deleted_at");
         return new Message(rs.getLong("id"), rs.getObject("conversation_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), rs.getTimestamp("created_at").toInstant(), edited == null ? null : edited.toInstant(),
-            deleted == null ? null : deleted.toInstant());
+            deleted == null ? null : deleted.toInstant(), rs.getBoolean("system"));
     }
 
     private static String cleaned(String body) {
