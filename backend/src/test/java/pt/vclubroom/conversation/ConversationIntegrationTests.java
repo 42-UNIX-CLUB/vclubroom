@@ -1,0 +1,243 @@
+package pt.vclubroom.conversation;
+
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasSize;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.api.JoinPolicy;
+import pt.vclubroom.club.application.ClubService;
+import pt.vclubroom.club.application.CreateClubCommand;
+import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.realtime.api.RealtimePublisher;
+import pt.vclubroom.shared.security.Actor;
+
+/** Direct messages (E27-S01): who may message whom, privacy, edits and deletes, read positions, blocks, live pushes. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class ConversationIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    ObjectMapper json;
+
+    @Autowired
+    ClubService clubs;
+
+    @Autowired
+    ClubRepository clubRepository;
+
+    @Autowired
+    ClubAuthorization authorization;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @MockitoSpyBean
+    RealtimePublisher realtime;
+
+    private User person(String name) {
+        String login = "dm-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+    }
+
+    private ResultActions as(User who, MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.with(user(who.id(), false)).with(xsrf(mvc)));
+    }
+
+    private ResultActions as(User who, MockHttpServletRequestBuilder request, String body) throws Exception {
+        return as(who, request.contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private void befriend(User a, User b) throws Exception {
+        as(a, post("/api/me/friend-requests"), "{\"userId\":\"" + b.id() + "\"}").andExpect(status().isOk());
+        as(b, post("/api/me/friend-requests"), "{\"userId\":\"" + a.id() + "\"}").andExpect(jsonPath("$.status").value("FRIENDS"));
+    }
+
+    private ResultActions start(User from, User to) throws Exception {
+        return as(from, post("/api/conversations"), "{\"userIds\":[\"" + to.id() + "\"]}");
+    }
+
+    private String conversation(User from, User to) throws Exception {
+        return json.readTree(start(from, to).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+    }
+
+    private long say(User who, String conversationId, String text) throws Exception {
+        JsonNode m = json.readTree(as(who, post("/api/conversations/{id}/messages", conversationId), "{\"body\":\"" + text + "\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        return m.get("id").asLong();
+    }
+
+    private UUID sharedClub(User founder, User... members) throws Exception {
+        UUID id = clubs.requestCreation(new Actor(founder.id(), false),
+            new CreateClubCommand("DM club " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), id);
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
+        tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        for (User m : members) {
+            as(m, post("/api/clubs/{id}/join", id), "{}").andExpect(status().isCreated());
+        }
+        return id;
+    }
+
+    @Test
+    void friendsTalkPrivatelyAndLive() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User eve = person("Eve");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        start(bob, ada).andExpect(jsonPath("$.id").value(id));                                     // one per pair
+
+        long first = say(ada, id, "hi Bob");
+        say(bob, id, "hi Ada");
+        // Bob: Ada's message, and his own echoed to his other tabs. Eve, and any shared topic: nothing.
+        verify(realtime, times(2)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("message.created"), any());
+        verify(realtime, never()).toUser(eq(eve.id()), any(), any(), any());
+        verify(realtime, never()).toTopic(eq("/topic/conversations/" + id), any(), any());
+
+        as(bob, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[0].body").value("hi Bob")).andExpect(jsonPath("$[0].author.login").value(ada.login()));
+        as(eve, get("/api/conversations/{id}/messages", id)).andExpect(status().isNotFound());       // private
+        as(eve, post("/api/conversations/{id}/messages", id), "{\"body\":\"me too\"}").andExpect(status().isNotFound());
+        as(ada, get("/api/conversations")).andExpect(jsonPath("$[0].id").value(id))
+            .andExpect(jsonPath("$[0].people[0].login").value(bob.login()))
+            .andExpect(jsonPath("$[0].lastMessage.body").value("hi Ada"))
+            .andExpect(jsonPath("$[0].unread").value(1)).andExpect(jsonPath("$[0].canWrite").value(true));
+
+        as(ada, put("/api/conversations/{id}/read", id), "{\"lastSeenMessageId\":" + (first + 1000) + "}").andExpect(status().isNoContent());
+        as(ada, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(0));
+        as(ada, put("/api/conversations/{id}/read", id), "{\"lastSeenMessageId\":" + first + "}");       // never moves back
+        as(ada, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(0));
+    }
+
+    @Test
+    void strangersAreRefusedUnlessTheyShareAClubWithSomeoneWhoAcceptsThat() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User cy = person("Cy");
+        start(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(false));
+
+        sharedClub(cy, ada, bob);
+        start(ada, bob).andExpect(status().isForbidden());                                          // bob hasn't opted in
+        as(bob, get("/api/me/messaging")).andExpect(jsonPath("$.fromClubMembers").value(false));
+        as(bob, put("/api/me/messaging"), "{\"fromClubMembers\":true}").andExpect(jsonPath("$.fromClubMembers").value(true));
+        as(ada, get("/api/users/{id}/can-message", bob.id())).andExpect(jsonPath("$.allowed").value(true));
+        String id = conversation(ada, bob);
+        say(ada, id, "hello from the club");
+
+        as(bob, put("/api/me/messaging"), "{\"fromClubMembers\":false}");
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"again\"}").andExpect(status().isForbidden());
+        as(ada, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.canWrite").value(false));
+        as(ada, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$", hasSize(1)));     // still readable
+    }
+
+    @Test
+    void aBlockEitherWayRefusesTheSameWayAndMakesTheConversationReadOnly() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        long mine = say(ada, id, "before");
+
+        as(bob, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"after\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));  // same as a stranger
+        as(bob, post("/api/conversations/{id}/messages", id), "{\"body\":\"after\"}").andExpect(status().isForbidden());
+        as(bob, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.canWrite").value(false));
+        as(ada, delete("/api/conversation-messages/{id}", mine)).andExpect(status().isNoContent());   // my own, still
+    }
+
+    @Test
+    void authorsEditAndDeleteTheirOwnMessagesOnly() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        long m = say(ada, id, "helo");
+
+        as(bob, patch("/api/conversation-messages/{id}", m), "{\"body\":\"hacked\"}").andExpect(status().isForbidden());
+        as(ada, patch("/api/conversation-messages/{id}", m), "{\"body\":\"hello\"}")
+            .andExpect(jsonPath("$.body").value("hello")).andExpect(jsonPath("$.editedAt").isNotEmpty());
+        verify(realtime).toUser(eq(bob.id()), eq("/queue/conversations"), eq("message.updated"), any());
+        as(ada, patch("/api/conversation-messages/{id}", m), "{\"body\":\"  \"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("MESSAGE_BODY_INVALID"));
+
+        as(bob, delete("/api/conversation-messages/{id}", m)).andExpect(status().isForbidden());
+        as(ada, delete("/api/conversation-messages/{id}", m)).andExpect(status().isNoContent());
+        as(bob, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$[0].deleted").value(true))
+            .andExpect(jsonPath("$[0].body").doesNotExist());
+        verify(realtime).toUser(eq(bob.id()), eq("/queue/conversations"), eq("message.deleted"), any());
+    }
+
+    @Test
+    void historyPagesBackFiftyAtATime() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        long firstId = 0;
+        for (int i = 0; i < 55; i++) {
+            long m = say(ada, id, "m" + i);
+            if (i == 0) {
+                firstId = m;
+            }
+        }
+        JsonNode latest = json.readTree(as(bob, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$", hasSize(50)))
+            .andExpect(jsonPath("$[49].body").value("m54")).andReturn().getResponse().getContentAsString());
+        as(bob, get("/api/conversations/{id}/messages", id).param("before", latest.get(0).get("id").asText()))
+            .andExpect(jsonPath("$", hasSize(5))).andExpect(jsonPath("$[0].id").value(firstId));
+    }
+
+    @Test
+    void startingNeedsExactlyOneOtherPerson() throws Exception {
+        User ada = person("Ada");
+        as(ada, post("/api/conversations"), "{\"userIds\":[]}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("CONVERSATION_PEOPLE_INVALID"));
+        as(ada, post("/api/conversations"), "{\"userIds\":[\"" + ada.id() + "\"]}").andExpect(status().isBadRequest());
+        start(ada, person("Ghost")).andExpect(status().isForbidden());
+        as(ada, post("/api/conversations"), "{\"userIds\":[\"" + UUID.randomUUID() + "\"]}").andExpect(status().isForbidden());
+    }
+}

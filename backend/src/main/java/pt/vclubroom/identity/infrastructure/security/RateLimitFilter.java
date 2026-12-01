@@ -78,7 +78,7 @@ final class RateLimitFilter extends OncePerRequestFilter {
         });
     }
 
-    private static final Pattern CHAT_MESSAGE = Pattern.compile("/api/channels/[^/]+/messages");
+    private static final Pattern CHAT_MESSAGE = Pattern.compile("/api/(channels|conversations)/[^/]+/messages");
 
     /**
      * The browser chain's one filter: anonymous visitors' /api/public per IP, and signed-in people's writes. One

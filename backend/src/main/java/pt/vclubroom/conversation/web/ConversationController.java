@@ -1,0 +1,104 @@
+package pt.vclubroom.conversation.web;
+
+import java.util.List;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import pt.vclubroom.conversation.application.ConversationService;
+import pt.vclubroom.conversation.application.ConversationView;
+import pt.vclubroom.conversation.application.DirectMessageView;
+import pt.vclubroom.conversation.application.MessagingSettings;
+import pt.vclubroom.shared.security.AuthenticatedUser;
+
+/** Direct messages (E27-S01). From the app only (ApiScopes): private conversations never go through tokens. */
+@RestController
+class ConversationController {
+
+    record StartConversationRequest(List<UUID> userIds) { }
+
+    record DirectMessageRequest(String body) { }
+
+    record ReadUpTo(Long lastSeenMessageId) { }
+
+    record MayMessage(boolean allowed) { }
+
+    private final ConversationService conversations;
+
+    ConversationController(ConversationService conversations) {
+        this.conversations = conversations;
+    }
+
+    @PostMapping("/api/conversations")
+    ConversationView startConversation(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody StartConversationRequest request) {
+        return conversations.start(me.userId(), request == null ? null : request.userIds());
+    }
+
+    @GetMapping("/api/conversations")
+    List<ConversationView> listConversations(@AuthenticationPrincipal AuthenticatedUser me) {
+        return conversations.mine(me.userId());
+    }
+
+    @GetMapping("/api/conversations/{conversationId}")
+    ConversationView getConversation(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId) {
+        return conversations.one(me.userId(), conversationId);
+    }
+
+    @GetMapping("/api/conversations/{conversationId}/messages")
+    List<DirectMessageView> listDirectMessages(@AuthenticationPrincipal AuthenticatedUser me,
+                                               @PathVariable("conversationId") UUID conversationId,
+                                               @RequestParam(name = "before", required = false) Long before) {
+        return conversations.messages(me.userId(), conversationId, before);
+    }
+
+    @PostMapping("/api/conversations/{conversationId}/messages")
+    @ResponseStatus(HttpStatus.CREATED)
+    DirectMessageView sendDirectMessage(@AuthenticationPrincipal AuthenticatedUser me,
+                                        @PathVariable("conversationId") UUID conversationId, @RequestBody DirectMessageRequest request) {
+        return conversations.send(me.userId(), conversationId, request == null ? null : request.body());
+    }
+
+    @PatchMapping("/api/conversation-messages/{messageId}")
+    DirectMessageView editDirectMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                                        @RequestBody DirectMessageRequest request) {
+        return conversations.edit(me.userId(), messageId, request == null ? null : request.body());
+    }
+
+    @DeleteMapping("/api/conversation-messages/{messageId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteDirectMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId) {
+        conversations.delete(me.userId(), messageId);
+    }
+
+    @PutMapping("/api/conversations/{conversationId}/read")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void markConversationRead(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                              @RequestBody ReadUpTo request) {
+        conversations.markRead(me.userId(), conversationId, request == null ? null : request.lastSeenMessageId());
+    }
+
+    @GetMapping("/api/me/messaging")
+    MessagingSettings getMessagingSettings(@AuthenticationPrincipal AuthenticatedUser me) {
+        return conversations.settings(me.userId());
+    }
+
+    @PutMapping("/api/me/messaging")
+    MessagingSettings changeMessagingSettings(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody MessagingSettings request) {
+        return conversations.changeSettings(me.userId(), request != null && request.fromClubMembers());
+    }
+
+    /** For a profile's Message button: whether I may message them. */
+    @GetMapping("/api/users/{userId}/can-message")
+    MayMessage canMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+        return new MayMessage(conversations.mayMessage(me.userId(), userId));
+    }
+}
