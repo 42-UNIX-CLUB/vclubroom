@@ -16,6 +16,7 @@ import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.api.ClubCatalog;
 import pt.vclubroom.forum.application.CommentService;
 import pt.vclubroom.forum.application.CommentView;
 import pt.vclubroom.forum.application.CreatePostCommand;
@@ -39,6 +40,9 @@ class ForumModuleTests {
 
     @MockitoBean
     SpaceAccessPolicy spaceAccess;
+
+    @MockitoBean
+    ClubCatalog clubs;                                   // the unread counts' current era (E24-S02)
 
     @MockitoBean
     MediaCatalog mediaCatalog;

@@ -188,6 +188,10 @@ app:
     token-writes: { burst: 10, per-hour: 60 }     # each token's POST, PUT, PATCH and DELETE
     user: { burst: 120, per-hour: 2000 }          # all the tokens of one person together
     anonymous: { burst: 60, per-hour: 3600 }      # /api/public without logging in, per IP: 60 a minute
+    # E25-S03: signed-in browsers, per person. Every change; then chat messages and reports on top of it.
+    session-writes: { burst: 60, per-hour: 1200 }
+    chat-messages: { burst: 30, per-hour: 600 }
+    reports: { burst: 5, per-hour: 20 }
   calendar:
     reminder-interval: PT1M            # how often ReminderScheduler sends due reminders (24 h and 1 h before: ReminderKind)
     display-zone: Europe/Lisbon

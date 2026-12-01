@@ -1,4 +1,4 @@
-import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
@@ -85,5 +85,25 @@ export function useDeleteMessage(channelId: string) {
     mutationFn: async (messageId: number) =>
       (await api.DELETE("/api/messages/{messageId}", { params: { path: { messageId } } })).data as ChatMessage,
     onSuccess: (message) => replaceMessage(queryClient, channelId, message),
+  });
+}
+
+/** Unread messages per chat channel of a club, and where I stopped reading (E24-S02); 100 means "99+". */
+export function useChatUnread(clubId: string) {
+  return useQuery({
+    queryKey: ["chat-unread", clubId],
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/chat-unread", { params: { path: { clubId } } })).data ?? [],
+    enabled: !!clubId,
+  });
+}
+
+/** Opening (and leaving) a chat channel: up to its latest message is read. */
+export function useMarkChatRead() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (channelId: string) => {
+      await api.PUT("/api/channels/{channelId}/messages/read", { params: { path: { channelId } } });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["chat-unread"] }),
   });
 }
