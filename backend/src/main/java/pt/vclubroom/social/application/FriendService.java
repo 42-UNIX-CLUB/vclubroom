@@ -47,7 +47,8 @@ public class FriendService implements Friends {
         this.clock = clock;
     }
 
-    private record Request(UUID id, UUID senderId, UUID recipientId, boolean declined) { }
+    /** cancelled: a declined request its sender withdrew. It stays, so a decline isn't undone by asking again. */
+    private record Request(UUID id, UUID senderId, UUID recipientId, boolean declined, boolean cancelled) { }
 
     /** Asks userId to be friends; returns where we stand afterwards (REQUESTED, or FRIENDS when they had asked me). */
     @Transactional
@@ -65,19 +66,24 @@ public class FriendService implements Friends {
         if (areFriends(me, userId)) {
             return FriendshipView.FRIENDS;
         }
-        Optional<Request> theirs = request(userId, me);
+        Optional<Request> theirs = request(userId, me).filter(r -> !r.cancelled());
         if (theirs.isPresent()) {
             befriend(theirs.get(), me);
             return FriendshipView.FRIENDS;
         }
         Optional<Request> mine = request(me, userId);
-        if (mine.isPresent()) {
+        if (mine.isPresent() && !mine.get().cancelled()) {
             return new FriendshipView("REQUESTED", mine.get().id());
         }
-        Integer waiting = jdbc.queryForObject("select count(*) from social.friend_requests where sender_id = ?", Integer.class, me);
+        Integer waiting = jdbc.queryForObject(
+            "select count(*) from social.friend_requests where sender_id = ? and cancelled_at is null", Integer.class, me);
         if (waiting != null && waiting >= MAX_WAITING) {
             throw new ConflictException("TOO_MANY_FRIEND_REQUESTS",
                 "You have " + MAX_WAITING + " friend requests waiting. Cancel some before sending more.");
+        }
+        if (mine.isPresent()) {                // they declined it before: waiting again for me, still declined, nobody told
+            jdbc.update("update social.friend_requests set cancelled_at = null where id = ?", mine.get().id());
+            return new FriendshipView("REQUESTED", mine.get().id());
         }
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
@@ -92,7 +98,7 @@ public class FriendService implements Friends {
 
     @Transactional
     public void accept(UUID me, UUID requestId) {
-        Request request = byId(requestId).filter(r -> r.recipientId().equals(me))
+        Request request = byId(requestId).filter(r -> r.recipientId().equals(me) && !r.cancelled())
             .orElseThrow(() -> new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist anymore."));
         if (blocks.eitherBlocked(me, request.senderId())) {
             throw new ForbiddenException("FRIEND_REQUEST_NOT_ALLOWED", "You can't accept this friend request.");
@@ -112,7 +118,12 @@ public class FriendService implements Friends {
 
     @Transactional
     public void cancel(UUID me, UUID requestId) {
-        if (jdbc.update("delete from social.friend_requests where id = ? and sender_id = ?", requestId, me) == 0) {
+        // A declined one is only hidden from its sender: deleting it would let them ask (and reach the person) again.
+        int kept = jdbc.update("""
+            update social.friend_requests set cancelled_at = ? where id = ? and sender_id = ? and declined_at is not null
+            and cancelled_at is null""", now(), requestId, me);
+        if (kept == 0 && jdbc.update("delete from social.friend_requests where id = ? and sender_id = ? and declined_at is null",
+                requestId, me) == 0) {
             throw new NotFoundException("FRIEND_REQUEST_NOT_FOUND", "This friend request doesn't exist anymore.");
         }
     }
@@ -139,7 +150,7 @@ public class FriendService implements Friends {
             where recipient_id = ? and declined_at is null order by created_at desc""", me);
         List<Map<String, Object>> sent = jdbc.queryForList("""
             select id, recipient_id as person, created_at from social.friend_requests
-            where sender_id = ? order by created_at desc""", me);
+            where sender_id = ? and cancelled_at is null order by created_at desc""", me);
         Map<UUID, UserSummary> people = users.findByIds(java.util.stream.Stream.concat(received.stream(), sent.stream())
             .map(r -> (UUID) r.get("person")).toList());
         return new FriendRequestsView(requestViews(received, people), requestViews(sent, people));
@@ -162,7 +173,7 @@ public class FriendService implements Friends {
         if (areFriends(me, userId)) {
             return FriendshipView.FRIENDS;
         }
-        Optional<Request> mine = request(me, userId);
+        Optional<Request> mine = request(me, userId).filter(r -> !r.cancelled());
         if (mine.isPresent()) {
             return new FriendshipView("REQUESTED", mine.get().id());
         }
@@ -192,16 +203,18 @@ public class FriendService implements Friends {
     }
 
     private Optional<Request> request(UUID sender, UUID recipient) {
-        return jdbc.query("select id, sender_id, recipient_id, declined_at from social.friend_requests where sender_id = ? and recipient_id = ?",
+        return jdbc.query("select id, sender_id, recipient_id, declined_at, cancelled_at from social.friend_requests where sender_id = ? and recipient_id = ?",
             (rs, n) -> new Request(rs.getObject("id", UUID.class), rs.getObject("sender_id", UUID.class),
-                rs.getObject("recipient_id", UUID.class), rs.getTimestamp("declined_at") != null), sender, recipient)
+                rs.getObject("recipient_id", UUID.class), rs.getTimestamp("declined_at") != null,
+                rs.getTimestamp("cancelled_at") != null), sender, recipient)
             .stream().findFirst();
     }
 
     private Optional<Request> byId(UUID id) {
-        return jdbc.query("select id, sender_id, recipient_id, declined_at from social.friend_requests where id = ?",
+        return jdbc.query("select id, sender_id, recipient_id, declined_at, cancelled_at from social.friend_requests where id = ?",
             (rs, n) -> new Request(rs.getObject("id", UUID.class), rs.getObject("sender_id", UUID.class),
-                rs.getObject("recipient_id", UUID.class), rs.getTimestamp("declined_at") != null), id)
+                rs.getObject("recipient_id", UUID.class), rs.getTimestamp("declined_at") != null,
+                rs.getTimestamp("cancelled_at") != null), id)
             .stream().findFirst();
     }
 
