@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useChannelLive, useChannelPosts, usePinnedPosts } from "./api";
+import { useChannelLive, useChannelPosts, useMarkForumRead, usePinnedPosts } from "./api";
 import { PostCard } from "./PostCard";
 import { PostComposer } from "./PostComposer";
 
@@ -25,6 +25,13 @@ export function ChannelFeed({ channel }: { channel: FeedChannel }) {
   const viewingHistory = era !== null && era !== channel.currentEra;
   const { data, isPending, hasNextPage, fetchNextPage, isFetchingNextPage } = useChannelPosts(channel.id ?? "", era);
   useChannelLive(channel.id ?? "");                         // new posts, counts and reactions as they happen
+  // E24-S02: opening the channel reads it, and so does leaving it (what arrived meanwhile was on screen).
+  const { mutate: markRead } = useMarkForumRead();
+  useEffect(() => {
+    if (!channel.id || viewingHistory) return;
+    markRead(channel.id);
+    return () => markRead(channel.id ?? "");
+  }, [channel.id, viewingHistory, markRead]);
   const { data: pinned = [] } = usePinnedPosts(viewingHistory ? "" : channel.id ?? "");
   const shownPinned = viewingHistory ? [] : pinned;
   const pinnedIds = new Set(shownPinned.map((post) => post.id));

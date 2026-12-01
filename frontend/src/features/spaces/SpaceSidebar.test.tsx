@@ -33,4 +33,27 @@ describe("SpaceSidebar", () => {
     expect(within(nav).getByText("Board room").textContent).toContain("(restricted)");
     expect(within(nav).getByText("General").textContent).not.toContain("(restricted)");
   });
+
+  it("shows what's new in each channel, capped at 99+, but not for the open one (E24-S02)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/clubs/{clubId}/forum-unread" ? [{ channelId: "c1", unread: 3 }, { channelId: "c3", unread: 0 }]
+        : path === "/api/clubs/{clubId}/chat-unread" ? [{ channelId: "c2", unread: 100, lastReadMessageId: 7 }, { channelId: "c4", unread: 5 }]
+          : [{ id: "s1", name: "General", slug: "general", readLevel: "PUBLIC", channels: [
+              { id: "c1", name: "Posts", slug: "posts", type: "FORUM" }, { id: "c2", name: "Lounge", slug: "lounge", type: "CHAT" },
+              { id: "c3", name: "Quiet", slug: "quiet", type: "FORUM" }, { id: "c4", name: "Open", slug: "open", type: "CHAT" }] }],
+    })) as never);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={["/c/chess/s/general/open"]}>
+          <SpaceSidebar clubId="club-1" clubSlug="chess" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const nav = await screen.findByRole("navigation", { name: "Spaces" });
+    expect(await within(nav).findByLabelText("3 unread")).toBeTruthy();
+    expect(within(nav).getByLabelText("99+ unread")).toBeTruthy();
+    expect(within(nav).queryByLabelText("0 unread")).toBeNull();
+    expect(within(nav).queryByLabelText("5 unread")).toBeNull();                 // the channel I'm in
+  });
 });
