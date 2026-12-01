@@ -15,6 +15,7 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 import pt.vclubroom.identity.infrastructure.security.RateLimiter.Bucket;
 import pt.vclubroom.identity.infrastructure.security.RateLimiter.Decision;
 import pt.vclubroom.shared.security.AuthenticatedUser;
@@ -60,7 +61,7 @@ final class RateLimitFilter extends OncePerRequestFilter {
         return new RateLimitFilter(limiter, errors, request -> {
             boolean write = !HttpMethod.GET.matches(request.getMethod()) && !HttpMethod.HEAD.matches(request.getMethod())
                 && !HttpMethod.OPTIONS.matches(request.getMethod());
-            String path = request.getRequestURI().substring(request.getContextPath().length());
+            String path = routedPath(request);
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             if (!write || !path.startsWith("/api/") || path.startsWith("/api/auth/") || auth == null
                 || auth instanceof AnonymousAuthenticationToken || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
@@ -100,7 +101,7 @@ final class RateLimitFilter extends OncePerRequestFilter {
         return new RateLimitFilter(limiter, errors, request -> {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             boolean anonymous = auth == null || auth instanceof AnonymousAuthenticationToken;
-            String path = request.getRequestURI().substring(request.getContextPath().length());   // without any forwarded prefix
+            String path = routedPath(request);                              // without any forwarded prefix
             if (!anonymous || !path.startsWith("/api/public/") || isLoopback(request.getRemoteAddr())) {
                 return List.of();
             }
@@ -128,6 +129,14 @@ final class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * The path Spring MVC routes on: percent-decoded, without the context path (or a forwarded prefix). The raw
+     * request URI would let "/api/%70ublic/…" or "/api/report%73" reach the same endpoint outside its bucket.
+     */
+    private static String routedPath(HttpServletRequest request) {
+        return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
     }
 
     /** The servlet container gives a literal address: no lookup needed. */

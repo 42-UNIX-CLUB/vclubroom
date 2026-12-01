@@ -80,6 +80,10 @@ class SessionRateLimitIntegrationTests {
         write(founder, path, "{\"body\":\"one too many\",\"clientNonce\":\"" + UUID.randomUUID() + "\"}")
             .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"))
             .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+        // The same endpoint with one letter percent-encoded: Spring MVC still routes it here, so it is still limited.
+        mvc.perform(post(java.net.URI.create("/api/channels/" + chat + "/%6Dessages")).with(user(founder, false)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"body\":\"sneaky\",\"clientNonce\":\"" + UUID.randomUUID() + "\"}"))
+            .andExpect(status().isTooManyRequests());
         mvc.perform(get(path).with(user(founder, false))).andExpect(status().isOk());              // reads aren't limited
         write(founder, "/api/notifications/read-all", "").andExpect(status().isNoContent());       // other writes still go
     }
