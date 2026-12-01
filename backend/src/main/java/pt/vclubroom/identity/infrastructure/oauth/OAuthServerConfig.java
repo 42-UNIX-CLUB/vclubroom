@@ -10,7 +10,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -28,6 +32,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
@@ -44,6 +49,8 @@ import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import pt.vclubroom.identity.domain.AuthProvider;
+import pt.vclubroom.identity.persistence.UserRepository;
 
 /**
  * Spring Authorization Server (E20-S04, E20-S05): apps send people to /oauth2/authorize, people log in to the app as
@@ -74,7 +81,7 @@ class OAuthServerConfig {
         parameters.setObjectMapper(json);
         service.setAuthorizationRowMapper(rows);
         service.setAuthorizationParametersMapper(parameters);
-        return service;
+        return new SignInStampingAuthorizations(service);               // E28-S02: auth_time and amr
     }
 
     @Bean
@@ -102,14 +109,45 @@ class OAuthServerConfig {
     }
 
     /**
-     * auth_time waits for re-authentication (E28-S04): UC.OS requires admin changes within 15 minutes of it, and without
-     * honouring prompt=login an admin would loop. Spring Authorization Server would otherwise send its session's time.
+     * The claims first-party platforms need (E28-S02), with UC.OS's types: status (a string), ft_linked and ft_active
+     * (JSON booleans; ft_active only when linked), preferred_username always and login (the 42 login) only when linked,
+     * and amr (a JSON array) from the sign-in stamped on the authorization. auth_time waits for re-authentication
+     * (E28-S04): UC.OS requires admin changes within 15 minutes of it, and without honouring prompt=login an admin
+     * would loop. Spring Authorization Server would otherwise send its own session's time.
      */
     @Bean
-    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims() {
+    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims(UserRepository users) {
         return context -> {
-            if (OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {
-                context.getClaims().claims(claims -> claims.remove("auth_time"));
+            if (!OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {
+                return;
+            }
+            context.getClaims().claims(claims -> claims.remove("auth_time"));
+            OAuth2Authorization authorization = context.getAuthorization();
+            if (authorization == null) {
+                return;
+            }
+            UUID userId;
+            try {
+                userId = UUID.fromString(authorization.getPrincipalName());
+            } catch (IllegalArgumentException e) {
+                return;
+            }
+            users.findById(userId).ifPresent(user -> {
+                boolean linked = user.provider() == AuthProvider.FORTY_TWO;
+                context.getClaims().claim("status", user.status().name().toLowerCase(Locale.ROOT));
+                context.getClaims().claim("ft_linked", linked);
+                context.getClaims().claim("preferred_username", user.login());
+                if (linked) {
+                    context.getClaims().claim("login", user.login());
+                    if (user.ftActive() != null) {
+                        context.getClaims().claim("ft_active", user.ftActive());
+                    }
+                }
+            });
+            if (authorization.getAttribute(SignInStampingAuthorizations.AMR) instanceof String amr) {
+                // An ArrayList: the ID token's claims are stored with the authorization, whose JSON reads back only
+                // allow-listed types (not List.of's).
+                context.getClaims().claim("amr", new ArrayList<>(Arrays.asList(amr.trim().split("\\s+"))));
             }
         };
     }

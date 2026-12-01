@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import pt.vclubroom.identity.domain.FortyTwoProfile;
@@ -59,5 +60,21 @@ class FortyTwoProfileMapperTests {
         assertThat(p.poolYear()).isNull();
         assertThat(p.campusNames()).isEmpty();
         assertThat(p.cursusSlugs()).isEmpty();
+    }
+
+    /** E28-S02 (ft_active): a cursus not ended and not blackholed; staff count; no cursus: unknown. */
+    @Test
+    void aCursusStillRunningMakesThemActive() {
+        java.time.Instant now = java.time.Instant.parse("2026-12-01T12:00:00Z");
+        Map<String, Object> ended = Map.of("end_at", "2025-06-30T00:00:00.000Z");
+        Map<String, Object> blackholed = new java.util.HashMap<>(Map.of("blackholed_at", "2026-11-01T00:00:00.000Z"));
+        blackholed.put("end_at", null);
+        Map<String, Object> running = new java.util.HashMap<>(Map.of("blackholed_at", "2027-03-01T00:00:00.000Z"));
+        running.put("end_at", null);
+        org.assertj.core.api.Assertions.assertThat(FortyTwoProfileMapper.active(List.of(ended, blackholed), false, now)).isFalse();
+        org.assertj.core.api.Assertions.assertThat(FortyTwoProfileMapper.active(List.of(ended, running), false, now)).isTrue();
+        org.assertj.core.api.Assertions.assertThat(FortyTwoProfileMapper.active(List.of(ended), true, now)).isTrue();   // staff
+        org.assertj.core.api.Assertions.assertThat(FortyTwoProfileMapper.active(List.of(), false, now)).isNull();
+        org.assertj.core.api.Assertions.assertThat(FortyTwoProfileMapper.active(null, false, now)).isNull();
     }
 }

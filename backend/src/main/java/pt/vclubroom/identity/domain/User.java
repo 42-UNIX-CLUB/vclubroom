@@ -60,6 +60,9 @@ public class User {
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
 
+    @Column(name = "ft_active")
+    private Boolean ftActive;                                    // E28-S02: OIDC's ft_active; null = unknown
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -116,6 +119,9 @@ public class User {
         this.ftPoolMonth = p.poolMonth();
         this.ftAlumni = p.alumni();
         this.ftStaff = p.staff();
+        if (p.active() != null) {
+            this.ftActive = p.active();
+        }
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
@@ -156,6 +162,10 @@ public class User {
     public boolean isActive() { return status == UserStatus.ACTIVE; }
     public UUID id() { return id; }
     public String login() { return login; }
+
+    public Long ftId() { return ftId; }
+
+    public Boolean ftActive() { return ftActive; }
     public String email() { return email; }
     public String displayName() { return displayName; }
     public String avatarUrl() { return avatarUrl; }
