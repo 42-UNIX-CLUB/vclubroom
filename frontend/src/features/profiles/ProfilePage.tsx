@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
+import { FriendButton } from "@/features/friends";
 import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
@@ -47,6 +48,7 @@ export function ProfilePage() {
             @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
         </div>
+        {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
         {!isMe && person.id && (isBlocked
           ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
               onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
