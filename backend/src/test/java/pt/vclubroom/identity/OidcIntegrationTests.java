@@ -53,7 +53,7 @@ import pt.vclubroom.identity.persistence.UserRepository;
 
 /**
  * OpenID Connect (E28-S01, E28-S02 claims): discovery, RS256 ID tokens signed by the configured key and verifiable with the JWKS, the
- * next key published before a switch, nonce, PKCE, and prompt=login / max_age accepted until E28-S04.
+ * next key published before a switch, nonce, PKCE; and the claims first-party platforms need (E28-S02, E28-S04).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -135,7 +135,6 @@ class OidcIntegrationTests {
         String redirect = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
                 .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", nonce)
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
-                .queryParam("prompt", "login").queryParam("max_age", "0")                     // accepted until E28-S04
                 .cookie(signedIn("pwd otp"))
                 .with(user(ada.id(), false)))
             .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
@@ -164,7 +163,8 @@ class OidcIntegrationTests {
         assertThat(claims.getStringClaim("nonce")).isEqualTo(nonce);
         assertThat(claims.getExpirationTime()).isAfter(new Date());
         assertThat(claims.getIssueTime()).isNotNull();
-        assertThat(claims.getClaim("auth_time")).as("auth_time waits for E28-S04").isNull();
+        assertThat(claims.getClaim("auth_time")).as("when the sign-in completed (E28-S04), a JSON number")
+            .isInstanceOf(Number.class);
 
         // E28-S02: the claims first-party platforms need, with UC.OS's types. Ada is a local account.
         assertThat(claims.getSubject()).isEqualTo(ada.id().toString());
