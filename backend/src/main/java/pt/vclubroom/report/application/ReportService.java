@@ -1,0 +1,168 @@
+package pt.vclubroom.report.application;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.chat.api.ChatContent;
+import pt.vclubroom.forum.api.ForumContent;
+import pt.vclubroom.identity.api.UserDirectory;
+import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.membership.api.ClubPermission;
+import pt.vclubroom.report.events.ReportFiled;
+import pt.vclubroom.report.events.ReportHandled;
+import pt.vclubroom.shared.error.ConflictException;
+import pt.vclubroom.shared.error.ForbiddenException;
+import pt.vclubroom.shared.error.InvalidRequestException;
+import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.space.api.SpaceAccessPolicy;
+
+/**
+ * Reports (E25-S02): about a post, comment, chat message or person. Content in a club goes to that club's moderators
+ * (CONTENT_MODERATE); people go to platform admins. One report per person and target; the reporter is never shown.
+ */
+@Service
+public class ReportService {
+
+    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER");
+    static final Set<String> REASONS = Set.of("SPAM", "HARASSMENT", "INAPPROPRIATE", "OTHER");
+
+    private record Target(UUID clubId, UUID channelId, UUID authorId, String excerpt, String link, boolean deleted) { }
+
+    private final JdbcTemplate jdbc;
+    private final ForumContent forum;
+    private final ChatContent chat;
+    private final UserDirectory users;
+    private final ClubAuthorization authorization;
+    private final SpaceAccessPolicy access;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, UserDirectory users,
+                  ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events, Clock clock) {
+        this.jdbc = jdbc;
+        this.forum = forum;
+        this.chat = chat;
+        this.users = users;
+        this.authorization = authorization;
+        this.access = access;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public UUID file(Actor actor, String targetType, String targetId, String reason, String details) {
+        if (targetType == null || !TYPES.contains(targetType)) {
+            throw new InvalidRequestException("REPORT_TARGET_INVALID", "Choose a post, comment, message or person to report.");
+        }
+        if (reason == null || !REASONS.contains(reason)) {
+            throw new InvalidRequestException("REPORT_REASON_INVALID", "Choose a reason.");
+        }
+        Target target = resolve(targetType, targetId)
+            .filter(t -> canRead(actor, t))                              // what you can't read, you can't report
+            .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "What you're reporting doesn't exist anymore."));
+        if (target.authorId().equals(actor.userId())) {
+            throw new InvalidRequestException("CANNOT_REPORT_YOURSELF", "You can't report yourself.");
+        }
+        UUID id = UUID.randomUUID();
+        int inserted = jdbc.update("""
+            insert into report.reports (id, reporter_id, target_type, target_id, club_id, target_author_id, reason, details, created_at)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (reporter_id, target_type, target_id) do nothing""",
+            id, actor.userId(), targetType, targetId, target.clubId(), target.authorId(), reason,
+            details == null || details.isBlank() ? null : details.strip(), Timestamp.from(clock.instant()));
+        if (inserted == 0) {
+            throw new ConflictException("ALREADY_REPORTED", "You've already reported this. Moderators will look at it.");
+        }
+        events.publishEvent(new ReportFiled(id, target.clubId(), target.channelId(), targetType));
+        return id;
+    }
+
+    /** A club's open reports, for its moderators. */
+    @Transactional(readOnly = true)
+    public List<ReportView> clubQueue(Actor actor, UUID clubId) {
+        if (!authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)) {
+            throw new ForbiddenException("PERMISSION_DENIED", "Only the club's moderators see its reports.");
+        }
+        // Only content this moderator may read: CONTENT_MODERATE doesn't open restricted spaces (SPACE_ACCESS_ALL does).
+        return views(jdbc.queryForList("select * from report.reports where club_id = ? and status = 'OPEN' order by created_at desc", clubId),
+            actor);
+    }
+
+    /** Reports about people, for platform admins (SecurityConfig limits /api/admin to them). */
+    @Transactional(readOnly = true)
+    public List<ReportView> adminQueue() {
+        return views(jdbc.queryForList("select * from report.reports where club_id is null and status = 'OPEN' order by created_at desc"), null);
+    }
+
+    /** outcome: DISMISSED (nothing to do) or ACTIONED (handled, e.g. the content was deleted). */
+    @Transactional
+    public void decide(Actor actor, UUID reportId, String outcome) {
+        if (!"DISMISSED".equals(outcome) && !"ACTIONED".equals(outcome)) {
+            throw new InvalidRequestException("REPORT_OUTCOME_INVALID", "Dismiss the report, or mark it handled.");
+        }
+        Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
+            .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
+        UUID clubId = (UUID) row.get("club_id");
+        boolean allowed = clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
+            && resolve((String) row.get("target_type"), (String) row.get("target_id")).map(t -> canRead(actor, t)).orElse(true);
+        if (!allowed) {
+            throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
+        }
+        if (!"OPEN".equals(row.get("status"))) {
+            throw new ConflictException("REPORT_ALREADY_HANDLED", "Someone already handled this report.");
+        }
+        jdbc.update("update report.reports set status = ?, decided_by = ?, decided_at = ? where id = ?",
+            outcome, actor.userId(), Timestamp.from(clock.instant()), reportId);
+        events.publishEvent(new ReportHandled(reportId, (UUID) row.get("reporter_id")));
+    }
+
+    private Optional<Target> resolve(String type, String id) {
+        try {
+            return switch (type) {
+                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
+                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
+                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), null, r.deleted()));
+                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, u.id(), null, "/u/" + u.login(), false));
+            };
+        } catch (IllegalArgumentException e) {                         // not a uuid / not a number
+            return Optional.empty();
+        }
+    }
+
+    /** People have no channel; content needs read access to its channel (a deleted channel: nobody). */
+    private boolean canRead(Actor actor, Target target) {
+        if (target.channelId() == null) {
+            return true;
+        }
+        try {
+            return access.forChannel(target.channelId(), actor).canRead();
+        } catch (NotFoundException e) {
+            return false;
+        }
+    }
+
+    /** viewer null: an admin's queue (people only); otherwise only what the viewer may read. */
+    private List<ReportView> views(List<Map<String, Object>> rows, Actor viewer) {
+        Map<UUID, UserSummary> authors = users.findByIds(rows.stream().map(r -> (UUID) r.get("target_author_id")).distinct().toList());
+        return rows.stream().map(r -> {
+            String type = (String) r.get("target_type");
+            String targetId = (String) r.get("target_id");
+            Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, null, true));
+            if (viewer != null && t.channelId() != null && !canRead(viewer, t)) {
+                return null;
+            }
+            return new ReportView((UUID) r.get("id"), type, targetId, (UUID) r.get("club_id"),
+                authors.get((UUID) r.get("target_author_id")), (String) r.get("reason"), (String) r.get("details"),
+                t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant());
+        }).filter(java.util.Objects::nonNull).toList();
+    }
+}

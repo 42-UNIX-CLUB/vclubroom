@@ -1,0 +1,188 @@
+package pt.vclubroom.report;
+
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.api.JoinPolicy;
+import pt.vclubroom.club.application.ClubService;
+import pt.vclubroom.club.application.CreateClubCommand;
+import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.shared.security.Actor;
+
+/** Reports (E25-S02): routed to club moderators or admins, once per person and target, reporter never shown. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class ReportIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    ClubService clubs;
+
+    @Autowired
+    ClubRepository clubRepository;
+
+    @Autowired
+    ClubAuthorization authorization;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    UserRepository users;
+
+    private User founder;
+    private User member;
+    private UUID clubId;
+    private String forum;
+    private String chat;
+
+    private User person(String name, PlatformRole role) {
+        String login = "rep-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x", role, Instant.now()));
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, User as, String json) throws Exception {
+        return mvc.perform(request.with(user(as.id(), as.isAdmin())).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    @BeforeEach
+    void aClubWithAMember() throws Exception {
+        founder = person("Fay Founder", PlatformRole.USER);
+        member = person("Mo Member", PlatformRole.USER);
+        clubId = clubs.requestCreation(new Actor(founder.id(), false),
+            new CreateClubCommand("Reports " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), clubId);
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(clubId, founder.id()));
+        tx.executeWithoutResult(s -> clubRepository.findById(clubId).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        send(post("/api/clubs/{id}/join", clubId), member, "{}").andExpect(status().isCreated());
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(founder.id(), false))).andReturn().getResponse().getContentAsString();
+        forum = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'FORUM')].id").getFirst();
+        chat = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'CHAT')].id").getFirst();
+    }
+
+    private ResultActions report(User as, String type, String id) throws Exception {
+        return send(post("/api/reports"), as, "{\"targetType\":\"" + type + "\",\"targetId\":\"" + id + "\",\"reason\":\"SPAM\",\"details\":\"Again\"}");
+    }
+
+    @Test
+    void contentInAClubGoesToItsModeratorsOnceAndAnonymously() throws Exception {
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Buy now\",\"body\":\"cheap\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String msg = String.valueOf(JsonPath.<Number>read(send(post("/api/channels/{id}/messages", chat), member,
+            "{\"body\":\"spam spam\",\"clientNonce\":\"" + UUID.randomUUID() + "\"}").andReturn().getResponse().getContentAsString(), "$.id"));
+
+        report(member, "POST", postId).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CANNOT_REPORT_YOURSELF"));
+        String reportId = JsonPath.read(report(founder, "POST", postId).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "POST", postId).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ALREADY_REPORTED"));
+        report(founder, "MESSAGE", msg).andExpect(status().isCreated());
+
+        send(get("/api/clubs/{id}/reports", clubId), founder, "").andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[*].excerpt", hasItem("Buy now — cheap")))
+            .andExpect(jsonPath("$[*].excerpt", hasItem("spam spam")))
+            .andExpect(jsonPath("$[0].targetAuthor.id").value(member.id().toString()))
+            .andExpect(jsonPath("$[0].reporterId").doesNotExist());
+        send(get("/api/clubs/{id}/reports", clubId), member, "").andExpect(status().isForbidden());
+
+        send(post("/api/reports/{id}/dismiss", reportId), member, "").andExpect(status().isForbidden());
+        send(post("/api/reports/{id}/dismiss", reportId), founder, "").andExpect(status().isNoContent());
+        send(post("/api/reports/{id}/handled", reportId), founder, "")
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("REPORT_ALREADY_HANDLED"));
+        send(get("/api/clubs/{id}/reports", clubId), founder, "").andExpect(jsonPath("$", hasSize(1)));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> send(get("/api/notifications"), founder, "")
+            .andExpect(jsonPath("$.items[*].type", hasItem("REPORT_HANDLED"))));
+    }
+
+    @Test
+    void peopleGoToPlatformAdmins() throws Exception {
+        User admin = person("Al Admin", PlatformRole.ADMIN);
+        String reportId = JsonPath.read(report(founder, "USER", member.id().toString()).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "USER", founder.id().toString()).andExpect(status().isBadRequest());
+
+        send(get("/api/admin/reports"), admin, "").andExpect(jsonPath("$[?(@.id == '" + reportId + "')].link", hasItem("/u/" + member.login())));
+        send(get("/api/clubs/{id}/reports", clubId), founder, "").andExpect(jsonPath("$", hasSize(0)));    // not the club's
+        send(post("/api/reports/{id}/handled", reportId), founder, "").andExpect(status().isForbidden());
+        send(post("/api/reports/{id}/handled", reportId), admin, "").andExpect(status().isNoContent());
+    }
+
+    @Test
+    void unknownOrMalformedTargets() throws Exception {
+        report(founder, "POST", UUID.randomUUID().toString()).andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.code").value("REPORT_TARGET_NOT_FOUND"));
+        report(founder, "MESSAGE", "not-a-number").andExpect(status().isNotFound());
+        report(founder, "CLUB", UUID.randomUUID().toString()).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("REPORT_TARGET_INVALID"));
+    }
+
+    /** A Board-only forum: Bo (in Board) writes, Mo (in Board) reports. Max moderates the club but isn't in Board. */
+    @Test
+    void reportsStayWithPeopleWhoMayReadTheContent() throws Exception {
+        User outsider = person("Out Sider", PlatformRole.USER);
+        User mod = person("Max Mod", PlatformRole.USER);
+        User bo = person("Bo Board", PlatformRole.USER);
+        for (User u : List.of(mod, bo)) {
+            send(post("/api/clubs/{id}/join", clubId), u, "{}").andExpect(status().isCreated());
+        }
+        String board = JsonPath.read(send(post("/api/clubs/{id}/groups", clubId), founder, "{\"name\":\"Board\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        for (User u : List.of(member, bo)) {
+            send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, u.id()), founder, "").andExpect(status().isNoContent());
+        }
+        String rule = "{\"level\":\"GROUPS\",\"groupIds\":[\"" + board + "\"]}";
+        String space = JsonPath.read(send(post("/api/clubs/{id}/spaces", clubId), founder,
+            "{\"name\":\"Board room\",\"readRule\":" + rule + ",\"writeRule\":" + rule + "}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String minutes = JsonPath.read(send(post("/api/spaces/{id}/channels", space), founder, "{\"type\":\"FORUM\",\"name\":\"Minutes\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String modRole = JsonPath.read(send(post("/api/clubs/{id}/roles", clubId), founder,
+            "{\"name\":\"Mods\",\"color\":\"#10b981\",\"permissions\":[\"CONTENT_MODERATE\"]}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(put("/api/clubs/{id}/members/{userId}/roles", clubId, mod.id()), founder, "{\"roleIds\":[\"" + modRole + "\"]}")
+            .andExpect(status().is2xxSuccessful());
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", minutes), bo, "{\"title\":\"Treasurer\",\"body\":\"secret budget talk\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(get("/api/channels/{id}/posts", minutes), mod, "").andExpect(status().isForbidden());        // Max can't read it
+
+        // Someone who can't read the content can't report it (nor learn it exists).
+        report(outsider, "POST", postId).andExpect(status().isNotFound());
+        report(member, "POST", postId).andExpect(status().isCreated());
+        // A moderator who can't read the channel doesn't see what's in it through the queue.
+        send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(hasItem("Treasurer — secret budget talk"))));
+    }
+}

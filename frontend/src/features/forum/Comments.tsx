@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
+import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button } from "@/shared/ui/button";
@@ -115,6 +116,7 @@ function CommentItem({ comment, readOnly }: { comment: Comment; readOnly: boolea
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />
               {comment.canEdit && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setEditing(true)}>Edit</Button>}
               {comment.canDelete && <Button variant="link" size="sm" className="h-auto px-0 text-muted-foreground" onClick={() => setDeleting(true)}>Delete</Button>}
+              {!comment.canEdit && comment.id && <ReportButton targetType="COMMENT" targetId={comment.id} />}
             </div>
           </>
         )}

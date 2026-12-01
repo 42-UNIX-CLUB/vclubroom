@@ -8,6 +8,7 @@ const SETTINGS_TABS: { path: string; label: string; visible: (membership: Member
   { path: "roles", label: "Roles", visible: (m) => can(m, "ROLE_MANAGE") },
   { path: "groups", label: "Groups", visible: (m) => can(m, "GROUP_MANAGE") },
   { path: "spaces", label: "Spaces", visible: (m) => can(m, "SPACE_MANAGE") },
+  { path: "reports", label: "Reports", visible: (m) => can(m, "CONTENT_MODERATE") },
   { path: "ownership", label: "Ownership", visible: (m) => !!m?.owner },
 ];
 
