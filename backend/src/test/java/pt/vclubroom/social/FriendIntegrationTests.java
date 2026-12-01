@@ -175,4 +175,26 @@ class FriendIntegrationTests {
         ask(ada, person("One too many")).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code", is("TOO_MANY_FRIEND_REQUESTS")));
     }
+
+    /** A decline stays silent and stays: cancelling and asking again mustn't put the request (and a notification) back. */
+    @Test
+    void cancellingADeclinedRequestAndAskingAgainDoesntReachThemAgain() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        UUID id = requestId(ask(ada, bob));
+        as(bob, post("/api/me/friend-requests/{id}/decline", id)).andExpect(status().isNoContent());
+        as(ada, delete("/api/me/friend-requests/{id}", id)).andExpect(status().isNoContent());
+        as(ada, get("/api/me/friend-requests")).andExpect(jsonPath("$.sent", hasSize(0)));             // gone, for Ada
+        as(ada, get("/api/users/{id}/friendship", bob.id())).andExpect(jsonPath("$.status").value("NONE"));
+
+        ask(ada, bob).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUESTED"));
+        as(ada, get("/api/me/friend-requests")).andExpect(jsonPath("$.sent", hasSize(1)));             // waiting, for Ada
+        as(bob, get("/api/me/friend-requests")).andExpect(jsonPath("$.received", hasSize(0)));         // still declined
+        // The same request, still declined: no new one was made, so no FriendRequestSent and no notification (S02).
+        assertThat(jdbc.queryForObject("""
+            select count(*) from social.friend_requests where id = ? and declined_at is not null and cancelled_at is null""",
+            Integer.class, id)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from social.friend_requests where sender_id = ?", Integer.class, ada.id()))
+            .isEqualTo(1);
+    }
 }
