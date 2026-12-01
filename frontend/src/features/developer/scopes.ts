@@ -10,6 +10,15 @@ export const AREAS = [
   { id: "media", label: "Uploads", description: "Uploads" },
 ] as const;
 
+/** First-party platforms' sign-in scopes (E28-S03): what they learn about you, with no access to the API. */
+const FIRST_PARTY: Record<string, { area: string; description: string; access: string }> = {
+  "uc-os:connect": {
+    area: "Sign-in",
+    access: "know who you are",
+    description: "Your account id, login and status, whether it's linked to 42, and how you signed in. Nothing in your clubs or messages.",
+  },
+};
+
 /** Active (not expired) tokens per person (backend AccessTokenService.MAX_ACTIVE). */
 export const MAX_ACTIVE_TOKENS = 5;
 
@@ -32,16 +41,20 @@ export function expiresAt(choice: ExpiryChoice, date: string, now = new Date()):
   return new Date(now.getTime() + Number(choice) * 24 * 60 * 60 * 1000).toISOString();
 }
 
-/** "Forum: read, write · Profile: read", in the areas' order. */
+/** "Forum: read, write · Profile: read", in the areas' order, then first-party sign-in ("Sign-in: know who you are"). */
 export function describeScopes(scopes: readonly string[]): string {
-  return AREAS.flatMap((area) => {
-    const kinds = ["read", "write"].filter((kind) => scopes.includes(`${area.id}:${kind}`));
-    return kinds.length ? [`${area.label}: ${kinds.join(", ")}`] : [];
-  }).join(" · ");
+  return [
+    ...AREAS.flatMap((area) => {
+      const kinds = ["read", "write"].filter((kind) => scopes.includes(`${area.id}:${kind}`));
+      return kinds.length ? [`${area.label}: ${kinds.join(", ")}`] : [];
+    }),
+    ...Object.entries(FIRST_PARTY).filter(([id]) => scopes.includes(id)).map(([, about]) => `${about.area}: ${about.access}`),
+  ].join(" · ");
 }
 
 /** "forum:write" → its area and what it allows, for the consent page and authorized apps (E20-S05). */
 export function describeScope(scope: string): { area: string; description: string; access: string } | null {
+  if (FIRST_PARTY[scope]) return FIRST_PARTY[scope];
   const [id, kind] = scope.split(":");
   const area = AREAS.find((a) => a.id === id);
   if (!area || (kind !== "read" && kind !== "write")) return null;

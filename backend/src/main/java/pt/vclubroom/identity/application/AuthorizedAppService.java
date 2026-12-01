@@ -13,10 +13,14 @@ import pt.vclubroom.shared.security.ApiScopes;
 
 /**
  * The apps people let in (E20-S05): what an app asks for at consent, the apps someone authorized, and taking that back.
- * Reads the authorization server's tables, where principal_name is the user's id.
+ * Reads the authorization server's tables, where principal_name is the user's id. First-party platforms (E28-S03, e.g.
+ * UC.OS) have no row in identity.oauth_apps: they're shown as made by Virtual Clubroom, with their sign-in scope.
  */
 @Service
 public class AuthorizedAppService {
+
+    /** Scopes beside the API's areas that people consent to: first-party platforms' sign-in (E28-S03). */
+    public static final List<String> FIRST_PARTY_SCOPES = List.of("uc-os:connect");
 
     private final JdbcTemplate jdbc;
 
@@ -27,15 +31,16 @@ public class AuthorizedAppService {
     /** For the consent page: the app behind clientId, and the scopes it asks for that exist (others are ignored). */
     @Transactional(readOnly = true)
     public ConsentRequestView consentRequest(UUID userId, String clientId, String scope) {
-        Set<String> asked = new LinkedHashSet<>(ApiScopes.all());
+        Set<String> asked = new LinkedHashSet<>(known());
         asked.retainAll(Set.of(scope == null ? new String[0] : scope.trim().split("\\s+")));
         return jdbc.query("""
-                select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url, u.display_name,
+                select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url,
+                       coalesce(u.display_name, 'Virtual Clubroom') as display_name,
                        (select c.authorities from public.oauth2_authorization_consent c
                         where c.registered_client_id = rc.id and c.principal_name = ?) as granted
                 from public.oauth2_registered_client rc
-                join identity.oauth_apps a on a.id = rc.id
-                join identity.users u on u.id = a.owner_id
+                left join identity.oauth_apps a on a.id = rc.id
+                left join identity.users u on u.id = a.owner_id
                 where rc.client_id = ?
                 """, (rs, row) -> new ConsentRequestView(rs.getString("client_id"), rs.getString("client_name"),
                 rs.getString("description"), rs.getString("homepage_url"), rs.getString("display_name"),
@@ -82,6 +87,11 @@ public class AuthorizedAppService {
             return List.of();
         }
         Set<String> granted = new LinkedHashSet<>(Arrays.stream(authorities.split(",")).map(a -> a.replaceFirst("^SCOPE_", "")).toList());
-        return ApiScopes.all().stream().filter(granted::contains).toList();
+        return known().stream().filter(granted::contains).toList();
+    }
+
+    /** What may be shown and consented to: the API's areas, then first-party sign-in scopes ("openid" needs no consent). */
+    private static List<String> known() {
+        return java.util.stream.Stream.concat(ApiScopes.all().stream(), FIRST_PARTY_SCOPES.stream()).toList();
     }
 }

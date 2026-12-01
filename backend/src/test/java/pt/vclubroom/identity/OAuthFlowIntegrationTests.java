@@ -272,7 +272,6 @@ class OAuthFlowIntegrationTests {
         return query(back, "code");
     }
 
-    /** A query parameter of a redirect, decoded as a browser does (the state ends with an encoded "="). */
     /** E28-S01: without a signing key, OpenID Connect stays off and apps' OAuth works as before. */
     @Test
     void withoutASigningKeyThereIsNoOpenIdConnect() throws Exception {
@@ -282,6 +281,7 @@ class OAuthFlowIntegrationTests {
             .isNotEqualTo(200);
     }
 
+    /** A query parameter of a redirect, decoded as a browser does (the state ends with an encoded "="). */
     private static String query(String url, String name) {
         String value = UriComponentsBuilder.fromUriString(url).build().getQueryParams().getFirst(name);
         return value == null ? null : URLDecoder.decode(value, StandardCharsets.UTF_8);
