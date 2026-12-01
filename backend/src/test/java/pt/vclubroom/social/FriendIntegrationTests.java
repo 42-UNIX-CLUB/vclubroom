@@ -2,8 +2,10 @@ package pt.vclubroom.social;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -174,5 +176,31 @@ class FriendIntegrationTests {
         }
         ask(ada, person("One too many")).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code", is("TOO_MANY_FRIEND_REQUESTS")));
+    }
+
+    @Test
+    void theRecipientHearsOfARequestAndTheSenderOfItsAcceptanceOnly() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        UUID id = requestId(ask(ada, bob));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(bob, get("/api/notifications"))
+            .andExpect(jsonPath("$.items[*].type", hasItem("FRIEND_REQUEST_RECEIVED")))
+            .andExpect(jsonPath("$.items[?(@.type == 'FRIEND_REQUEST_RECEIVED')].link", hasItem("/settings#friends"))));
+
+        as(bob, post("/api/me/friend-requests/{id}/accept", id)).andExpect(status().isNoContent());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(ada, get("/api/notifications"))
+            .andExpect(jsonPath("$.items[?(@.type == 'FRIEND_REQUEST_ACCEPTED')].link", hasItem("/u/" + bob.login()))));
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[*].type", not(hasItem("FRIEND_REQUEST_ACCEPTED"))));
+    }
+
+    @Test
+    void aDeclineTellsNobody() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        UUID id = requestId(ask(ada, bob));
+        as(bob, post("/api/me/friend-requests/{id}/decline", id)).andExpect(status().isNoContent());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(bob, get("/api/notifications"))
+            .andExpect(jsonPath("$.items[*].type", hasItem("FRIEND_REQUEST_RECEIVED"))));
+        as(ada, get("/api/notifications")).andExpect(jsonPath("$.items", hasSize(0)));
     }
 }
