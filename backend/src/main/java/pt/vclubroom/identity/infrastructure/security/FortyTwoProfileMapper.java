@@ -1,5 +1,8 @@
 package pt.vclubroom.identity.infrastructure.security;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +31,8 @@ class FortyTwoProfileMapper {
             Boolean.TRUE.equals(a.get("alumni?")),
             Boolean.TRUE.equals(a.get("staff?")),
             campusNames(a.get("campus")),
-            cursusSlugs(a.get("cursus_users")));
+            cursusSlugs(a.get("cursus_users")),
+            active(a.get("cursus_users"), Boolean.TRUE.equals(a.get("staff?")), Instant.now()));
     }
 
     private static String avatar(Object image) {
@@ -63,6 +67,32 @@ class FortyTwoProfileMapper {
             .filter(String.class::isInstance)
             .map(String.class::cast)
             .toList();
+    }
+
+    /**
+     * E28-S02 (ft_active): a cursus is still running when it hasn't ended and isn't blackholed (each null or in the
+     * future). Staff count as active. No cursus at all: unknown (null).
+     */
+    static Boolean active(Object cursusUsers, boolean staff, Instant now) {
+        if (staff) {
+            return true;
+        }
+        if (!(cursusUsers instanceof Collection<?> list) || list.isEmpty()) {
+            return null;
+        }
+        return list.stream().filter(Map.class::isInstance).map(Map.class::cast)
+            .anyMatch(cu -> notPast(cu.get("end_at"), now) && notPast(cu.get("blackholed_at"), now));
+    }
+
+    private static boolean notPast(Object when, Instant now) {
+        if (!(when instanceof String text) || text.isBlank()) {
+            return true;
+        }
+        try {
+            return OffsetDateTime.parse(text).toInstant().isAfter(now);
+        } catch (DateTimeParseException e) {
+            return true;                                                // unreadable: don't count it against them
+        }
     }
 
     private static List<String> cursusSlugs(Object cursusUsers) {

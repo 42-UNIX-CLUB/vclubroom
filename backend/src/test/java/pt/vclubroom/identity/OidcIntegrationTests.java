@@ -22,6 +22,8 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import jakarta.servlet.http.Cookie;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,15 +40,19 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.session.Session;
+import org.springframework.session.SessionRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.util.UriComponentsBuilder;
 import pt.vclubroom.TestcontainersConfiguration;
 import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.FortyTwoProfile;
 import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.infrastructure.security.SecondFactorSessions;
 import pt.vclubroom.identity.persistence.UserRepository;
 
 /**
- * OpenID Connect (E28-S01): discovery, RS256 ID tokens signed by the configured key and verifiable with the JWKS, the
+ * OpenID Connect (E28-S01, E28-S02 claims): discovery, RS256 ID tokens signed by the configured key and verifiable with the JWKS, the
  * next key published before a switch, nonce, PKCE, and prompt=login / max_age accepted until E28-S04.
  */
 @SpringBootTest
@@ -78,6 +84,20 @@ class OidcIntegrationTests {
 
     @Value("${app.public-url}")
     String issuer;
+
+    @Autowired
+    @SuppressWarnings("rawtypes")
+    SessionRepository sessions;
+
+    /** A browser session (in Redis, as the app keeps them) whose sign-in happened as amr says, just now. */
+    @SuppressWarnings("unchecked")
+    private Cookie signedIn(String amr) {
+        Session session = sessions.createSession();
+        session.setAttribute(SecondFactorSessions.AMR, amr);
+        session.setAttribute(SecondFactorSessions.AUTH_TIME, Instant.now());
+        sessions.save(session);
+        return new Cookie("SESSION", Base64.getEncoder().encodeToString(session.getId().getBytes(StandardCharsets.UTF_8)));
+    }
 
     @Test
     void discoveryNamesTheIssuerKeysAndPkce() throws Exception {
@@ -116,6 +136,7 @@ class OidcIntegrationTests {
                 .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", nonce)
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
                 .queryParam("prompt", "login").queryParam("max_age", "0")                     // accepted until E28-S04
+                .cookie(signedIn("pwd otp"))
                 .with(user(ada.id(), false)))
             .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
         assertThat(redirect).startsWith(CALLBACK + "?code=");
@@ -145,10 +166,58 @@ class OidcIntegrationTests {
         assertThat(claims.getIssueTime()).isNotNull();
         assertThat(claims.getClaim("auth_time")).as("auth_time waits for E28-S04").isNull();
 
+        // E28-S02: the claims first-party platforms need, with UC.OS's types. Ada is a local account.
+        assertThat(claims.getSubject()).isEqualTo(ada.id().toString());
+        assertThat(claims.getClaim("status")).isEqualTo("active");
+        assertThat(claims.getClaim("ft_linked")).isEqualTo(false);                               // a JSON boolean
+        assertThat(claims.getClaim("preferred_username")).isEqualTo(ada.login());
+        assertThat(claims.getClaim("login")).as("only when linked to 42").isNull();
+        assertThat(claims.getClaim("ft_active")).isNull();
+        assertThat(claims.getStringListClaim("amr")).containsExactly("pwd", "otp");                // a JSON array
+
         mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
                 .param("grant_type", "authorization_code").param("code", code).param("redirect_uri", CALLBACK)
                 .param("code_verifier", "not-the-verifier"))
             .andExpect(status().isBadRequest());                                                // codes and PKCE work once
+    }
+
+    @Test
+    void aFortyTwoAccountIsLinkedWithItsLoginAndActiveState() throws Exception {
+        long ftId = Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L);
+        String login = "ft" + Long.toString(ftId, 36);
+        User student = users.save(User.registerFromFortyTwo(new FortyTwoProfile(ftId, login, login + "@student.example", "Stu Dent", null,
+            2024, "october", false, false, List.of("Lisboa"), List.of("42cursus"), true), Instant.now(), false));
+        JWTClaimsSet claims = idTokenFor(student, "ext");
+        assertThat(claims.getClaim("ft_linked")).isEqualTo(true);
+        assertThat(claims.getClaim("login")).isEqualTo(login);
+        assertThat(claims.getClaim("preferred_username")).isEqualTo(login);
+        assertThat(claims.getClaim("ft_active")).isEqualTo(true);                               // a JSON boolean
+        assertThat(claims.getStringListClaim("amr")).containsExactly("ext");
+    }
+
+    /** The whole flow for one person, signed in as amr says; the verified ID token's claims. */
+    private JWTClaimsSet idTokenFor(User who, String amr) throws Exception {
+        String clientId = "oidc-test-" + UUID.randomUUID().toString().substring(0, 8);
+        String secret = UUID.randomUUID().toString();
+        clients.save(RegisteredClient.withId(UUID.randomUUID().toString()).clientId(clientId).clientSecret(passwords.encode(secret))
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).redirectUri(CALLBACK).scope("openid")
+            .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build()).build());
+        String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
+        String redirect = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", "n")
+                .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
+                .cookie(signedIn(amr))
+                .with(user(who.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        String basic = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + secret).getBytes(StandardCharsets.UTF_8));
+        String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
+                .param("code", query(redirect, "code")).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        SignedJWT idToken = SignedJWT.parse(JsonPath.read(tokens, "$.id_token"));
+        assertThat(idToken.verify(new RSASSAVerifier((RSAKey) JWKSet.parse(mvc.perform(get("/oauth2/jwks")).andReturn().getResponse()
+            .getContentAsString()).getKeyByKeyId(idToken.getHeader().getKeyID())))).isTrue();
+        return idToken.getJWTClaimsSet();
     }
 
     private static String form(String value) {

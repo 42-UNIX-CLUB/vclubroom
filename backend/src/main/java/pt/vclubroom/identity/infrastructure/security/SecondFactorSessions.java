@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
@@ -24,12 +25,15 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 /**
  * Where a successful first step goes (E23-S02): straight into the session, or, for an account with a second factor,
  * into a SecondFactorPending until the code is right. Both ways of signing in (password and Login with 42) use it.
- * The moment the sign-in completes is kept in the session as AUTH_TIME (the future OIDC auth_time).
+ * The moment the sign-in completes is kept in the session as AUTH_TIME (OIDC's auth_time), and how as AMR (E28-S02,
+ * OIDC's amr, space-separated): "pwd" for a password, "ext" for Login with 42, plus "otp" after the code step (an
+ * authenticator or a recovery code).
  */
 @Component
 public class SecondFactorSessions {
 
     public static final String AUTH_TIME = "vclubroom.authTime";
+    public static final String AMR = "vclubroom.amr";
 
     private final TwoFactorService twoFactor;
     private final SecurityContextRepository repository;
@@ -52,6 +56,7 @@ public class SecondFactorSessions {
         }
         save(full, request, response);
         request.getSession().setAttribute(AUTH_TIME, clock.instant());
+        request.getSession().setAttribute(AMR, firstFactor(full));
         return false;
     }
 
@@ -69,6 +74,12 @@ public class SecondFactorSessions {
         rotateSessionId.onAuthentication(pending.completed(), request, response);
         save(pending.completed(), request, response);
         request.getSession().setAttribute(AUTH_TIME, clock.instant());
+        request.getSession().setAttribute(AMR, firstFactor(pending.completed()) + " otp");
+    }
+
+    /** RFC 8176: "ext" for Login with 42 (another provider), "pwd" for a password. */
+    private static String firstFactor(Authentication full) {
+        return full instanceof OAuth2AuthenticationToken ? "ext" : "pwd";
     }
 
     private void save(Authentication authentication, HttpServletRequest request, HttpServletResponse response) {

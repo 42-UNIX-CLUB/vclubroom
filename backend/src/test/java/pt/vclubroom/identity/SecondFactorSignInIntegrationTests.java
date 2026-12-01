@@ -47,6 +47,15 @@ class SecondFactorSignInIntegrationTests {
     @Autowired
     TwoFactorService twoFactor;
 
+    @Autowired
+    org.springframework.session.SessionRepository<? extends org.springframework.session.Session> sessions;
+
+    /** E28-S02: how the session's sign-in happened, as recorded for OIDC's amr. */
+    private String amr(Cookie session) {
+        String id = new String(java.util.Base64.getDecoder().decode(session.getValue()), java.nio.charset.StandardCharsets.UTF_8);
+        return sessions.findById(id).getAttribute(pt.vclubroom.identity.infrastructure.security.SecondFactorSessions.AMR);
+    }
+
     private User me;
     private byte[] secret;
     private List<String> recoveryCodes;
@@ -108,12 +117,14 @@ class SecondFactorSignInIntegrationTests {
         mvc.perform(get("/api/me").cookie(signedIn)).andExpect(status().isOk());
         mvc.perform(get("/api/auth/two-factor").cookie(signedIn)).andExpect(jsonPath("$.waiting").value(false));
         mvc.perform(get("/api/me").cookie(waiting)).andExpect(status().isUnauthorized());
+        assertThat(amr(signedIn)).isEqualTo("pwd otp");                                    // E28-S02
     }
 
     @Test
     void aRecoveryCodeSignsInOnce() throws Exception {
-        send(post("/api/auth/two-factor"), password(), "{\"recoveryCode\":\"" + recoveryCodes.getFirst() + "\"}")
-            .andExpect(status().isOk());
+        Cookie signedIn = send(post("/api/auth/two-factor"), password(), "{\"recoveryCode\":\"" + recoveryCodes.getFirst() + "\"}")
+            .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
+        assertThat(amr(signedIn)).isEqualTo("pwd otp");                     // a recovery code counts as otp (E28-S02)
         send(post("/api/auth/two-factor"), password(), "{\"recoveryCode\":\"" + recoveryCodes.getFirst() + "\"}")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TWO_FACTOR_RECOVERY_CODE_WRONG"));
     }
@@ -135,6 +146,7 @@ class SecondFactorSignInIntegrationTests {
         Cookie session = send(post("/api/auth/login"), null, "{\"username\":\"%s\",\"password\":\"secret\"}".formatted(plain.login()))
             .andExpect(status().isOk()).andReturn().getResponse().getCookie("SESSION");
         mvc.perform(get("/api/me").cookie(session)).andExpect(status().isOk());
+        assertThat(amr(session)).isEqualTo("pwd");                                         // E28-S02
     }
 
     private String wrongCode() {
