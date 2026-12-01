@@ -1,0 +1,39 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { RequireAuth } from "./RequireAuth";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("qrcode", () => ({ default: { toDataURL: vi.fn(() => Promise.resolve("data:image/png;base64,QR")) } }));
+afterEach(cleanup);
+
+it("keeps an admin's new recovery codes on screen when 'me' is refetched before 'I've saved them'", async () => {
+  let on = false;
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me"
+    ? { id: "a1", login: "root", displayName: "Root", provider: "LOCAL", admin: true, twoFactorSetupRequired: !on }
+    : { available: true, enabled: on, recoveryCodesLeft: on ? 10 : 0 } })) as never);
+  vi.mocked(api.POST).mockImplementation(((path: string) => {
+    if (path === "/api/me/two-factor") return Promise.resolve({ data: { otpauthUri: "otpauth://totp/x", secret: "JBSWY3DPEHPK3PXP" } });
+    on = true;
+    return Promise.resolve({ data: { recoveryCodes: ["abcde-fghjk", "mnpqr-stuvw"] } });
+  }) as never);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><RequireAuth>admin console</RequireAuth></MemoryRouter></QueryClientProvider>);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+  fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+  await screen.findByRole("list", { name: "Recovery codes" });
+
+  // The admin switches to a password manager to save them; coming back refetches a stale "me" (focus), as does a
+  // live-connection reconnect (RealtimeProvider invalidates every query).
+  await act(() => client.invalidateQueries({ queryKey: ["me"] }));
+  await waitFor(() => expect(api.GET).toHaveBeenLastCalledWith("/api/me"));
+  expect(screen.queryByRole("list", { name: "Recovery codes" })).not.toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
+  expect(await screen.findByText("admin console")).toBeTruthy();
+});

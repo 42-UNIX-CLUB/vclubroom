@@ -144,6 +144,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channels/{channelId}/posts/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `forum:write`. */
+        put: operations["markForumChannelRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channels/{channelId}/messages/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Token scope: `chat:write`. */
+        put: operations["markChatChannelRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/campus-groups/{groupId}/members/{userId}": {
         parameters: {
             query?: never;
@@ -482,6 +516,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invite-links/{token}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Token scope: `clubs:write`. */
+        post: operations["joinThroughInviteLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{eventId}/cancel": {
         parameters: {
             query?: never;
@@ -649,6 +700,24 @@ export interface paths {
         put?: never;
         /** @description Token scope: `clubs:write`. */
         post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/invite-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["listInviteLinks"];
+        put?: never;
+        /** @description Token scope: `clubs:write`. */
+        post: operations["createInviteLink"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1478,6 +1547,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invite-links/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `clubs:read`. */
+        get: operations["previewInviteLink"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events/{eventId}/attendees": {
         parameters: {
             query?: never;
@@ -1631,6 +1717,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/forum-unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `forum:read`. */
+        get: operations["forumUnread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/feed": {
         parameters: {
             query?: never;
@@ -1640,6 +1743,23 @@ export interface paths {
         };
         /** @description Token scope: `forum:read`. */
         get: operations["feed_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/chat-unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Token scope: `chat:read`. */
+        get: operations["chatUnread"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1874,6 +1994,23 @@ export interface paths {
         post?: never;
         /** @description Token scope: `clubs:write`. */
         delete: operations["cancelMine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/invite-links/{linkId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Token scope: `clubs:write`. */
+        delete: operations["revokeInviteLink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2179,6 +2316,10 @@ export interface components {
             app?: components["schemas"]["AppView"];
             clientSecret?: string;
         };
+        JoinedThroughLink: {
+            /** Format: uuid */
+            membershipId?: string;
+        };
         CancelEventRequest: {
             reason?: string;
         };
@@ -2286,6 +2427,31 @@ export interface components {
             membershipId?: string;
             /** Format: uuid */
             requestId?: string;
+        };
+        CreateInviteLinkRequest: {
+            /** Format: int32 */
+            expiresInHours?: number;
+            /** Format: int32 */
+            maxUses?: number;
+        };
+        CreatedInviteLink: {
+            path?: string;
+            details?: components["schemas"]["InviteLinkView"];
+        };
+        InviteLinkView: {
+            /** Format: uuid */
+            id?: string;
+            createdBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /** Format: int32 */
+            maxUses?: number;
+            /** Format: int32 */
+            uses?: number;
+            /** @enum {string} */
+            state?: "ACTIVE" | "EXPIRED" | "USED_UP" | "REVOKED";
         };
         GroupRequest: {
             name?: string;
@@ -2763,6 +2929,16 @@ export interface components {
             homepageUrl?: string;
             scopes?: string[];
         };
+        InviteLinkPreview: {
+            /** Format: uuid */
+            clubId?: string;
+            clubSlug?: string;
+            clubName?: string;
+            state?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            alreadyMember?: boolean;
+        };
         AttendeeView: {
             user?: components["schemas"]["UserSummary"];
             /** @enum {string} */
@@ -2850,6 +3026,12 @@ export interface components {
             /** Format: date-time */
             addedAt?: string;
         };
+        ForumChannelUnread: {
+            /** Format: uuid */
+            channelId?: string;
+            /** Format: int32 */
+            unread?: number;
+        };
         CursorPagePostResponse: {
             items?: components["schemas"]["PostResponse"][];
             nextCursor?: string;
@@ -2874,6 +3056,14 @@ export interface components {
             interested?: number;
             /** @enum {string} */
             myRsvp?: "GOING" | "INTERESTED" | "NOT_GOING";
+        };
+        ChatChannelUnread: {
+            /** Format: uuid */
+            channelId?: string;
+            /** Format: int32 */
+            unread?: number;
+            /** Format: int64 */
+            lastReadMessageId?: number;
         };
         ChatPage: {
             items?: components["schemas"]["ChatMessageView"][];
@@ -3244,6 +3434,46 @@ export interface operations {
                 clubId: string;
                 groupId: string;
                 userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    markForumChannelRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    markChatChannelRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channelId: string;
             };
             cookie?: never;
         };
@@ -3909,6 +4139,28 @@ export interface operations {
             };
         };
     };
+    joinThroughInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["JoinedThroughLink"];
+                };
+            };
+        };
+    };
     cancel: {
         parameters: {
             query?: never;
@@ -4216,6 +4468,54 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listInviteLinks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InviteLinkView"][];
+                };
+            };
+        };
+    };
+    createInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInviteLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedInviteLink"];
+                };
             };
         };
     };
@@ -5744,6 +6044,28 @@ export interface operations {
             };
         };
     };
+    previewInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["InviteLinkPreview"];
+                };
+            };
+        };
+    };
     attendees: {
         parameters: {
             query?: {
@@ -5955,6 +6277,28 @@ export interface operations {
             };
         };
     };
+    forumUnread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ForumChannelUnread"][];
+                };
+            };
+        };
+    };
     feed_1: {
         parameters: {
             query?: {
@@ -5977,6 +6321,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["CursorPagePostResponse"];
+                };
+            };
+        };
+    };
+    chatUnread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatChannelUnread"][];
                 };
             };
         };
@@ -6262,6 +6628,27 @@ export interface operations {
             header?: never;
             path: {
                 clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeInviteLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+                linkId: string;
             };
             cookie?: never;
         };

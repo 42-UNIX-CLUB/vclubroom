@@ -1,5 +1,7 @@
 import { LockIcon } from "lucide-react";
 import { NavLink } from "react-router";
+import { useChatUnread } from "@/features/chat";
+import { useForumUnread } from "@/features/forum";
 import { cn } from "@/shared/lib/utils";
 import { useClubSpaces } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
@@ -9,9 +11,23 @@ const channelClass = ({ isActive }: { isActive: boolean }) => cn(
   isActive ? "bg-muted font-medium text-foreground" : "text-muted-foreground",
 );
 
+/** E24-S02: what's new in a channel since I last opened it; nothing for the open one (it's on screen). */
+function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = count >= 100 ? "99+" : String(count);
+  return (
+    <span className="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground" aria-label={`${label} unread`}>
+      {label}
+    </span>
+  );
+}
+
 /** The club's readable spaces and their channels (08-frontend §9.2); 🔒 marks spaces that are not public. */
 export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: string }) {
   const { data: spaces } = useClubSpaces(clubId);
+  const { data: forumUnread } = useForumUnread(clubId);
+  const { data: chatUnread } = useChatUnread(clubId);
+  const unread = new Map([...(forumUnread ?? []), ...(chatUnread ?? [])].map((c) => [c.channelId, c.unread ?? 0]));
   if (!spaces?.length) return null;
   return (
     <nav aria-label="Spaces" className="mt-4 space-y-4">
@@ -30,8 +46,13 @@ export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: s
             {space.channels?.map((channel) => (
               <li key={channel.id}>
                 <NavLink to={`/c/${clubSlug}/s/${space.slug}/${channel.slug}`} className={channelClass}>
-                  <ChannelIcon type={channel.type} />
-                  {channel.name}
+                  {({ isActive }) => (
+                    <>
+                      <ChannelIcon type={channel.type} />
+                      <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+                      {!isActive && <UnreadBadge count={unread.get(channel.id) ?? 0} />}
+                    </>
+                  )}
                 </NavLink>
               </li>
             ))}

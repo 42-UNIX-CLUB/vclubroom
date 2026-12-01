@@ -13,7 +13,9 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
-import { type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useSendMessage } from "./api";
+import {
+  type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useMarkChatRead, useSendMessage,
+} from "./api";
 import { MessageComposer } from "./MessageComposer";
 import { newNonce } from "./nonce";
 
@@ -34,7 +36,11 @@ const describeMedia = (count: number) => (count === 1 ? "1 attachment" : `${coun
  * "sending", then replaced by the server's copy, matched by nonce, whichever arrives first, the answer or the push.
  * ?era=n shows an earlier era, read-only (BR-15).
  */
-export function ChatRoom({ channel }: { channel: ChatChannel }) {
+export function ChatRoom({ channel, readFrom }: {
+  channel: ChatChannel;
+  /** E24-S02: the last message I had read before opening; null: never opened; undefined: not known yet. */
+  readFrom?: number | null;
+}) {
   const channelId = channel.id ?? "";
   const [params] = useSearchParams();
   const era = params.get("era") ? Number(params.get("era")) : null;
@@ -46,6 +52,20 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
   // Screen readers hear other people's new messages (aria-live); my own are already on screen as I send them.
   const mine = useRef(new Set<string>());
   const [announcement, setAnnouncement] = useState("");
+  // E24-S02: where I stopped reading, as it was when I came in: the "New" divider stays there until I leave.
+  // Kept with its channel: moving to another chat channel keeps this component mounted (ChannelPage).
+  const [stopped, setStopped] = useState<{ channelId?: string; at: number | null } | undefined>(undefined);
+  const stoppedAt = stopped && stopped.channelId === channelId ? stopped.at : undefined;
+  const { mutate: markRead } = useMarkChatRead();
+  useEffect(() => {
+    if (stoppedAt !== undefined || readFrom === undefined) return;
+    setStopped({ channelId, at: readFrom });
+  }, [readFrom, stoppedAt, channelId]);
+  useEffect(() => {
+    if (stoppedAt === undefined || viewingHistory || !channelId) return;
+    markRead(channelId);                                        // opening reads it, and so does leaving
+    return () => markRead(channelId);
+  }, [stoppedAt === undefined, viewingHistory, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
   useChatLive(viewingHistory ? "" : channelId, (message) => {
     if (!mine.current.has(message.clientNonce ?? "")) {
       setAnnouncement(`${message.author?.displayName ?? "Someone"}: ${message.body || describeMedia(message.media?.length ?? 0)}`);
@@ -54,6 +74,10 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
 
   const messages = [...(data?.pages ?? [])].reverse().flatMap((page) => page.items ?? []);
   const known = new Set(messages.map((m) => m.clientNonce));
+  // The first message by someone else after where I stopped (only when I had a position: a first visit has no divider).
+  const firstUnreadId = typeof stoppedAt === "number" && !viewingHistory
+    ? messages.find((m) => (m.id ?? 0) > stoppedAt && !(me?.id && m.author?.id === me.id))?.id
+    : undefined;
   const waiting = pending.filter((p) => !known.has(p.clientNonce));
 
   function deliver(item: Pending) {
@@ -138,8 +162,14 @@ export function ChatRoom({ channel }: { channel: ChatChannel }) {
               // Authors edit and delete their own, moderators delete anyone's; never in an earlier era (BR-15).
               const current = !message.deleted && message.era === channel.currentEra;
               const mine = !!me?.id && message.author?.id === me.id && !!channel.canWrite;
+              const firstNew = message.id === firstUnreadId;
               return (
                 <li key={message.id}>
+                  {firstNew && (
+                    <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-2 text-xs font-medium text-destructive">
+                      <span className="h-px flex-1 bg-destructive/40" /> New <span className="h-px flex-1 bg-destructive/40" />
+                    </div>
+                  )}
                   <MessageItem message={message} channelId={channelId} canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)} />
                 </li>
               );
