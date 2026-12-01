@@ -5,16 +5,20 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 import pt.vclubroom.identity.infrastructure.security.RateLimiter.Bucket;
 import pt.vclubroom.identity.infrastructure.security.RateLimiter.Decision;
+import pt.vclubroom.shared.security.AuthenticatedUser;
 import pt.vclubroom.shared.security.RateLimitProperties;
 
 /**
@@ -50,6 +54,46 @@ final class RateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
+     * Signed-in browsers (E25-S03): every change under /api counts against the person's session-writes bucket; sending
+     * a chat message and filing a report also take from stricter buckets of their own. Reads are never limited here.
+     */
+    static RateLimitFilter forSessions(RateLimiter limiter, TokenErrors errors, RateLimitProperties limits) {
+        return new RateLimitFilter(limiter, errors, request -> {
+            boolean write = !HttpMethod.GET.matches(request.getMethod()) && !HttpMethod.HEAD.matches(request.getMethod())
+                && !HttpMethod.OPTIONS.matches(request.getMethod());
+            String path = routedPath(request);
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (!write || !path.startsWith("/api/") || path.startsWith("/api/auth/") || auth == null
+                || auth instanceof AnonymousAuthenticationToken || !(auth.getPrincipal() instanceof AuthenticatedUser user)) {
+                return List.of();
+            }
+            List<Bucket> buckets = new ArrayList<>(List.of(new Bucket("session-writes:" + user.userId(), limits.sessionWrites())));
+            if (HttpMethod.POST.matches(request.getMethod()) && CHAT_MESSAGE.matcher(path).matches()) {
+                buckets.add(new Bucket("chat-messages:" + user.userId(), limits.chatMessages()));
+            }
+            if (HttpMethod.POST.matches(request.getMethod()) && path.equals("/api/reports")) {
+                buckets.add(new Bucket("reports:" + user.userId(), limits.reports()));
+            }
+            return buckets;
+        });
+    }
+
+    private static final Pattern CHAT_MESSAGE = Pattern.compile("/api/channels/[^/]+/messages");
+
+    /**
+     * The browser chain's one filter: anonymous visitors' /api/public per IP, and signed-in people's writes. One
+     * instance, because Spring Security keeps one filter of a class per position in a chain.
+     */
+    static RateLimitFilter forBrowsers(RateLimiter limiter, TokenErrors errors, RateLimitProperties limits) {
+        RateLimitFilter anonymous = forAnonymous(limiter, errors, limits);
+        RateLimitFilter sessions = forSessions(limiter, errors, limits);
+        return new RateLimitFilter(limiter, errors, request -> {
+            List<Bucket> found = anonymous.buckets.apply(request);
+            return found.isEmpty() ? sessions.buckets.apply(request) : found;
+        });
+    }
+
+    /**
      * /api/public without logging in, per IP (the proxy passes the visitor's, application.yml forward-headers-strategy).
      * Not from this machine: local development and the backend's own calls.
      */
@@ -57,7 +101,7 @@ final class RateLimitFilter extends OncePerRequestFilter {
         return new RateLimitFilter(limiter, errors, request -> {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             boolean anonymous = auth == null || auth instanceof AnonymousAuthenticationToken;
-            String path = request.getRequestURI().substring(request.getContextPath().length());   // without any forwarded prefix
+            String path = routedPath(request);                              // without any forwarded prefix
             if (!anonymous || !path.startsWith("/api/public/") || isLoopback(request.getRemoteAddr())) {
                 return List.of();
             }
@@ -85,6 +129,14 @@ final class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * The path Spring MVC routes on: percent-decoded, without the context path (or a forwarded prefix). The raw
+     * request URI would let "/api/%70ublic/…" or "/api/report%73" reach the same endpoint outside its bucket.
+     */
+    private static String routedPath(HttpServletRequest request) {
+        return UrlPathHelper.defaultInstance.getPathWithinApplication(request);
     }
 
     /** The servlet container gives a literal address: no lookup needed. */

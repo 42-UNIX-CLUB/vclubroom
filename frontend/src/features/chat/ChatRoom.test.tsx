@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ChatRoom, type ChatChannel } from "./ChatRoom";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("@/features/media/uploadMedia", () => ({ uploadMedia: vi.fn(() => Promise.resolve("m-1")) }));
 const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));
@@ -25,8 +25,8 @@ function backend() {
       : { items: [message(2, "second"), message(3, "third")], nextBefore: 2 } })) as never);
 }
 
-function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentEra: 1 }) {
-  const router = createMemoryRouter([{ path: "/lounge", element: <ChatRoom channel={channel} /> }], { initialEntries: ["/lounge"] });
+function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentEra: 1 }, readFrom?: number | null) {
+  const router = createMemoryRouter([{ path: "/lounge", element: <ChatRoom channel={channel} readFrom={readFrom} /> }], { initialEntries: ["/lounge"] });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
@@ -136,5 +136,24 @@ describe("ChatRoom", () => {
     expect((vi.mocked(api.POST).mock.calls[0]?.[1] as { body: { body: string; mediaIds: string[] } }).body)
       .toMatchObject({ body: "", mediaIds: ["m-1"] });
     expect(screen.getByText("1 attachment")).toBeTruthy();                                  // shown as sending
+  });
+
+  it("marks the channel read and shows a New divider where I stopped (E24-S02)", async () => {
+    backend();                                                                   // messages 2 and 3, newest page
+    vi.mocked(api.PUT).mockResolvedValue({} as never);
+    renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, 2);
+
+    const divider = await screen.findByRole("separator", { name: "New messages" });
+    expect(divider.closest("li")?.textContent).toContain("third");
+    expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read", { params: { path: { channelId: "ch2" } } });
+  });
+
+  it("shows no divider on a first visit", async () => {
+    backend();
+    vi.mocked(api.PUT).mockResolvedValue({} as never);
+    renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, null);
+
+    await screen.findByText("third");
+    expect(screen.queryByRole("separator", { name: "New messages" })).toBeNull();
   });
 });

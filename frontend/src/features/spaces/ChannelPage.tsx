@@ -1,6 +1,6 @@
 import { SearchXIcon } from "lucide-react";
 import { useOutletContext, useParams } from "react-router";
-import { ChatRoom } from "@/features/chat";
+import { ChatRoom, useChatUnread } from "@/features/chat";
 import { ChannelFeed } from "@/features/forum";
 import { Badge } from "@/shared/ui/badge";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -20,6 +20,7 @@ export function ChannelPage() {
   const listed = spaces?.flatMap((space) => space.channels ?? [])
     .find((channel) => channel.spaceSlug === spaceSlug && channel.slug === channelSlug);
   const { data: fresh } = useChannel(listed?.id ?? "", !!listed?.id);
+  const { data: chatUnread } = useChatUnread(club.id ?? "");
 
   if (!spaces) return <FullPageSpinner />;
   if (!listed) {
@@ -34,7 +35,9 @@ export function ChannelPage() {
         <span className="text-sm text-muted-foreground">in {channel.spaceName}</span>
         {!channel.canWrite && <Badge variant="secondary">Read-only</Badge>}
       </header>
-      {channel.type === "CHAT" ? <ChatRoom channel={channel} /> : <ChannelFeed channel={channel} />}
+      {channel.type === "CHAT"
+        ? <ChatRoom channel={channel} readFrom={chatUnread ? (chatUnread.find((c) => c.channelId === channel.id)?.lastReadMessageId ?? null) : undefined} />
+        : <ChannelFeed channel={channel} />}
     </div>
   );
 }

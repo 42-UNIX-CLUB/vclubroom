@@ -151,7 +151,7 @@ flowchart LR
 5. **Merge:** **Squash and merge** (D-38). Check that GitHub's proposed commit title is still your PR title.
 6. **After merge:** delete the branch, then close the Forgejo issue with a comment linking the PR. Its story or epic can close once all it depends on is closed. If backend DTOs changed, the merger regenerates frontend types in a follow-up `build(<ID>): regenerate api types` commit (§6.3).
 
-> **No branch protection:** `main` has no protection rule or ruleset on GitHub, so the rules above are conventions, backed by the local hooks (§5). The repository only allows squash merging (Settings → General → Pull Requests). To squash locally instead:
+> **No branch protection:** `main` has no protection rule or ruleset on GitHub, so the rules above are conventions, backed by the local hooks (§5) and by CI: the "Branch, commits and PR title" job (`conventions` in `ci.yml`, `.github/scripts/check-conventions.sh`) checks every PR's branch name, title and commit messages, and that nothing names an AI assistant as co-author or generator. Dependabot's own PRs (weekly updates from `.github/dependabot.yml`, on `dependabot/…` branches with `chore(deps): …` messages) skip only the format checks. The repository only allows squash merging (Settings → General → Pull Requests). To squash locally instead:
 > ```bash
 > git switch main && git pull
 > git merge --squash feat/E04-S01-club-creation-request

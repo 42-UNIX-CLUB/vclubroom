@@ -1,0 +1,155 @@
+package pt.vclubroom.membership.application;
+
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.club.api.ClubCatalog;
+import pt.vclubroom.club.api.ClubSnapshot;
+import pt.vclubroom.identity.api.UserDirectory;
+import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.membership.api.ClubPermission;
+import pt.vclubroom.membership.domain.InviteLink;
+import pt.vclubroom.membership.domain.Membership;
+import pt.vclubroom.membership.persistence.InviteLinkRepository;
+import pt.vclubroom.membership.persistence.JoinRequestRepository;
+import pt.vclubroom.membership.persistence.MembershipRepository;
+import pt.vclubroom.shared.error.BusinessRuleException;
+import pt.vclubroom.shared.error.InvalidRequestException;
+import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.security.Actor;
+
+/**
+ * Invite links (E07-S05): members who may approve members make links that let people join at once, whatever the
+ * club's join policy, for 1 hour, 1 day, 7 days or 30 days, optionally up to a number of uses, until revoked.
+ */
+@Service
+public class InviteLinkService {
+
+    /** The only lifetimes offered: never "no expiry". */
+    static final Set<Duration> LIFETIMES = Set.of(Duration.ofHours(1), Duration.ofDays(1), Duration.ofDays(7), Duration.ofDays(30));
+    static final int MAX_USES = 1000;
+    static final int MAX_ACTIVE_PER_CLUB = 20;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private final InviteLinkRepository links;
+    private final MembershipRepository memberships;
+    private final JoinRequestRepository joinRequests;
+    private final MembershipAdmission admission;
+    private final ClubAuthorization authorization;
+    private final ClubCatalog clubs;
+    private final UserDirectory users;
+    private final Clock clock;
+
+    InviteLinkService(InviteLinkRepository links, MembershipRepository memberships, JoinRequestRepository joinRequests,
+                      MembershipAdmission admission, ClubAuthorization authorization, ClubCatalog clubs,
+                      UserDirectory users, Clock clock) {
+        this.links = links;
+        this.memberships = memberships;
+        this.joinRequests = joinRequests;
+        this.admission = admission;
+        this.authorization = authorization;
+        this.clubs = clubs;
+        this.users = users;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public CreatedInviteLink create(Actor actor, UUID clubId, Duration lifetime, Integer maxUses) {
+        authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);     // CLUB_NOT_ACTIVE / PERMISSION_DENIED
+        if (lifetime == null || !LIFETIMES.contains(lifetime)) {
+            throw new InvalidRequestException("INVITE_LINK_EXPIRY_INVALID", "Choose 1 hour, 1 day, 7 days or 30 days.");
+        }
+        if (maxUses != null && (maxUses < 1 || maxUses > MAX_USES)) {
+            throw new InvalidRequestException("INVITE_LINK_USES_INVALID", "A use limit is between 1 and " + MAX_USES + ".");
+        }
+        Instant now = clock.instant();
+        if (links.countActive(clubId, now) >= MAX_ACTIVE_PER_CLUB) {
+            throw new BusinessRuleException("INVITE_LINK_LIMIT_REACHED",
+                "This club already has " + MAX_ACTIVE_PER_CLUB + " working invite links. Revoke one first.");
+        }
+        String token = randomToken();
+        InviteLink link = links.save(InviteLink.create(clubId, actor.userId(), token, lifetime, maxUses, now));
+        return new CreatedInviteLink("/invite/" + token, views(List.of(link), now).getFirst());
+    }
+
+    @Transactional(readOnly = true)
+    public List<InviteLinkView> list(Actor actor, UUID clubId) {
+        authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);
+        Instant now = clock.instant();
+        return views(links.findListed(clubId, now.minus(InviteLink.MAX_LIFETIME)), now);
+    }
+
+    @Transactional
+    public void revoke(Actor actor, UUID clubId, UUID linkId) {
+        authorization.require(clubId, actor, ClubPermission.MEMBER_APPROVE);
+        links.findById(linkId).filter(l -> l.clubId().equals(clubId))
+            .orElseThrow(() -> new NotFoundException("INVITE_LINK_NOT_FOUND", "No such invite link."))
+            .revoke(clock.instant());
+    }
+
+    /** For anyone signed in who has the link: the token is the credential. */
+    @Transactional(readOnly = true)
+    public InviteLinkPreview preview(Actor actor, String token) {
+        InviteLink link = find(token, false);
+        ClubSnapshot club = clubs.require(link.clubId());
+        Instant now = clock.instant();
+        String state = club.isActive() ? link.stateAt(now).name() : "CLUB_NOT_ACTIVE";
+        return new InviteLinkPreview(club.id(), club.slug(), club.name(), state, link.expiresAt(),
+            memberships.existsActive(club.id(), actor.userId()));
+    }
+
+    /** Joins at once. Already a member: nothing changes, and no use is counted. A pending join request is withdrawn. */
+    @Transactional
+    public UUID join(Actor actor, String token) {
+        InviteLink link = find(token, true);
+        ClubSnapshot club = clubs.require(link.clubId());
+        var existing = memberships.findActive(club.id(), actor.userId());
+        if (existing.isPresent()) {
+            return existing.get().id();
+        }
+        if (!club.isActive()) {
+            throw new BusinessRuleException("CLUB_NOT_ACTIVE", "This club is not accepting members.");
+        }
+        Instant now = clock.instant();
+        switch (link.stateAt(now)) {
+            case EXPIRED -> throw new BusinessRuleException("INVITE_LINK_EXPIRED", "This invite link has expired. Ask for a new one.");
+            case USED_UP -> throw new BusinessRuleException("INVITE_LINK_USED_UP", "This invite link has been used as many times as it allows.");
+            case REVOKED -> throw new BusinessRuleException("INVITE_LINK_REVOKED", "This invite link was turned off.");
+            case ACTIVE -> { }
+        }
+        joinRequests.findPending(club.id(), actor.userId()).ifPresent(r -> r.cancel(now));
+        Membership membership = admission.admit(club.id(), actor.userId(), "INVITE_LINK", now);
+        link.countUse();
+        links.recordUse(link.id(), actor.userId(), now);
+        return membership.id();
+    }
+
+    private InviteLink find(String token, boolean forUpdate) {
+        String hash = InviteLink.hash(token == null ? "" : token);
+        return (forUpdate ? links.findByTokenHashForUpdate(hash) : links.findByTokenHash(hash))
+            .orElseThrow(() -> new NotFoundException("INVITE_LINK_NOT_FOUND", "This invite link doesn't exist. Check you copied all of it."));
+    }
+
+    private List<InviteLinkView> views(List<InviteLink> found, Instant now) {
+        Map<UUID, UserSummary> people = users.findByIds(found.stream().map(InviteLink::createdBy).distinct().toList());
+        return found.stream().map(l -> new InviteLinkView(l.id(), people.get(l.createdBy()), l.createdAt(), l.expiresAt(),
+            l.maxUses(), l.uses(), l.stateAt(now))).collect(Collectors.toList());
+    }
+
+    /** 24 random bytes, URL-safe: 32 characters. */
+    private static String randomToken() {
+        byte[] bytes = new byte[24];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+}

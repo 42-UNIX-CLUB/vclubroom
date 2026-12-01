@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { useDebounce } from "@/shared/lib/useDebounce";
+import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
@@ -56,7 +57,7 @@ export function MembersPage() {
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">
-                  <span className="font-medium">{member.displayName}</span> <span className="text-muted-foreground">@{member.login}</span>
+                  <PersonLink login={member.login} name={member.displayName} className="font-medium" /> <span className="text-muted-foreground">@{member.login}</span>
                 </p>
                 {member.joinedAt && <p className="text-xs text-muted-foreground">Joined {formatDate(member.joinedAt)}</p>}
               </div>

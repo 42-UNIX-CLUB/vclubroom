@@ -70,6 +70,7 @@ export function SecondFactorPage() {
 
   async function signOut() {
     await logout().catch(() => undefined);
+    queryClient.clear();                     // nothing cached in this tab survives a sign-out
     queryClient.setQueryData(["auth", "two-factor"], false);
   }
 

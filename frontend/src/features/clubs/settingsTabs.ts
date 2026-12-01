@@ -4,6 +4,7 @@ import { can, type MembershipView } from "@/features/membership";
 const SETTINGS_TABS: { path: string; label: string; visible: (membership: MembershipView | undefined) => boolean }[] = [
   { path: "profile", label: "Profile", visible: (m) => can(m, "CLUB_SETTINGS_MANAGE") },
   { path: "requests", label: "Join requests", visible: (m) => can(m, "MEMBER_APPROVE") },
+  { path: "invites", label: "Invite links", visible: (m) => can(m, "MEMBER_APPROVE") },
   { path: "roles", label: "Roles", visible: (m) => can(m, "ROLE_MANAGE") },
   { path: "groups", label: "Groups", visible: (m) => can(m, "GROUP_MANAGE") },
   { path: "spaces", label: "Spaces", visible: (m) => can(m, "SPACE_MANAGE") },
