@@ -12,6 +12,7 @@ export function AdminSetupGate() {
   const queryClient = useQueryClient();
   async function signOut() {
     await logout().catch(() => undefined);
+    queryClient.clear();                     // as the user menu does: nothing cached for this user survives
     queryClient.setQueryData(["me"], null);
   }
   return (
