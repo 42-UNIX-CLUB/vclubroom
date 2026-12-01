@@ -5,3 +5,7 @@
 c00a404c0a20e334b3be19f0aadaefe36537f9b9:frontend/src/features/developer/TokensPanel.test.tsx:generic-api-key:10
 # A fixed test-only key for two-factor secrets (E23-S01): base64 of "tests-only-two-factor-key-32byte", checked 2026-11-28.
 f0c7c6d1442be9695e40edb5cf8c26e15dd8951f:backend/src/test/resources/application.properties:generic-api-key:5
+# The PKCS#8 PEM header in strings only (E28-S01); test keys are generated at runtime, checked 2026-12-01.
+3e2f570454015f63b282618f91203786a88bb42d:backend/src/test/java/pt/vclubroom/identity/OidcSigningKeysTests.java:private-key:21
+3e2f570454015f63b282618f91203786a88bb42d:backend/src/main/java/pt/vclubroom/identity/infrastructure/oauth/OidcSigningKeys.java:private-key:26
+3e2f570454015f63b282618f91203786a88bb42d:backend/src/main/java/pt/vclubroom/identity/infrastructure/oauth/OidcSigningKeys.java:private-key:70
