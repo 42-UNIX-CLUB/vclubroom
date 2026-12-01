@@ -73,6 +73,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/messaging": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMessagingSettings"];
+        put: operations["changeMessagingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/blocks/{userId}": {
         parameters: {
             query?: never;
@@ -102,6 +118,22 @@ export interface paths {
         post?: never;
         /** @description Token scope: `events:write`. */
         delete: operations["withdraw"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["markConversationRead"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -665,6 +697,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConversations"];
+        put?: never;
+        post: operations["startConversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDirectMessages"];
+        put?: never;
+        post: operations["sendDirectMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs": {
         parameters: {
             query?: never;
@@ -1193,6 +1257,22 @@ export interface paths {
         patch: operations["edit_2"];
         trace?: never;
     };
+    "/api/conversation-messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteDirectMessage"];
+        options?: never;
+        head?: never;
+        patch: operations["editDirectMessage"];
+        trace?: never;
+    };
     "/api/comments/{commentId}": {
         parameters: {
             query?: never;
@@ -1372,6 +1452,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["friendshipWith"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/can-message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["canMessage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1736,6 +1832,22 @@ export interface paths {
         };
         /** @description Token scope: `events:read`. */
         get: operations["attendees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConversation"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2323,6 +2435,9 @@ export interface components {
             defaultInApp?: boolean;
             defaultEmail?: boolean;
         };
+        MessagingSettings: {
+            fromClubMembers?: boolean;
+        };
         RsvpRequest: {
             /** @enum {string} */
             status: "GOING" | "INTERESTED" | "NOT_GOING";
@@ -2368,6 +2483,10 @@ export interface components {
             /** Format: int64 */
             sizeBytes?: number;
             url?: string;
+        };
+        ReadUpTo: {
+            /** Format: int64 */
+            lastSeenMessageId?: number;
         };
         MemberRolesRequest: {
             roleIds: string[];
@@ -2569,6 +2688,40 @@ export interface components {
         };
         CancelEventRequest: {
             reason?: string;
+        };
+        StartConversationRequest: {
+            userIds?: string[];
+        };
+        ConversationView: {
+            /** Format: uuid */
+            id?: string;
+            kind?: string;
+            title?: string;
+            people?: components["schemas"]["UserSummary"][];
+            lastMessage?: components["schemas"]["DirectMessageView"];
+            /** Format: int32 */
+            unread?: number;
+            /** Format: int64 */
+            lastReadMessageId?: number;
+            canWrite?: boolean;
+            /** Format: date-time */
+            lastMessageAt?: string;
+        };
+        DirectMessageView: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: uuid */
+            conversationId?: string;
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            editedAt?: string;
+            deleted?: boolean;
+        };
+        DirectMessageRequest: {
+            body?: string;
         };
         CreateClubRequest: {
             name: string;
@@ -2903,6 +3056,9 @@ export interface components {
             platformRole?: "USER" | "ADMIN";
             /** @enum {string} */
             status?: "ACTIVE" | "DISABLED";
+        };
+        MayMessage: {
+            allowed?: boolean;
         };
         Profile: {
             person?: components["schemas"]["UserProfile"];
@@ -3567,6 +3723,50 @@ export interface operations {
             };
         };
     };
+    getMessagingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MessagingSettings"];
+                };
+            };
+        };
+    };
+    changeMessagingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MessagingSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MessagingSettings"];
+                };
+            };
+        };
+    };
     block: {
         parameters: {
             query?: never;
@@ -3652,6 +3852,30 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["EventView"];
                 };
+            };
+        };
+    };
+    markConversationRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadUpTo"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4655,6 +4879,100 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["EventView"];
+                };
+            };
+        };
+    };
+    listConversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"][];
+                };
+            };
+        };
+    };
+    startConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    listDirectMessages: {
+        parameters: {
+            query?: {
+                before?: number;
+            };
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"][];
+                };
+            };
+        };
+    };
+    sendDirectMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"];
                 };
             };
         };
@@ -5780,6 +6098,52 @@ export interface operations {
             };
         };
     };
+    deleteDirectMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    editDirectMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DirectMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"];
+                };
+            };
+        };
+    };
     delete_3: {
         parameters: {
             query?: never;
@@ -6151,6 +6515,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FriendshipView"];
+                };
+            };
+        };
+    };
+    canMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MayMessage"];
                 };
             };
         };
@@ -6620,6 +7006,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AttendeeView"][];
+                };
+            };
+        };
+    };
+    getConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
                 };
             };
         };

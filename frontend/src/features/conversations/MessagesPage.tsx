@@ -1,0 +1,52 @@
+import { MessagesSquareIcon } from "lucide-react";
+import { Link } from "react-router";
+import { formatDateTime } from "@/shared/lib/dates";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { Badge } from "@/shared/ui/badge";
+import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { PageHeader } from "@/shared/ui/PageHeader";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useConversations } from "./api";
+import { conversationName } from "./names";
+import { NewMessageButton } from "./NewMessageButton";
+
+/** /messages (E27-S02): my conversations, the most recently active first, each with what I haven't read. */
+export function MessagesPage() {
+  usePageTitle("Messages");
+  const { data, isPending } = useConversations();
+  const conversations = Array.isArray(data) ? data : [];
+  return (
+    <>
+      <PageHeader title="Messages" actions={<NewMessageButton />} />
+      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : conversations.length === 0 ? (
+        <EmptyState icon={MessagesSquareIcon} title="No messages yet"
+                    description="Message a friend from here or from their profile. Members of your clubs can message you too if you allow it in Settings." />
+      ) : (
+        <ul aria-label="Conversations" className="max-w-2xl divide-y rounded-xl border">
+          {conversations.map((c) => {
+            const name = conversationName(c);
+            const last = c.lastMessage;
+            return (
+              <li key={c.id}>
+                <Link to={`/messages/${c.id}`} className="flex items-center gap-3 p-3 hover:bg-accent">
+                  <ClubAvatar name={name} url={c.people?.[0]?.avatarUrl} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium">{name}</span>
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {last ? (last.deleted ? "Message removed" : last.body) : "No messages yet"}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    {c.lastMessageAt && <span className="text-xs text-muted-foreground">{formatDateTime(c.lastMessageAt)}</span>}
+                    {(c.unread ?? 0) > 0 && <Badge aria-label={`${c.unread} unread`}>{(c.unread ?? 0) >= 100 ? "99+" : c.unread}</Badge>}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}

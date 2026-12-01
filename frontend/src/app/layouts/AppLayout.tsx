@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
 import { OwnershipInvitations } from "@/features/membership";
+import { MessagesNavLink } from "@/features/conversations";
 import { NotificationBell } from "@/features/notifications";
 import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
@@ -31,6 +32,7 @@ export function AppLayout() {
             <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Main">
               <NavLink to="/clubs" className={topNavLinkClass}>Clubs</NavLink>
               {me && <NavLink to="/calendar" className={topNavLinkClass}>Calendar</NavLink>}
+              {me && <MessagesNavLink className={topNavLinkClass} />}
               {me?.admin && <NavLink to="/admin" className={topNavLinkClass}>Admin</NavLink>}
             </nav>
             <div className="ml-auto flex items-center gap-1">
