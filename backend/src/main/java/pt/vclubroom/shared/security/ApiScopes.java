@@ -26,7 +26,7 @@ public final class ApiScopes {
             area(ApiArea.NOTIFICATIONS, "/api/me/notification-preferences", "/api/notifications/**"),
             area(ApiArea.EVENTS, "/api/me/calendar-feed", "/api/clubs/{clubId}/events/**", "/api/events/**", "/api/calendar"),
             area(ApiArea.CLUBS, "/api/me/memberships", "/api/me/club-requests", "/api/me/ownership-invitations"),
-            area(ApiArea.PROFILE, "/api/me", "/api/users/**"),
+            area(ApiArea.PROFILE, "/api/me", "/api/me/profile", "/api/users/**"),
             area(ApiArea.FORUM, "/api/clubs/{clubId}/feed", "/api/clubs/{clubId}/forum-unread",
                 "/api/channels/{channelId}/posts/**", "/api/posts/**",
                 "/api/comments/**", "/api/reactions"),

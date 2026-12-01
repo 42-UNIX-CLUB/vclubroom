@@ -14,10 +14,12 @@ import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.api.PlatformRole;
 import pt.vclubroom.identity.api.UserContact;
 import pt.vclubroom.identity.api.UserDirectory;
+import pt.vclubroom.identity.api.UserProfile;
 import pt.vclubroom.identity.api.UserSummary;
 import pt.vclubroom.identity.domain.User;
 import pt.vclubroom.identity.persistence.UserRepository;
 import pt.vclubroom.identity.web.dto.MeResponse;
+import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 
 /**
@@ -78,6 +80,23 @@ public class UserDirectoryService implements UserDirectory {
             return List.of();
         }
         return users.search(q, Limit.of(Math.clamp(limit, 1, 20))).stream().map(UserDirectoryService::summary).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<UserProfile> profileByLogin(String login) {
+        return users.findByLoginIgnoreCase(login).map(u -> new UserProfile(u.id(), u.login(), u.displayName(),
+            u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive()));
+    }
+
+    /** Settings › Profile (E24-S01): plain text, up to 500 characters; blank clears it. */
+    @Transactional
+    public void changeBio(UUID userId, String bio) {
+        if (bio != null && bio.strip().length() > 500) {
+            throw new InvalidRequestException("BIO_TOO_LONG", "A bio can be up to 500 characters.");
+        }
+        users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"))
+            .changeBio(bio, clock.instant());
     }
 
     public MeResponse requireMe(UUID userId) {
