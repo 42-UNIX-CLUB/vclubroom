@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MediaView } from "@/features/media";
+import { BlockedContent } from "@/features/profiles";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
 import { PersonLink } from "@/shared/ui/PersonLink";
@@ -211,6 +212,7 @@ function MessageItem({ message, channelId, canEdit, canDelete }: { message: Chat
   }
 
   return (
+    <BlockedContent authorId={message.author?.id} kind="message">
     <div className="group flex gap-2 text-sm">
       <ClubAvatar name={author} url={message.author?.avatarUrl} size="sm" />
       <div className="min-w-0 flex-1">
@@ -252,5 +254,6 @@ function MessageItem({ message, channelId, canEdit, canDelete }: { message: Chat
       <ConfirmDialog open={deleting} onClose={() => setDeleting(false)} title="Delete this message?" confirmLabel="Delete message"
                      description="It is replaced by “Message deleted.” for everyone." onConfirm={() => remove.mutateAsync(message.id ?? 0)} />
     </div>
+    </BlockedContent>
   );
 }

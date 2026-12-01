@@ -1,6 +1,7 @@
 import { MessageSquareIcon, PinIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { MediaView } from "@/features/media";
+import { BlockedContent } from "@/features/profiles";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Badge } from "@/shared/ui/badge";
@@ -22,6 +23,7 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
   const [showComments, setShowComments] = useState(false);       // closed by default: no request per post on a page
   const count = post.commentCount ?? 0;
   return (
+    <BlockedContent authorId={post.author?.id} kind="post">
     <Card>
       <CardHeader className="flex flex-row items-center gap-3">
         <ClubAvatar name={author} url={post.author?.avatarUrl} />
@@ -69,5 +71,6 @@ export function PostCard({ post, context }: { post: Post; context?: ReactNode })
         {showComments && <Comments post={post} />}
       </CardContent>
     </Card>
+    </BlockedContent>
   );
 }
