@@ -62,6 +62,13 @@ const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: b
       { type: "ACCESS_TOKEN_EXPIRING", label: "One of my tokens expires within a week" },
     ],
   },
+  {
+    title: "Reports",
+    types: [
+      { type: "REPORT_RECEIVED", label: "A report comes in for a club I moderate (or for admins)" },
+      { type: "REPORT_HANDLED", label: "A report I made is dealt with" },
+    ],
+  },
 ];
 
 function defaults(p: Preference): string {
