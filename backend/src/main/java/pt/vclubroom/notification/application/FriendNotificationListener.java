@@ -33,7 +33,7 @@ class FriendNotificationListener {
             "Accept or decline it in Settings › Friends.",
             "/settings#friends",
             Map.of("requestId", e.requestId().toString(), "userId", sender.id().toString()),
-            "FRIEND_REQUEST_RECEIVED:" + e.requestId()), Set.of(e.recipientId())));
+            "FRIEND_REQUEST_RECEIVED:" + e.requestId()), Set.of(e.recipientId()), e.senderId()));
     }
 
     @ApplicationModuleListener
@@ -44,7 +44,7 @@ class FriendNotificationListener {
             "You're friends now.",
             "/u/" + friend.login(),
             Map.of("userId", friend.id().toString()),
-            "FRIEND_REQUEST_ACCEPTED:" + e.requestId()), Set.of(e.senderId())));
+            "FRIEND_REQUEST_ACCEPTED:" + e.requestId()), Set.of(e.senderId()), e.acceptedBy()));
     }
 
     private static String name(UserSummary person) {

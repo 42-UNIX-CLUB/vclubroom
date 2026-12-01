@@ -55,6 +55,9 @@ class NotificationModuleTests {
     RealtimePublisher realtime;
 
     @MockitoBean
+    pt.vclubroom.identity.api.Blocks blocks;
+
+    @MockitoBean
     ConversationContent conversations;
 
     @MockitoBean

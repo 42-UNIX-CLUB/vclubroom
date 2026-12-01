@@ -137,7 +137,7 @@ class FriendIntegrationTests {
     }
 
     @Test
-    void requestsAreRefusedToMyselfAndAcrossABlockEitherWay() throws Exception {
+    void requestsAreRefusedToMyselfAndToSomeoneIBlockedAndSilentToSomeoneWhoBlockedMe() throws Exception {
         User ada = person("Ada");
         User bob = person("Bob");
         ask(ada, ada).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CANNOT_FRIEND_YOURSELF"));
@@ -145,8 +145,14 @@ class FriendIntegrationTests {
             .content("{\"userId\":\"" + UUID.randomUUID() + "\"}")).andExpect(status().isNotFound());
 
         as(bob, put("/api/me/blocks/{id}", ada.id())).andExpect(status().isNoContent());
-        ask(ada, bob).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FRIEND_REQUEST_NOT_ALLOWED"));
-        ask(bob, ada).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FRIEND_REQUEST_NOT_ALLOWED"));
+        ask(bob, ada).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FRIEND_REQUEST_NOT_ALLOWED"));   // his own block
+        // Bob's block stays silent: Ada's request looks sent, but never reaches Bob (E25-S01).
+        ask(ada, bob).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REQUESTED"));
+        as(ada, get("/api/users/{id}/friendship", bob.id())).andExpect(jsonPath("$.status").value("REQUESTED"));
+        as(bob, get("/api/me/friend-requests")).andExpect(jsonPath("$.received", hasSize(0)));
+        as(bob, get("/api/users/{id}/friendship", ada.id())).andExpect(jsonPath("$.status").value("NONE"));
+        Thread.sleep(1000);
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[*].type", not(hasItem("FRIEND_REQUEST_RECEIVED"))));
     }
 
     @Test

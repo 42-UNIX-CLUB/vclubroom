@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.club.api.ClubCatalog;
+import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.space.api.ChannelType;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 import pt.vclubroom.shared.security.Actor;
@@ -31,6 +32,7 @@ public class ChatReadPositions {
                (select count(*) from (
                     select 1 from chat.messages m
                     where m.channel_id = c.id and m.era = :era and m.deleted_at is null and m.author_id <> :user
+                      and not (m.author_id = any(cast(:blocked as uuid[])))          -- people I blocked (E25-S01)
                       and (m.id > r.last_read_message_id
                            or (r.last_read_message_id is null and m.created_at > now() - interval '7 days'))
                     limit :cap) unread_messages) as unread
@@ -48,11 +50,13 @@ public class ChatReadPositions {
     private final NamedParameterJdbcTemplate jdbc;
     private final SpaceAccessPolicy access;
     private final ClubCatalog clubs;
+    private final Blocks blocks;
 
-    ChatReadPositions(NamedParameterJdbcTemplate jdbc, SpaceAccessPolicy access, ClubCatalog clubs) {
+    ChatReadPositions(NamedParameterJdbcTemplate jdbc, SpaceAccessPolicy access, ClubCatalog clubs, Blocks blocks) {
         this.jdbc = jdbc;
         this.access = access;
         this.clubs = clubs;
+        this.blocks = blocks;
     }
 
     /** Up to the channel's latest message is read. Never moves backwards. */
@@ -70,7 +74,9 @@ public class ChatReadPositions {
         }
         int era = clubs.require(clubId).currentEra();
         Map<UUID, ChatChannelUnread> found = new HashMap<>();
+        String blocked = "{" + String.join(",", blocks.blockedBy(actor.userId()).stream().map(UUID::toString).toList()) + "}";
         jdbc.query(UNREAD, new MapSqlParameterSource("era", era).addValue("user", actor.userId()).addValue("cap", CAP)
+                .addValue("blocked", blocked)
                 .addValue("ids", "{" + String.join(",", readable.stream().map(UUID::toString).toList()) + "}"),
             rs -> {
                 UUID id = rs.getObject("channel_id", UUID.class);

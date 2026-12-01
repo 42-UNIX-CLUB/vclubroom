@@ -10,4 +10,7 @@ public interface Blocks {
 
     /** True when either has blocked the other: what direct messages and friend requests check. */
     boolean eitherBlocked(UUID a, UUID b);
+
+    /** Everyone by has blocked: for counts that skip them, such as unread badges. */
+    java.util.Set<UUID> blockedBy(UUID by);
 }

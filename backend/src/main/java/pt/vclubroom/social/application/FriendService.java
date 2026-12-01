@@ -24,7 +24,8 @@ import pt.vclubroom.social.events.FriendRequestSent;
 
 /**
  * Friends (E26-S01). Declining is silent: the request leaves the recipient's list and its sender keeps seeing it as
- * waiting. Asking someone who already asked me accepts their request. Nobody may ask across a block either way.
+ * waiting. Asking someone who already asked me accepts their request. I can't ask someone I blocked; asking someone
+ * who blocked me looks the same as any waiting request but never reaches them (E25-S01: a block stays silent).
  * Friendships are stored once per pair, the smaller id first as Postgres orders uuids (least/greatest in SQL).
  */
 @Service
@@ -59,14 +60,16 @@ public class FriendService implements Friends {
         if (users.findById(userId).isEmpty()) {
             throw new NotFoundException("USER_NOT_FOUND", "User not found");
         }
-        if (blocks.eitherBlocked(me, userId)) {
-            // The same answer whichever side blocked, so a request can't be used to find out.
-            throw new ForbiddenException("FRIEND_REQUEST_NOT_ALLOWED", "You can't send this person a friend request.");
+        if (blocks.hasBlocked(me, userId)) {                         // my own block: I know about it
+            throw new ForbiddenException("FRIEND_REQUEST_NOT_ALLOWED", "You blocked this person. Unblock them to send a friend request.");
         }
+        // Their block stays silent (E25-S01): the request is made, but as if they had declined it at once, so it never
+        // reaches them and looks to me exactly like any request waiting for an answer.
+        boolean blockedByThem = blocks.hasBlocked(userId, me);
         if (areFriends(me, userId)) {
             return FriendshipView.FRIENDS;
         }
-        Optional<Request> theirs = request(userId, me).filter(r -> !r.cancelled());
+        Optional<Request> theirs = request(userId, me).filter(r -> !r.cancelled() && !blockedByThem);
         if (theirs.isPresent()) {
             befriend(theirs.get(), me);
             return FriendshipView.FRIENDS;
@@ -87,12 +90,14 @@ public class FriendService implements Friends {
         }
         UUID id = UUID.randomUUID();
         int inserted = jdbc.update("""
-            insert into social.friend_requests (id, sender_id, recipient_id, created_at) values (?, ?, ?, ?)
-            on conflict (sender_id, recipient_id) do nothing""", id, me, userId, now());
+            insert into social.friend_requests (id, sender_id, recipient_id, created_at, declined_at) values (?, ?, ?, ?, ?)
+            on conflict (sender_id, recipient_id) do nothing""", id, me, userId, now(), blockedByThem ? now() : null);
         if (inserted == 0) {   // a double click raced us: the first one stands
             return new FriendshipView("REQUESTED", request(me, userId).map(Request::id).orElse(null));
         }
-        events.publishEvent(new FriendRequestSent(id, me, userId));
+        if (!blockedByThem) {
+            events.publishEvent(new FriendRequestSent(id, me, userId));
+        }
         return new FriendshipView("REQUESTED", id);
     }
 

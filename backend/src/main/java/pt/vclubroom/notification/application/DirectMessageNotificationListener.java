@@ -57,7 +57,7 @@ class DirectMessageNotificationListener {
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_DIRECT_MESSAGE, title,
                 "Open the conversation to read it.", "/messages/" + e.conversationId(),
                 Map.of("conversationId", e.conversationId().toString()),
-                "NEW_DIRECT_MESSAGE:" + e.conversationId() + ":" + position), Set.of(recipient));
+                "NEW_DIRECT_MESSAGE:" + e.conversationId() + ":" + position), Set.of(recipient), e.authorId());
         }
     }
 }
