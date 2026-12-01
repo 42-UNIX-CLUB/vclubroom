@@ -24,6 +24,7 @@ import pt.vclubroom.shared.error.ForbiddenException;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /**
  * Reports (E25-S02): about a post, comment, chat message or person. Content in a club goes to that club's moderators
@@ -35,23 +36,25 @@ public class ReportService {
     static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER");
     static final Set<String> REASONS = Set.of("SPAM", "HARASSMENT", "INAPPROPRIATE", "OTHER");
 
-    private record Target(UUID clubId, UUID authorId, String excerpt, String link, boolean deleted) { }
+    private record Target(UUID clubId, UUID channelId, UUID authorId, String excerpt, String link, boolean deleted) { }
 
     private final JdbcTemplate jdbc;
     private final ForumContent forum;
     private final ChatContent chat;
     private final UserDirectory users;
     private final ClubAuthorization authorization;
+    private final SpaceAccessPolicy access;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, UserDirectory users,
-                  ClubAuthorization authorization, ApplicationEventPublisher events, Clock clock) {
+                  ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events, Clock clock) {
         this.jdbc = jdbc;
         this.forum = forum;
         this.chat = chat;
         this.users = users;
         this.authorization = authorization;
+        this.access = access;
         this.events = events;
         this.clock = clock;
     }
@@ -65,6 +68,7 @@ public class ReportService {
             throw new InvalidRequestException("REPORT_REASON_INVALID", "Choose a reason.");
         }
         Target target = resolve(targetType, targetId)
+            .filter(t -> canRead(actor, t))                              // what you can't read, you can't report
             .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "What you're reporting doesn't exist anymore."));
         if (target.authorId().equals(actor.userId())) {
             throw new InvalidRequestException("CANNOT_REPORT_YOURSELF", "You can't report yourself.");
@@ -78,7 +82,7 @@ public class ReportService {
         if (inserted == 0) {
             throw new ConflictException("ALREADY_REPORTED", "You've already reported this. Moderators will look at it.");
         }
-        events.publishEvent(new ReportFiled(id, target.clubId(), targetType));
+        events.publishEvent(new ReportFiled(id, target.clubId(), target.channelId(), targetType));
         return id;
     }
 
@@ -88,13 +92,15 @@ public class ReportService {
         if (!authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)) {
             throw new ForbiddenException("PERMISSION_DENIED", "Only the club's moderators see its reports.");
         }
-        return views(jdbc.queryForList("select * from report.reports where club_id = ? and status = 'OPEN' order by created_at desc", clubId));
+        // Only content this moderator may read: CONTENT_MODERATE doesn't open restricted spaces (SPACE_ACCESS_ALL does).
+        return views(jdbc.queryForList("select * from report.reports where club_id = ? and status = 'OPEN' order by created_at desc", clubId),
+            actor);
     }
 
     /** Reports about people, for platform admins (SecurityConfig limits /api/admin to them). */
     @Transactional(readOnly = true)
     public List<ReportView> adminQueue() {
-        return views(jdbc.queryForList("select * from report.reports where club_id is null and status = 'OPEN' order by created_at desc"));
+        return views(jdbc.queryForList("select * from report.reports where club_id is null and status = 'OPEN' order by created_at desc"), null);
     }
 
     /** outcome: DISMISSED (nothing to do) or ACTIONED (handled, e.g. the content was deleted). */
@@ -106,7 +112,8 @@ public class ReportService {
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
         UUID clubId = (UUID) row.get("club_id");
-        boolean allowed = clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE);
+        boolean allowed = clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
+            && resolve((String) row.get("target_type"), (String) row.get("target_id")).map(t -> canRead(actor, t)).orElse(true);
         if (!allowed) {
             throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
         }
@@ -121,25 +128,41 @@ public class ReportService {
     private Optional<Target> resolve(String type, String id) {
         try {
             return switch (type) {
-                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
-                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
-                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.authorId(), r.excerpt(), null, r.deleted()));
-                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, u.id(), null, "/u/" + u.login(), false));
+                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
+                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
+                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), null, r.deleted()));
+                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, u.id(), null, "/u/" + u.login(), false));
             };
         } catch (IllegalArgumentException e) {                         // not a uuid / not a number
             return Optional.empty();
         }
     }
 
-    private List<ReportView> views(List<Map<String, Object>> rows) {
+    /** People have no channel; content needs read access to its channel (a deleted channel: nobody). */
+    private boolean canRead(Actor actor, Target target) {
+        if (target.channelId() == null) {
+            return true;
+        }
+        try {
+            return access.forChannel(target.channelId(), actor).canRead();
+        } catch (NotFoundException e) {
+            return false;
+        }
+    }
+
+    /** viewer null: an admin's queue (people only); otherwise only what the viewer may read. */
+    private List<ReportView> views(List<Map<String, Object>> rows, Actor viewer) {
         Map<UUID, UserSummary> authors = users.findByIds(rows.stream().map(r -> (UUID) r.get("target_author_id")).distinct().toList());
         return rows.stream().map(r -> {
             String type = (String) r.get("target_type");
             String targetId = (String) r.get("target_id");
-            Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, true));
+            Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, null, true));
+            if (viewer != null && t.channelId() != null && !canRead(viewer, t)) {
+                return null;
+            }
             return new ReportView((UUID) r.get("id"), type, targetId, (UUID) r.get("club_id"),
                 authors.get((UUID) r.get("target_author_id")), (String) r.get("reason"), (String) r.get("details"),
                 t.excerpt(), t.link(), t.deleted(), ((Timestamp) r.get("created_at")).toInstant());
-        }).toList();
+        }).filter(java.util.Objects::nonNull).toList();
     }
 }

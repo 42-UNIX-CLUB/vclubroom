@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pt.vclubroom.TestRequests.user;
@@ -146,5 +147,42 @@ class ReportIntegrationTests {
         report(founder, "MESSAGE", "not-a-number").andExpect(status().isNotFound());
         report(founder, "CLUB", UUID.randomUUID().toString()).andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.code").value("REPORT_TARGET_INVALID"));
+    }
+
+    /** A Board-only forum: Bo (in Board) writes, Mo (in Board) reports. Max moderates the club but isn't in Board. */
+    @Test
+    void reportsStayWithPeopleWhoMayReadTheContent() throws Exception {
+        User outsider = person("Out Sider", PlatformRole.USER);
+        User mod = person("Max Mod", PlatformRole.USER);
+        User bo = person("Bo Board", PlatformRole.USER);
+        for (User u : List.of(mod, bo)) {
+            send(post("/api/clubs/{id}/join", clubId), u, "{}").andExpect(status().isCreated());
+        }
+        String board = JsonPath.read(send(post("/api/clubs/{id}/groups", clubId), founder, "{\"name\":\"Board\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        for (User u : List.of(member, bo)) {
+            send(put("/api/clubs/{id}/groups/{g}/members/{u}", clubId, board, u.id()), founder, "").andExpect(status().isNoContent());
+        }
+        String rule = "{\"level\":\"GROUPS\",\"groupIds\":[\"" + board + "\"]}";
+        String space = JsonPath.read(send(post("/api/clubs/{id}/spaces", clubId), founder,
+            "{\"name\":\"Board room\",\"readRule\":" + rule + ",\"writeRule\":" + rule + "}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String minutes = JsonPath.read(send(post("/api/spaces/{id}/channels", space), founder, "{\"type\":\"FORUM\",\"name\":\"Minutes\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String modRole = JsonPath.read(send(post("/api/clubs/{id}/roles", clubId), founder,
+            "{\"name\":\"Mods\",\"color\":\"#10b981\",\"permissions\":[\"CONTENT_MODERATE\"]}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(put("/api/clubs/{id}/members/{userId}/roles", clubId, mod.id()), founder, "{\"roleIds\":[\"" + modRole + "\"]}")
+            .andExpect(status().is2xxSuccessful());
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", minutes), bo, "{\"title\":\"Treasurer\",\"body\":\"secret budget talk\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(get("/api/channels/{id}/posts", minutes), mod, "").andExpect(status().isForbidden());        // Max can't read it
+
+        // Someone who can't read the content can't report it (nor learn it exists).
+        report(outsider, "POST", postId).andExpect(status().isNotFound());
+        report(member, "POST", postId).andExpect(status().isCreated());
+        // A moderator who can't read the channel doesn't see what's in it through the queue.
+        send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(hasItem("Treasurer — secret budget talk"))));
     }
 }

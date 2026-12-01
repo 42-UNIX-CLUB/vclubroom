@@ -2,6 +2,8 @@ package pt.vclubroom.notification.application;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.club.api.ClubCatalog;
@@ -11,6 +13,9 @@ import pt.vclubroom.membership.api.ClubPermission;
 import pt.vclubroom.notification.domain.NotificationType;
 import pt.vclubroom.report.events.ReportFiled;
 import pt.vclubroom.report.events.ReportHandled;
+import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.space.api.SpaceAccessPolicy;
 
 /** Reports (E25-S02): the people who handle them hear of new ones; the reporter hears that theirs was handled. */
 @Component
@@ -20,13 +25,15 @@ class ReportNotificationListener {
     private final ClubAuthorization authorization;
     private final UserDirectory users;
     private final ClubCatalog clubs;
+    private final SpaceAccessPolicy access;
 
     ReportNotificationListener(NotificationDispatcher dispatcher, ClubAuthorization authorization, UserDirectory users,
-                               ClubCatalog clubs) {
+                               ClubCatalog clubs, SpaceAccessPolicy access) {
         this.dispatcher = dispatcher;
         this.authorization = authorization;
         this.users = users;
         this.clubs = clubs;
+        this.access = access;
     }
 
     @ApplicationModuleListener
@@ -39,7 +46,22 @@ class ReportNotificationListener {
             club ? "/c/" + clubs.require(e.clubId()).slug() + "/settings/reports" : "/admin/reports",
             Map.of("reportId", e.reportId().toString()),
             "REPORT_RECEIVED:" + e.reportId()),
-            club ? authorization.holdersOf(e.clubId(), ClubPermission.CONTENT_MODERATE) : Set.copyOf(users.adminIds()));
+            club ? moderatorsWhoCanRead(e) : Set.copyOf(users.adminIds()));
+    }
+
+    /** CONTENT_MODERATE alone doesn't open a restricted space: only moderators who can read the content are told. */
+    private Set<UUID> moderatorsWhoCanRead(ReportFiled e) {
+        Set<UUID> holders = authorization.holdersOf(e.clubId(), ClubPermission.CONTENT_MODERATE);
+        if (e.channelId() == null) {
+            return holders;
+        }
+        return holders.stream().filter(id -> {
+            try {
+                return access.forChannel(e.channelId(), new Actor(id, false)).canRead();
+            } catch (NotFoundException gone) {
+                return false;
+            }
+        }).collect(Collectors.toSet());
     }
 
     @ApplicationModuleListener
