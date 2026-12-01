@@ -240,4 +240,76 @@ class ConversationIntegrationTests {
         start(ada, person("Ghost")).andExpect(status().isForbidden());
         as(ada, post("/api/conversations"), "{\"userIds\":[\"" + UUID.randomUUID() + "\"]}").andExpect(status().isForbidden());
     }
+
+    private String group(User from, String title, User... people) throws Exception {
+        StringBuilder ids = new StringBuilder();
+        for (User u : people) {
+            ids.append(ids.isEmpty() ? "" : ",").append('"').append(u.id()).append('"');
+        }
+        return json.readTree(as(from, post("/api/conversations"), "{\"userIds\":[" + ids + "],\"title\":\"" + title + "\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("GROUP")).andReturn().getResponse().getContentAsString())
+            .get("id").asText();
+    }
+
+    @Test
+    void aGroupOfFriendsTalksAndChangesWithSystemLines() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User cy = person("Cy");
+        User dan = person("Dan");
+        User eve = person("Eve");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        befriend(ada, dan);
+        String id = group(ada, "Trip", bob, cy);
+        as(bob, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.title").value("Trip"))
+            .andExpect(jsonPath("$.people", hasSize(2))).andExpect(jsonPath("$.createdBy").value(ada.id().toString()))
+            .andExpect(jsonPath("$.canWrite").value(true));
+        say(bob, id, "bob and cy aren't friends, and can still talk here");
+        as(eve, get("/api/conversations/{id}/messages", id)).andExpect(status().isNotFound());
+
+        as(bob, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));   // dan isn't bob's friend
+        as(ada, post("/api/conversations/{id}/participants", id), "{\"userId\":\"" + dan.id() + "\"}")
+            .andExpect(jsonPath("$.people", hasSize(3)));
+        as(dan, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].body").value("Ada added Dan"));   // from joining on
+
+        as(bob, delete("/api/conversations/{id}/participants/{u}", id, cy.id())).andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("NOT_GROUP_CREATOR"));
+        as(bob, delete("/api/conversations/{id}/participants/{u}", id, bob.id())).andExpect(status().isNoContent());   // leaves
+        as(bob, get("/api/conversations/{id}", id)).andExpect(status().isNotFound());
+        // Bob heard of Dan joining and of his own leaving (his other tabs drop the conversation).
+        verify(realtime, times(2)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.updated"), any());
+        as(ada, delete("/api/conversations/{id}/participants/{u}", id, cy.id())).andExpect(status().isNoContent());
+        as(ada, patch("/api/conversations/{id}", id), "{\"title\":\"Weekend trip\"}").andExpect(jsonPath("$.title").value("Weekend trip"));
+
+        JsonNode lines = json.readTree(as(ada, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString());
+        java.util.List<String> system = new java.util.ArrayList<>();
+        lines.forEach(m -> { if (m.get("system").asBoolean()) system.add(m.get("body").asText()); });
+        org.assertj.core.api.Assertions.assertThat(system)
+            .containsExactly("Ada added Dan", "Bob left", "Ada removed Cy", "Ada named the conversation \u201cWeekend trip\u201d");
+        long line = lines.get(lines.size() - 1).get("id").asLong();
+        as(ada, patch("/api/conversation-messages/{id}", line), "{\"body\":\"edited\"}").andExpect(status().isForbidden());
+        as(dan, get("/api/conversations/{id}", id)).andExpect(jsonPath("$.unread").value(0));     // system lines aren't unread
+    }
+
+    @Test
+    void groupsNeedPeopleWhoWouldAcceptAMessageAndStayWithinTwenty() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User stranger = person("Stranger");
+        befriend(ada, bob);
+        as(ada, post("/api/conversations"), "{\"userIds\":[\"" + bob.id() + "\",\"" + stranger.id() + "\"]}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("MESSAGE_NOT_ALLOWED"));
+        StringBuilder twenty = new StringBuilder();
+        for (int i = 0; i < 20; i++) {
+            twenty.append(i == 0 ? "" : ",").append('"').append(UUID.randomUUID()).append('"');
+        }
+        as(ada, post("/api/conversations"), "{\"userIds\":[" + twenty + "]}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("CONVERSATION_PEOPLE_INVALID"));
+        String direct = conversation(ada, bob);
+        as(ada, post("/api/conversations/{id}/participants", direct), "{\"userId\":\"" + stranger.id() + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_A_GROUP"));
+    }
 }

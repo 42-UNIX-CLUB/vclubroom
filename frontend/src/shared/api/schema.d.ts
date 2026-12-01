@@ -713,6 +713,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversationId}/participants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["addConversationParticipant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
@@ -1255,6 +1271,22 @@ export interface paths {
         head?: never;
         /** @description Token scope: `events:write`. */
         patch: operations["edit_2"];
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["renameConversation"];
         trace?: never;
     };
     "/api/conversation-messages/{messageId}": {
@@ -1840,22 +1872,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/conversations/{conversationId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get: operations["getConversation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/clubs/{idOrSlug}": {
         parameters: {
             query?: never;
@@ -2288,6 +2304,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversationId}/participants/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeConversationParticipant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/members/{userId}": {
         parameters: {
             query?: never;
@@ -2691,6 +2723,7 @@ export interface components {
         };
         StartConversationRequest: {
             userIds?: string[];
+            title?: string;
         };
         ConversationView: {
             /** Format: uuid */
@@ -2706,6 +2739,8 @@ export interface components {
             canWrite?: boolean;
             /** Format: date-time */
             lastMessageAt?: string;
+            /** Format: uuid */
+            createdBy?: string;
         };
         DirectMessageView: {
             /** Format: int64 */
@@ -2719,6 +2754,11 @@ export interface components {
             /** Format: date-time */
             editedAt?: string;
             deleted?: boolean;
+            system?: boolean;
+        };
+        AddPersonRequest: {
+            /** Format: uuid */
+            userId?: string;
         };
         DirectMessageRequest: {
             body?: string;
@@ -3029,6 +3069,9 @@ export interface components {
             startsAt: string;
             /** Format: date-time */
             endsAt: string;
+        };
+        RenameRequest: {
+            title?: string;
         };
         UpdateCommentRequest: {
             body: string;
@@ -4927,6 +4970,32 @@ export interface operations {
             };
         };
     };
+    addConversationParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddPersonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
     listDirectMessages: {
         parameters: {
             query?: {
@@ -6098,6 +6167,54 @@ export interface operations {
             };
         };
     };
+    getConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    renameConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
     deleteDirectMessage: {
         parameters: {
             query?: never;
@@ -7010,28 +7127,6 @@ export interface operations {
             };
         };
     };
-    getConversation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                conversationId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["ConversationView"];
-                };
-            };
-        };
-    };
     get_3: {
         parameters: {
             query?: never;
@@ -7591,6 +7686,27 @@ export interface operations {
             header?: never;
             path: {
                 appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeConversationParticipant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+                userId: string;
             };
             cookie?: never;
         };

@@ -14,6 +14,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
   useSendDirectMessage } from "./api";
+import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 
 /**
@@ -56,7 +57,7 @@ export function ConversationPage() {
 
   const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;
   const firstNewId = stopped === undefined ? undefined
-    : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted)?.id;
+    : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted && !m.system)?.id;
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -67,6 +68,7 @@ export function ConversationPage() {
             <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /></span>
           ))}
         </h1>
+        {conversation.kind === "GROUP" && <GroupPanel conversation={conversation} meId={me?.id} />}
       </header>
       {messages.hasNextPage && (
         <Button variant="outline" size="sm" className="self-center" disabled={messages.isFetchingNextPage}
@@ -107,6 +109,9 @@ function MessageRow({ message, conversationId, mine, canEdit }: {
   const change = useChangeDirectMessage(conversationId);
   const [draft, setDraft] = useState<string | null>(null);
   const name = message.author?.displayName ?? message.author?.login ?? "Someone";
+  if (message.system) {                                     // E27-S03: who joined, left, was removed, or renamed it
+    return <p className="text-center text-xs text-muted-foreground italic">{message.body}</p>;
+  }
   return (
     <BlockedContent authorId={message.author?.id} kind="message">
       <div className="group space-y-1">

@@ -4,40 +4,69 @@ import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
 import { Button } from "@/shared/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
+import { Input } from "@/shared/ui/input";
 import { useStartConversation } from "./api";
 
-/** New message (E27-S02): pick one of my friends. Club members who accept messages are reached from their profile. */
+/** The most people in a group, me included (E27-S03). */
+const MAX_PEOPLE = 20;
+
+/**
+ * New message (E27-S02, E27-S03): pick one friend for a direct conversation, or several for a group with an optional
+ * name. Club members who accept messages are reached from their profile.
+ */
 export function NewMessageButton() {
   const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [title, setTitle] = useState("");
   const { data: friends } = useFriends();
   const start = useStartConversation();
   const navigate = useNavigate();
   const list = Array.isArray(friends) ? friends : [];
+  const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < MAX_PEOPLE - 1 ? [...c, id] : c));
+  const close = (next: boolean) => {
+    setOpen(next);
+    if (!next) { setChosen([]); setTitle(""); }
+  };
   return (
     <>
       <Button size="sm" onClick={() => setOpen(true)}><PenSquareIcon aria-hidden="true" /> New message</Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={close}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>New message</DialogTitle>
-            <DialogDescription>Choose a friend. To message a member of one of your clubs, open their profile.</DialogDescription>
+            <DialogDescription>
+              Choose a friend, or several for a group (up to {MAX_PEOPLE - 1}). To message a member of one of your clubs, open their profile.
+            </DialogDescription>
           </DialogHeader>
           {list.length === 0 ? <p className="text-sm text-muted-foreground">No friends yet. You can send a friend request from someone's profile.</p> : (
-            <ul aria-label="Friends" className="max-h-80 divide-y overflow-y-auto rounded-lg border">
-              {list.map((f) => (
-                <li key={f.person?.id}>
-                  <button type="button" disabled={start.isPending} className="w-full p-3 text-left text-sm hover:bg-accent disabled:opacity-50"
-                          onClick={() => start.mutate(f.person?.id ?? "", {
-                            onSuccess: (c) => { setOpen(false); navigate(`/messages/${c.id}`); },
-                            onError: (e) => toast.error(e.message),
-                          })}>
-                    {f.person?.displayName ?? f.person?.login}
-                  </button>
-                </li>
-              ))}
+            <ul aria-label="Friends" className="max-h-72 divide-y overflow-y-auto rounded-lg border">
+              {list.map((f) => {
+                const id = f.person?.id ?? "";
+                return (
+                  <li key={id}>
+                    <label className="flex cursor-pointer items-center gap-3 p-3 text-sm hover:bg-accent">
+                      <input type="checkbox" checked={chosen.includes(id)} onChange={() => toggle(id)} />
+                      {f.person?.displayName ?? f.person?.login}
+                    </label>
+                  </li>
+                );
+              })}
             </ul>
           )}
+          {chosen.length > 1 && (
+            <Input aria-label="Group name (optional)" placeholder="Group name (optional)" maxLength={80} value={title}
+                   onChange={(e) => setTitle(e.target.value)} />
+          )}
+          <DialogFooter>
+            <Button disabled={chosen.length === 0 || start.isPending}
+                    onClick={() => start.mutate({ userIds: chosen, title: chosen.length > 1 && title.trim() ? title.trim() : undefined }, {
+                      onSuccess: (c) => { close(false); navigate(`/messages/${c.id}`); },
+                      onError: (e) => toast.error(e.message),
+                    })}>
+              {chosen.length > 1 ? "Start group" : "Message"}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </>
