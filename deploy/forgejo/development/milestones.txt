@@ -2,3 +2,4 @@
 # Columns, separated by |: title, state (open or closed), description.
 v1.0.0|closed|The hackathon release: 52 stories, submitted on 2026-10-19
 v1.1.0|closed|Support tickets, development tracked in Forgejo, the developer portal, apps on the API and release images (E17–E20, E22-S02), tagged on 2026-11-28
+v1.2.0|closed|Two-factor sign-in, invite links, the social layer (profiles to direct messages) and OpenID Connect for first-party platforms (E07-S05, E23–E28), tagged on 2026-12-01
