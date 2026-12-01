@@ -14,6 +14,7 @@ const DEFAULTS: [string, boolean][] = [
   ["CLUB_REVIVAL_REQUESTED", false], ["CLUB_REVIVED", true], ["JOIN_REQUEST_RECEIVED", false], ["JOIN_REQUEST_DECIDED", true],
   ["OWNERSHIP_INVITATION_RECEIVED", true], ["OWNERSHIP_CHANGED", false], ["NEW_POST", false], ["NEW_COMMENT", false],
   ["NEW_REPLY", false], ["EVENT_SCHEDULED", false], ["EVENT_UPDATED", false], ["EVENT_CANCELLED", true], ["EVENT_REMINDER", true],
+  ["FRIEND_REQUEST_RECEIVED", false], ["FRIEND_REQUEST_ACCEPTED", false],
   ["REPORT_RECEIVED", false], ["REPORT_HANDLED", false],
 ];
 
@@ -52,6 +53,7 @@ describe("PreferencesForm", () => {
     expect(email.getAttribute("aria-checked")).toBe("false");
     expect(screen.getAllByText("Default: in-app only").length).toBeGreaterThan(0);
     expect(screen.queryByText("Someone asks for a new club")).toBeNull();               // admins only
+    expect(screen.getByRole("switch", { name: "Someone sends me a friend request: in-app" })).toBeTruthy();   // E26-S02
     expect(screen.getByRole("switch", { name: "A report I made is dealt with: in-app" })).toBeTruthy();       // E25-S02
     fireEvent.click(email);
 

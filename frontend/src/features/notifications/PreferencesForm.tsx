@@ -31,6 +31,13 @@ const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: b
     ],
   },
   {
+    title: "Friends",
+    types: [
+      { type: "FRIEND_REQUEST_RECEIVED", label: "Someone sends me a friend request" },
+      { type: "FRIEND_REQUEST_ACCEPTED", label: "Someone accepts my friend request" },
+    ],
+  },
+  {
     title: "Forum",
     types: [
       { type: "NEW_POST", label: "New posts in my clubs" },
