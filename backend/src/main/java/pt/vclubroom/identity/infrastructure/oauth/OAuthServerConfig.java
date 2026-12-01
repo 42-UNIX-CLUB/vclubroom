@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -111,9 +112,8 @@ class OAuthServerConfig {
     /**
      * The claims first-party platforms need (E28-S02), with UC.OS's types: status (a string), ft_linked and ft_active
      * (JSON booleans; ft_active only when linked), preferred_username always and login (the 42 login) only when linked,
-     * and amr (a JSON array) from the sign-in stamped on the authorization. auth_time waits for re-authentication
-     * (E28-S04): UC.OS requires admin changes within 15 minutes of it, and without honouring prompt=login an admin
-     * would loop. Spring Authorization Server would otherwise send its own session's time.
+     * and amr (a JSON array) and auth_time (a JSON number, E28-S04) from the sign-in stamped on the authorization, in
+     * place of Spring Authorization Server's own session time: when the sign-in completed, after the code step.
      */
     @Bean
     OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims(UserRepository users) {
@@ -125,6 +125,11 @@ class OAuthServerConfig {
             OAuth2Authorization authorization = context.getAuthorization();
             if (authorization == null) {
                 return;
+            }
+            if (authorization.getAttribute(SignInStampingAuthorizations.AUTH_TIME) instanceof String at) {
+                // A Date, as Spring Authorization Server's own: the JWT gets it as a number of seconds, and the claims
+                // stored with the authorization read it back (neither a Long nor an Instant works for both).
+                context.getClaims().claim("auth_time", java.util.Date.from(java.time.Instant.ofEpochSecond(Long.parseLong(at))));
             }
             UUID userId;
             try {
@@ -164,7 +169,7 @@ class OAuthServerConfig {
     @Bean
     @Order(0)
     SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json,
-                                                       OidcSigningKeys keys) throws Exception {
+                                                       OidcSigningKeys keys, Clock clock) throws Exception {
         OAuth2AuthorizationServerConfigurer server = OAuth2AuthorizationServerConfigurer.authorizationServer();
         http
             .securityMatcher(server.getEndpointsMatcher())
@@ -178,6 +183,7 @@ class OAuthServerConfig {
             .securityContext(ctx -> ctx.securityContextRepository(sessions))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))
             .addFilterAfter(new ConsentAnswerFilter(json), SecurityContextHolderFilter.class)
+            .addFilterAfter(new ReauthenticationFilter(clock), ConsentAnswerFilter.class)       // E28-S04
             .cors(cors -> cors.configurationSource(endpointCors()))
             .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(OAuthServerConfig::toLogin,
                 new MediaTypeRequestMatcher(MediaType.TEXT_HTML)));
