@@ -22,6 +22,7 @@ import pt.vclubroom.chat.application.ChatMessageView;
 import pt.vclubroom.chat.application.ChatService;
 import pt.vclubroom.chat.application.SendMessageCommand;
 import pt.vclubroom.chat.persistence.ChatMessageRepository;
+import pt.vclubroom.club.api.ClubCatalog;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.media.api.MediaCatalog;
 import pt.vclubroom.realtime.api.RealtimePublisher;
@@ -37,6 +38,9 @@ class ChatModuleTests {
 
     @MockitoBean
     SpaceAccessPolicy spaceAccess;
+
+    @MockitoBean
+    ClubCatalog clubs;                                   // the unread counts' current era (E24-S02)
 
     @MockitoBean
     MediaCatalog mediaCatalog;

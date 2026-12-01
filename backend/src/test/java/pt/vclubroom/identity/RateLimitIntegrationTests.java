@@ -121,6 +121,15 @@ class RateLimitIntegrationTests {
         assertThat(passed).isBetween(limits.anonymous().burst(), limits.anonymous().burst() + REFILL_MARGIN);
     }
 
+    /** Spring MVC routes on the decoded path: a percent-encoded letter must not move a request out of its bucket. */
+    @Test
+    void aPercentEncodedPathDoesntEscapeTheLimit() throws Exception {
+        mvc.perform(get(java.net.URI.create("/api/%70ublic/categories")).with(from("203.0.113.12"))).andExpect(status().isOk());
+        int passed = passedBefore429(get(java.net.URI.create("/api/%70ublic/categories")).with(from("203.0.113.12")));
+
+        assertThat(passed).isBetween(limits.anonymous().burst() - 1, limits.anonymous().burst() + REFILL_MARGIN);
+    }
+
     /** How many requests pass before the first 429 (at most a few hundred). */
     private int passedBefore429(MockHttpServletRequestBuilder request) throws Exception {
         for (int i = 0; i < 300; i++) {
