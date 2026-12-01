@@ -59,7 +59,9 @@ class OpenApiConfig {
             + bucket(limits.tokenWrites()) + "; all the tokens of one person together " + bucket(limits.user())
             + ". Without logging in, `/api/public` allows " + bucket(limits.anonymous()) + " per IP. Limited responses say "
             + "where you stand: `RateLimit-Limit`, `RateLimit-Remaining`, and `RateLimit-Reset` (seconds until full). Past a "
-            + "limit: `429`, code `RATE_LIMITED`, and `Retry-After` in seconds. Browser sessions aren't limited this way.";
+            + "limit: `429`, code `RATE_LIMITED`, and `Retry-After` in seconds. Signed-in browser sessions (the app) have their own limits on changes: "
+            + bucket(limits.sessionWrites()) + " in general, chat messages " + bucket(limits.chatMessages())
+            + ", reports " + bucket(limits.reports()) + ".";
     }
 
     private static String bucket(Limit limit) {

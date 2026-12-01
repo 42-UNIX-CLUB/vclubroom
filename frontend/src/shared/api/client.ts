@@ -29,9 +29,22 @@ const errorMiddleware: Middleware = {
   async onResponse({ response }) {
     if (response.ok) return response;
     const problem = (await response.clone().json().catch(() => null)) as ProblemDetail | null;
+    if (response.status === 429) {                       // E25-S03: say what to do, in the app's words
+      throw new ApiError(429, { ...problem, status: 429, code: problem?.code ?? "RATE_LIMITED",
+        detail: slowDown(response.headers.get("Retry-After")) });
+    }
     throw new ApiError(response.status, problem);
   },
 };
+
+/** The message for a 429: how long to wait, from Retry-After (seconds), when the server says. */
+export function slowDown(retryAfter: string | null): string {
+  const seconds = Number(retryAfter);
+  if (!Number.isFinite(seconds) || seconds <= 0) return "You're going a bit fast. Wait a moment, then try again.";
+  if (seconds < 90) return `You're going a bit fast. Try again in ${Math.ceil(seconds)} second${Math.ceil(seconds) === 1 ? "" : "s"}.`;
+  const minutes = Math.ceil(seconds / 60);
+  return `You're going a bit fast. Try again in ${minutes} minutes.`;
+}
 
 export const api = createClient<paths>({ baseUrl: "" }); // same origin: nginx (prod) / Vite proxy (dev)
 api.use(csrfMiddleware, errorMiddleware);
