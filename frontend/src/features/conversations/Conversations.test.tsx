@@ -110,6 +110,16 @@ describe("ConversationPage (E27-S02)", () => {
       { params: { path: { messageId: 10 } }, body: { body: "hello Bob" } }));
   });
 
+  it("offers Report on other people's messages only, going to the platform's admins (E27-S04)", async () => {
+    backend(answers);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    const reports = within(list).getAllByRole("button", { name: "Report message" });
+    expect(reports).toHaveLength(2);                                                               // Bob's two, not mine
+    fireEvent.click(reports[0]);
+    expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
+  });
+
   it("says when I can't write anymore, instead of a composer", async () => {
     backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);

@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.chat.api.ChatContent;
+import pt.vclubroom.conversation.api.ConversationContent;
 import pt.vclubroom.forum.api.ForumContent;
 import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.api.UserSummary;
@@ -33,25 +34,28 @@ import pt.vclubroom.space.api.SpaceAccessPolicy;
 @Service
 public class ReportService {
 
-    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER");
+    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER", "DIRECT_MESSAGE");
     static final Set<String> REASONS = Set.of("SPAM", "HARASSMENT", "INAPPROPRIATE", "OTHER");
 
-    private record Target(UUID clubId, UUID channelId, UUID authorId, String excerpt, String link, boolean deleted) { }
+    /** conversationId: a direct message's conversation (E27-S04), which only its participants may report from. */
+    private record Target(UUID clubId, UUID channelId, UUID conversationId, UUID authorId, String excerpt, String link, boolean deleted) { }
 
     private final JdbcTemplate jdbc;
     private final ForumContent forum;
     private final ChatContent chat;
+    private final ConversationContent conversations;
     private final UserDirectory users;
     private final ClubAuthorization authorization;
     private final SpaceAccessPolicy access;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, UserDirectory users,
+    ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations, UserDirectory users,
                   ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events, Clock clock) {
         this.jdbc = jdbc;
         this.forum = forum;
         this.chat = chat;
+        this.conversations = conversations;
         this.users = users;
         this.authorization = authorization;
         this.access = access;
@@ -128,10 +132,12 @@ public class ReportService {
     private Optional<Target> resolve(String type, String id) {
         try {
             return switch (type) {
-                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
-                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), r.link(), r.deleted()));
-                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), r.authorId(), r.excerpt(), null, r.deleted()));
-                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, u.id(), null, "/u/" + u.login(), false));
+                case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted()));
+                case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted()));
+                case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), null, r.deleted()));
+                case "DIRECT_MESSAGE" -> conversations.message(Long.parseLong(id))
+                    .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted()));
+                default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, "/u/" + u.login(), false));
             };
         } catch (IllegalArgumentException e) {                         // not a uuid / not a number
             return Optional.empty();
@@ -140,6 +146,9 @@ public class ReportService {
 
     /** People have no channel; content needs read access to its channel (a deleted channel: nobody). */
     private boolean canRead(Actor actor, Target target) {
+        if (target.conversationId() != null) {                          // a direct message: its participants only
+            return conversations.isParticipant(target.conversationId(), actor.userId());
+        }
         if (target.channelId() == null) {
             return true;
         }
@@ -156,7 +165,7 @@ public class ReportService {
         return rows.stream().map(r -> {
             String type = (String) r.get("target_type");
             String targetId = (String) r.get("target_id");
-            Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, null, true));
+            Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, null, null, true));
             if (viewer != null && t.channelId() != null && !canRead(viewer, t)) {
                 return null;
             }

@@ -306,11 +306,13 @@ public class ConversationService {
             insert into conversation.messages (conversation_id, author_id, body, created_at) values (?, ?, ?, ?) returning id""",
             Long.class, conversationId, me, text, now);
         jdbc.update("update conversation.conversations set last_message_at = ? where id = ?", now, conversationId);
-        jdbc.update("update conversation.participants set last_read_message_id = ? where conversation_id = ? and user_id = ?",
-            id, conversationId, me);                                      // what I write, I've read
+        jdbc.update("""
+            update conversation.participants set last_read_message_id = ?, last_read_at = ? where conversation_id = ? and user_id = ?""",
+            id, now, conversationId, me);                                 // what I write, I've read
         DirectMessageView view = views(List.of(byId(id).orElseThrow())).getFirst();
         push(me, others, "message.created", view);
-        events.publishEvent(new DirectMessageSent(id, conversationId, me, others));
+        Map<String, Object> c = jdbc.queryForMap("select kind, title from conversation.conversations where id = ?", conversationId);
+        events.publishEvent(new DirectMessageSent(id, conversationId, me, others, "GROUP".equals(c.get("kind")), (String) c.get("title")));
         return view;
     }
 
@@ -345,8 +347,8 @@ public class ConversationService {
         }
         jdbc.update("""
             update conversation.participants set last_read_message_id = greatest(coalesce(last_read_message_id, 0),
-                (select max(id) from conversation.messages where conversation_id = ? and id <= ?))
-            where conversation_id = ? and user_id = ?""", conversationId, lastSeenMessageId, conversationId, me);
+                (select max(id) from conversation.messages where conversation_id = ? and id <= ?)), last_read_at = ?
+            where conversation_id = ? and user_id = ?""", conversationId, lastSeenMessageId, now(), conversationId, me);
     }
 
     // --- helpers --------------------------------------------------------------------------------------------------

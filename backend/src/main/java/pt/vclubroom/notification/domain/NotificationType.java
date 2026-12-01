@@ -28,7 +28,8 @@ public enum NotificationType {
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
-    FRIEND_REQUEST_ACCEPTED(true, false);       // E26: someone accepted your friend request
+    FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
+    NEW_DIRECT_MESSAGE(true, false);            // E27: once per conversation until read; never quotes the message
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;

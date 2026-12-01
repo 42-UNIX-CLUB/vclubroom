@@ -312,4 +312,50 @@ class ConversationIntegrationTests {
         as(ada, post("/api/conversations/{id}/participants", direct), "{\"userId\":\"" + stranger.id() + "\"}")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_A_GROUP"));
     }
+
+    @Test
+    void aRecipientIsNotifiedOncePerConversationUntilReadAndNotWhileReading() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        say(ada, id, "one");
+        say(ada, id, "two");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(bob, get("/api/notifications"))
+            .andExpect(jsonPath("$.items[?(@.type == 'NEW_DIRECT_MESSAGE')]", hasSize(1)))
+            .andExpect(jsonPath("$.items[?(@.type == 'NEW_DIRECT_MESSAGE')].link", org.hamcrest.Matchers.hasItem("/messages/" + id)))
+            .andExpect(jsonPath("$.items[?(@.type == 'NEW_DIRECT_MESSAGE')].body",
+                org.hamcrest.Matchers.hasItem("Open the conversation to read it."))));         // never quotes the message
+        as(ada, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'NEW_DIRECT_MESSAGE')]", hasSize(0)));
+
+        long last = say(ada, id, "three");
+        as(bob, put("/api/conversations/{id}/read", id), "{\"lastSeenMessageId\":" + last + "}");       // bob is reading now
+        say(ada, id, "four");
+        Thread.sleep(1500);
+        as(bob, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'NEW_DIRECT_MESSAGE')]", hasSize(1)));
+    }
+
+    @Test
+    void participantsReportADirectMessageToAdminsWhoSeeOnlyThatMessage() throws Exception {
+        User ada = person("Ada");
+        User bob = person("Bob");
+        User eve = person("Eve");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        say(ada, id, "nothing to see");
+        long bad = say(ada, id, "something abusive");
+
+        as(eve, post("/api/reports"), "{\"targetType\":\"DIRECT_MESSAGE\",\"targetId\":\"" + bad + "\",\"reason\":\"HARASSMENT\"}")
+            .andExpect(status().isNotFound());                                                          // not in it
+        as(ada, post("/api/reports"), "{\"targetType\":\"DIRECT_MESSAGE\",\"targetId\":\"" + bad + "\",\"reason\":\"HARASSMENT\"}")
+            .andExpect(status().isBadRequest());                                                        // your own
+        as(bob, post("/api/reports"), "{\"targetType\":\"DIRECT_MESSAGE\",\"targetId\":\"" + bad + "\",\"reason\":\"HARASSMENT\"}")
+            .andExpect(status().isCreated());
+
+        User admin = person("Admin");
+        mvc.perform(get("/api/admin/reports").with(user(admin.id(), true)))
+            .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].excerpt", org.hamcrest.Matchers.contains("something abusive")))
+            .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].clubId", org.hamcrest.Matchers.contains((Object) null)))
+            .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("nothing to see"))));
+    }
 }
