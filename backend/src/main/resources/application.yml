@@ -137,6 +137,11 @@ app:
   oidc:                                # E28-S01: OpenID Connect for first-party platforms (off without a key)
     signing-key: ${APP_OIDC_SIGNING_KEY:}            # PKCS#8 PEM (\n allowed) or a file path
     next-signing-key: ${APP_OIDC_NEXT_SIGNING_KEY:}  # published in the JWKS before switching to it
+    clients:
+      uc-os:                           # E28-S03: UC.OS, registered at startup when secret and redirect URI are set
+        id: ${APP_OIDC_CLIENTS_UCOS_ID:uc-os}
+        secret: ${APP_OIDC_CLIENTS_UCOS_SECRET:}
+        redirect-uri: ${APP_OIDC_CLIENTS_UCOS_REDIRECT_URI:}   # UC.OS's origin + /auth/callback
   release-notes:
     file: ${RELEASE_NOTES_FILE:../deploy/release-notes/changelog.json}   # written by deploy.sh (E19-S03); none: no changelog
   two-factor:

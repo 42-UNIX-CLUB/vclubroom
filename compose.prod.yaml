@@ -50,6 +50,9 @@ services:
       # E28-S01: OpenID Connect signing key, a file under ./deploy/secrets (e.g. /secrets/oidc-signing-key.pem); empty: off.
       APP_OIDC_SIGNING_KEY: ${APP_OIDC_SIGNING_KEY:-}
       APP_OIDC_NEXT_SIGNING_KEY: ${APP_OIDC_NEXT_SIGNING_KEY:-}
+      # E28-S03: UC.OS as a first-party OpenID Connect client; registered at startup when secret and redirect URI are set.
+      APP_OIDC_CLIENTS_UCOS_SECRET: ${APP_OIDC_CLIENTS_UCOS_SECRET:-}
+      APP_OIDC_CLIENTS_UCOS_REDIRECT_URI: ${APP_OIDC_CLIENTS_UCOS_REDIRECT_URI:-}
       TICKETS_TRACKER: forgejo                # E17: tickets become issues in the forgejo service below
       TICKETS_FORGEJO_URL: http://forgejo:3000
       TICKETS_FORGEJO_TOKEN: ${TICKETS_FORGEJO_TOKEN:-}

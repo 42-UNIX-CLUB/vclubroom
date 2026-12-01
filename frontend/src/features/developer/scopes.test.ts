@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeScopes, expiresAt } from "./scopes";
+import { describeScope, describeScopes, expiresAt } from "./scopes";
 
 describe("token scopes and expiry", () => {
   const now = new Date("2026-10-30T12:00:00Z");
@@ -14,5 +14,10 @@ describe("token scopes and expiry", () => {
   it("describes scopes by area, in the areas' order", () => {
     expect(describeScopes(["forum:write", "profile:read", "forum:read"])).toBe("Profile: read · Forum: read, write");
     expect(describeScopes([])).toBe("");
+  });
+
+  it("describes a first-party platform's sign-in scope (E28-S03)", () => {
+    expect(describeScope("uc-os:connect")?.area).toBe("Sign-in");
+    expect(describeScopes(["uc-os:connect", "forum:read"])).toBe("Forum: read · Sign-in: know who you are");
   });
 });
