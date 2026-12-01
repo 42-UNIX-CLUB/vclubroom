@@ -1,6 +1,7 @@
 import { UpcomingEvents } from "@/features/calendar";
 import { useMemberSummary } from "@/features/membership";
 import { formatDate } from "@/shared/lib/dates";
+import { PersonLink } from "@/shared/ui/PersonLink";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -27,7 +28,7 @@ export function ClubAboutPanel({ club }: { club: Club }) {
               {summary?.owners?.map((owner) => (
                 <li key={owner.id} className="flex items-center gap-2">
                   <ClubAvatar name={owner.displayName ?? owner.login ?? ""} url={owner.avatarUrl} size="sm" />
-                  <span className="min-w-0 truncate">{owner.displayName}</span>
+                  <PersonLink login={owner.login} name={owner.displayName} className="min-w-0 truncate" />
                   <span className="truncate text-muted-foreground">@{owner.login}</span>
                 </li>
               ))}

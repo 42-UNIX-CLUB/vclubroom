@@ -8,6 +8,7 @@ import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatTime } from "@/shared/lib/dates";
 import { cn } from "@/shared/lib/utils";
+import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -220,7 +221,7 @@ function MessageItem({ message, channelId, canEdit, canDelete, canReport }: {
       <ClubAvatar name={author} url={message.author?.avatarUrl} size="sm" />
       <div className="min-w-0 flex-1">
         <p>
-          <span className="font-medium">{author}</span>{" "}
+          <PersonLink login={message.author?.login} name={author} className="font-medium" />{" "}
           {message.createdAt && (
             <time dateTime={message.createdAt} title={formatDateTime(message.createdAt)} className="text-xs text-muted-foreground">
               {formatTime(message.createdAt)}{message.editedAt && " · edited"}

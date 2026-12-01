@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { BlockedContent } from "@/features/profiles";
 import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
+import { PersonLink } from "@/shared/ui/PersonLink";
 import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
@@ -91,7 +92,7 @@ function CommentItem({ comment, readOnly }: { comment: Comment; readOnly: boolea
       <ClubAvatar name={author} url={comment.author?.avatarUrl} size="sm" />
       <div className="min-w-0 flex-1">
         <p>
-          <span className="font-medium">{author}</span>{" "}
+          <PersonLink login={comment.author?.login} name={author} className="font-medium" />{" "}
           {comment.createdAt && (
             <time dateTime={comment.createdAt} title={formatDateTime(comment.createdAt)} className="text-xs text-muted-foreground">
               {formatRelative(comment.createdAt)}{comment.editedAt && " · edited"}
