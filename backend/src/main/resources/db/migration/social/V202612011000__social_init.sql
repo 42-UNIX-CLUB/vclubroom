@@ -9,6 +9,7 @@ create table social.friend_requests
     recipient_id uuid        not null,
     created_at   timestamptz not null,
     declined_at  timestamptz,
+    cancelled_at timestamptz,                         -- a declined request its sender withdrew: kept, so asking again stays declined
     unique (sender_id, recipient_id),
     check (sender_id <> recipient_id)
 );
