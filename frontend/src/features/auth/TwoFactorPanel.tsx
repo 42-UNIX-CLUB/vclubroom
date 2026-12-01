@@ -21,7 +21,7 @@ import {
  * browser: the secret never goes to another site) and the key to type, then needs one code from the app. The recovery
  * codes are shown once, right after.
  */
-export function TwoFactorPanel() {
+export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } = {}) {
   const { data: status, isPending } = useTwoFactorStatus();
   const queryClient = useQueryClient();
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
@@ -30,7 +30,7 @@ export function TwoFactorPanel() {
   if (isPending) return <Skeleton className="h-24" />;
   if (codes) {
     // Only now: an administrator's setup screen (AdminSetupGate) goes away when "me" says it's done.
-    return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); }} />;
+    return <RecoveryCodes codes={codes} onDone={() => { setCodes(null); void queryClient.invalidateQueries({ queryKey: ["me"] }); onCodesSaved?.(); }} />;
   }
   if (!status?.available) {
     return <p className="text-sm text-muted-foreground">Two-factor sign-in isn't available on this server yet.</p>;
