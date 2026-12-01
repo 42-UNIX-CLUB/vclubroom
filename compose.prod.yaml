@@ -47,6 +47,9 @@ services:
       APP_TWO_FACTOR_KEY: ${APP_TWO_FACTOR_KEY:-}   # E23; empty: two-factor sign-in unavailable
       # E23-S03: false lets administrators keep their rights without a second factor (applies only with a key).
       APP_TWOFACTOR_REQUIREDFORADMINS: ${APP_TWOFACTOR_REQUIREDFORADMINS:-true}
+      # E28-S01: OpenID Connect signing key, a file under ./deploy/secrets (e.g. /secrets/oidc-signing-key.pem); empty: off.
+      APP_OIDC_SIGNING_KEY: ${APP_OIDC_SIGNING_KEY:-}
+      APP_OIDC_NEXT_SIGNING_KEY: ${APP_OIDC_NEXT_SIGNING_KEY:-}
       TICKETS_TRACKER: forgejo                # E17: tickets become issues in the forgejo service below
       TICKETS_FORGEJO_URL: http://forgejo:3000
       TICKETS_FORGEJO_TOKEN: ${TICKETS_FORGEJO_TOKEN:-}
@@ -54,6 +57,7 @@ services:
       RELEASE_NOTES_FILE: /release-notes/changelog.json
     volumes:
       - ./deploy/release-notes:/release-notes:ro    # changelog.json, written by deploy/deploy.sh (E19-S03)
+      - ./deploy/secrets:/secrets:ro                # E28-S01: the OpenID Connect signing key (not in git)
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

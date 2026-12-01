@@ -1,0 +1,182 @@
+package pt.vclubroom.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+
+import com.jayway.jsonpath.JsonPath;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
+import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.util.UriComponentsBuilder;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+
+/**
+ * OpenID Connect (E28-S01): discovery, RS256 ID tokens signed by the configured key and verifiable with the JWKS, the
+ * next key published before a switch, nonce, PKCE, and prompt=login / max_age accepted until E28-S04.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class OidcIntegrationTests {
+
+    private static final String CALLBACK = "http://127.0.0.1:8090/auth/callback";
+    private static final KeyPair CURRENT = rsa();
+    private static final KeyPair NEXT = rsa();
+
+    @DynamicPropertySource
+    static void keys(DynamicPropertyRegistry registry) {
+        registry.add("app.oidc.signing-key", () -> pem(CURRENT).replace("\n", "\\n"));   // one line, as in a .env
+        registry.add("app.oidc.next-signing-key", () -> pem(NEXT));
+    }
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    RegisteredClientRepository clients;
+
+    @Autowired
+    PasswordEncoder passwords;
+
+    @Value("${app.public-url}")
+    String issuer;
+
+    @Test
+    void discoveryNamesTheIssuerKeysAndPkce() throws Exception {
+        mvc.perform(get("/.well-known/openid-configuration"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.issuer").value(issuer))
+            .andExpect(jsonPath("$.authorization_endpoint").value(issuer + "/oauth2/authorize"))
+            .andExpect(jsonPath("$.token_endpoint").value(issuer + "/oauth2/token"))
+            .andExpect(jsonPath("$.jwks_uri").value(issuer + "/oauth2/jwks"))
+            .andExpect(jsonPath("$.code_challenge_methods_supported", hasItem("S256")))
+            .andExpect(jsonPath("$.id_token_signing_alg_values_supported", hasItem("RS256")))
+            .andExpect(jsonPath("$.token_endpoint_auth_methods_supported", hasItem("client_secret_basic")));
+
+        JWKSet jwks = JWKSet.parse(mvc.perform(get("/oauth2/jwks")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(jwks.getKeys()).hasSize(2);                                    // the current key, then the next one
+        assertThat(jwks.getKeys()).allSatisfy(key -> assertThat(key.isPrivate()).isFalse());
+    }
+
+    @Test
+    void anIdTokenIsSignedByTheCurrentKeyAndCarriesTheNonce() throws Exception {
+        User ada = users.save(User.createLocal("oidc-" + UUID.randomUUID().toString().substring(0, 8), "Ada",
+            UUID.randomUUID() + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+        String clientId = "oidc-test-" + UUID.randomUUID().toString().substring(0, 8);
+        String secret = "s3cr+t%" + UUID.randomUUID();                          // "+" and "%" survive form-encoding
+        clients.save(RegisteredClient.withId(UUID.randomUUID().toString()).clientId(clientId)
+            .clientSecret(passwords.encode(secret))
+            .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+            .redirectUri(CALLBACK).scope("openid")
+            .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build())
+            .build());
+        String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
+        String nonce = UUID.randomUUID().toString();
+
+        String redirect = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", nonce)
+                .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
+                .queryParam("prompt", "login").queryParam("max_age", "0")                     // accepted until E28-S04
+                .with(user(ada.id(), false)))
+            .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        assertThat(redirect).startsWith(CALLBACK + "?code=");
+        String code = query(redirect, "code");
+
+        String basic = "Basic " + Base64.getEncoder().encodeToString((form(clientId) + ":" + form(secret)).getBytes(StandardCharsets.UTF_8));
+        String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "authorization_code").param("code", code).param("redirect_uri", CALLBACK)
+                .param("client_id", clientId)                                                // alongside Basic, as UC.OS sends it
+                .param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+
+        SignedJWT idToken = SignedJWT.parse(JsonPath.read(tokens, "$.id_token"));
+        assertThat(idToken.getHeader().getAlgorithm().getName()).isEqualTo("RS256");
+        JWKSet jwks = JWKSet.parse(mvc.perform(get("/oauth2/jwks")).andReturn().getResponse().getContentAsString());
+        RSAKey signer = (RSAKey) jwks.getKeyByKeyId(idToken.getHeader().getKeyID());
+        assertThat(signer).as("the ID token's kid is in the JWKS").isNotNull();
+        assertThat(signer.toRSAPublicKey()).isEqualTo(CURRENT.getPublic());          // signed by the current key, not the next
+        assertThat(idToken.verify(new RSASSAVerifier(signer))).isTrue();
+
+        JWTClaimsSet claims = idToken.getJWTClaimsSet();
+        assertThat(claims.getIssuer()).isEqualTo(issuer);
+        assertThat(claims.getAudience()).contains(clientId);
+        assertThat(claims.getSubject()).isNotBlank();
+        assertThat(claims.getStringClaim("nonce")).isEqualTo(nonce);
+        assertThat(claims.getExpirationTime()).isAfter(new Date());
+        assertThat(claims.getIssueTime()).isNotNull();
+        assertThat(claims.getClaim("auth_time")).as("auth_time waits for E28-S04").isNull();
+
+        mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "authorization_code").param("code", code).param("redirect_uri", CALLBACK)
+                .param("code_verifier", "not-the-verifier"))
+            .andExpect(status().isBadRequest());                                                // codes and PKCE work once
+    }
+
+    private static String form(String value) {
+        return java.net.URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    private static String query(String url, String name) {
+        String value = UriComponentsBuilder.fromUriString(url).build().getQueryParams().getFirst(name);
+        return value == null ? null : URLDecoder.decode(value, StandardCharsets.UTF_8);
+    }
+
+    private static String challenge(String verifier) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII));
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
+    }
+
+    private static KeyPair rsa() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String pem(KeyPair pair) {
+        String base64 = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII)).encodeToString(pair.getPrivate().getEncoded());
+        return "-----BEGIN PRIVATE KEY-----\n" + base64 + "\n-----END PRIVATE KEY-----\n";
+    }
+}
