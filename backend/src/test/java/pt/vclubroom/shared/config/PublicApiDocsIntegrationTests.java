@@ -38,7 +38,9 @@ class PublicApiDocsIntegrationTests {
         assertThat(JsonPath.<List<String>>read(docs, "$.paths['/api/me'].get.security[1].bearer")).containsExactly("profile:read");
         assertThat(JsonPath.<String>read(docs, "$.paths['/api/clubs'].post.description")).contains("Token scope: `clubs:write`.");
         assertThat(JsonPath.<String>read(docs, "$.info.description")).contains("60 requests at once, refilled at 1000 an hour", "RATE_LIMITED",
-            "`/oauth2/authorize`", "PKCE");
+            "`/oauth2/authorize`", "PKCE",
+            "Signed-in browser sessions (the app) have their own limits on changes");   // E25-S03
+        assertThat(JsonPath.<String>read(docs, "$.info.description")).doesNotContain("Browser sessions aren't limited");
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
     }
 }
