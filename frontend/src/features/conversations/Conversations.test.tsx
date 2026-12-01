@@ -1,0 +1,129 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { ConversationPage } from "./ConversationPage";
+import { MessageButton } from "./MessageButton";
+import { MessagesPage } from "./MessagesPage";
+import { MessagingSettingsForm } from "./MessagingSettingsForm";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/shared/realtime/RealtimeProvider", () => ({ useTopic: vi.fn() }));
+Element.prototype.scrollIntoView = vi.fn();
+
+const me = { id: "u-ada", login: "ada", displayName: "Ada" };
+const bob = { id: "u-bob", login: "bob", displayName: "Bob" };
+const conversation = { id: "c1", kind: "DIRECT", people: [bob], unread: 2, lastReadMessageId: 10, canWrite: true,
+  lastMessageAt: "2026-12-01T10:00:00Z", lastMessage: { id: 12, conversationId: "c1", author: bob, body: "are you coming?", deleted: false } };
+const messages = [
+  { id: 10, conversationId: "c1", author: me, body: "hi Bob", createdAt: "2026-12-01T09:00:00Z", deleted: false },
+  { id: 11, conversationId: "c1", author: bob, body: "hi Ada", createdAt: "2026-12-01T09:01:00Z", deleted: false },
+  { id: 12, conversationId: "c1", author: bob, body: "are you coming?", createdAt: "2026-12-01T09:02:00Z", deleted: false },
+];
+
+/** A backend answering by path. */
+function backend(answers: Record<string, unknown>) {
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: answers[path] })) as never);
+  for (const m of [api.POST, api.PUT, api.PATCH, api.DELETE]) vi.mocked(m).mockResolvedValue({ data: { id: "c1" } } as never);
+}
+
+function renderAt(path: string, routes: { path: string; element: React.ReactNode }[]) {
+  const router = createMemoryRouter([...routes, { path: "/messages/:id", element: <p>opened conversation</p> }], { initialEntries: [path] });
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("MessagesPage (E27-S02)", () => {
+  it("lists conversations with the other person, the last message and what's unread", async () => {
+    backend({ "/api/conversations": [conversation], "/api/me/friends": [] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    const list = await screen.findByRole("list", { name: "Conversations" });
+    const link = within(list).getByRole("link");
+    expect(link.getAttribute("href")).toBe("/messages/c1");
+    expect(within(link).getByText("Bob")).toBeTruthy();
+    expect(within(link).getByText("are you coming?")).toBeTruthy();
+    expect(within(link).getByLabelText("2 unread")).toBeTruthy();
+  });
+
+  it("starts a conversation with a friend from New message", async () => {
+    backend({ "/api/conversations": [], "/api/me/friends": [{ person: bob, since: "2026-12-01T09:00:00Z" }] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    expect(await screen.findByText("No messages yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New message" }));
+    fireEvent.click(within(await screen.findByRole("list", { name: "Friends" })).getByRole("button", { name: "Bob" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations", { body: { userIds: ["u-bob"] } }));
+    expect(await screen.findByText("opened conversation")).toBeTruthy();
+  });
+});
+
+describe("ConversationPage (E27-S02)", () => {
+  const answers = { "/api/conversations/{conversationId}": conversation, "/api/conversations/{conversationId}/messages": messages, "/api/me": me };
+
+  it("shows the messages with a New divider where I had stopped, marks what's shown as read, and sends", async () => {
+    backend(answers);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    const items = within(list).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(within(items[1]).getByRole("separator", { name: "New messages" })).toBeTruthy();         // first unread: 11
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/read",
+      { params: { path: { conversationId: "c1" } }, body: { lastSeenMessageId: 12 } }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "on my way" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
+      { params: { path: { conversationId: "c1" } }, body: { body: "on my way" } }));
+  });
+
+  it("lets me edit and delete only my own messages", async () => {
+    backend(answers);
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    expect(within(list).getAllByRole("button", { name: "Delete message" })).toHaveLength(1);         // mine only
+    fireEvent.click(within(list).getByRole("button", { name: "Delete message" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/conversation-messages/{messageId}", { params: { path: { messageId: 10 } } }));
+    fireEvent.click(within(list).getByRole("button", { name: "Edit message" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Edit your message" }), { target: { value: "hello Bob" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/conversation-messages/{messageId}",
+      { params: { path: { messageId: 10 } }, body: { body: "hello Bob" } }));
+  });
+
+  it("says when I can't write anymore, instead of a composer", async () => {
+    backend({ ...answers, "/api/conversations/{conversationId}": { ...conversation, canWrite: false } });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText(/You can't send messages here anymore/)).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
+  });
+});
+
+describe("MessageButton and Settings › Messaging (E27-S02)", () => {
+  it("shows Message only when they'd accept one, and opens our conversation", async () => {
+    backend({ "/api/users/{userId}/can-message": { allowed: true } });
+    renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" /> }]);
+    fireEvent.click(await screen.findByRole("button", { name: "Message" }));
+    expect(await screen.findByText("opened conversation")).toBeTruthy();
+    cleanup();
+    backend({ "/api/users/{userId}/can-message": { allowed: false } });
+    renderAt("/u/bob", [{ path: "/u/:login", element: <MessageButton userId="u-bob" /> }]);
+    await waitFor(() => expect(api.GET).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Message" })).toBeNull();
+  });
+
+  it("turns on messages from club members", async () => {
+    backend({ "/api/me/messaging": { fromClubMembers: false } });
+    vi.mocked(api.PUT).mockResolvedValue({ data: { fromClubMembers: true } } as never);
+    renderAt("/settings", [{ path: "/settings", element: <MessagingSettingsForm /> }]);
+    const toggle = await screen.findByRole("switch", { name: "Also let members of my clubs message me" });
+    await waitFor(() => expect(toggle.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/messaging", { body: { fromClubMembers: true } }));
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+  });
+});

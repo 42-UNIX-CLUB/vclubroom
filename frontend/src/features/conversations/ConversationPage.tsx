@@ -1,0 +1,176 @@
+import { ArrowLeftIcon, MessageSquareOffIcon, PencilIcon, SendHorizontalIcon, Trash2Icon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+import { toast } from "sonner";
+import { useMe } from "@/features/auth";
+import { BlockedContent } from "@/features/profiles";
+import { ApiError } from "@/shared/api/errors";
+import { formatDateTime } from "@/shared/lib/dates";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { Button, buttonVariants } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { PersonLink } from "@/shared/ui/PersonLink";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { Textarea } from "@/shared/ui/textarea";
+import { type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
+  useSendDirectMessage } from "./api";
+import { conversationName } from "./names";
+
+/**
+ * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
+ * reading when I opened it; what's shown counts as read. Read-only when we can no longer message each other.
+ */
+export function ConversationPage() {
+  const { id = "" } = useParams();
+  const { data: conversation, error, isPending } = useConversation(id);
+  const messages = useDirectMessages(id);
+  const { data: me } = useMe();
+  const send = useSendDirectMessage(id);
+  const { mutate: markRead } = useMarkConversationRead(id);
+  const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  usePageTitle(conversationName(conversation), "Messages");
+
+  const list = flatten(messages.data);
+  const lastId = list.at(-1)?.id;
+
+  // Where I had stopped, captured once per conversation before anything marks it read.
+  useEffect(() => {
+    if (conversation && stoppedAt?.id !== id) setStoppedAt({ id, at: conversation.lastReadMessageId ?? null });
+  }, [conversation, id, stoppedAt?.id]);
+
+  // What's on screen is read: the newest message shown, now and whenever a new one arrives.
+  useEffect(() => {
+    if (typeof lastId === "number") markRead(lastId);
+  }, [lastId, markRead]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView?.({ block: "end" });
+  }, [lastId]);
+
+  if (isPending) return <Skeleton className="h-64 max-w-2xl" />;
+  if (error instanceof ApiError && error.status === 404) {
+    return <EmptyState icon={MessageSquareOffIcon} title="Conversation not found" description="It doesn't exist, or you're not in it." />;
+  }
+  if (!conversation) return <EmptyState icon={MessageSquareOffIcon} title="Couldn't load this conversation" description="Please try again." />;
+
+  const stopped = stoppedAt?.id === id ? stoppedAt.at : undefined;
+  const firstNewId = stopped === undefined ? undefined
+    : list.find((m) => (m.id ?? 0) > (stopped ?? 0) && m.author?.id !== me?.id && !m.deleted)?.id;
+
+  return (
+    <div className="flex max-w-2xl flex-col gap-4">
+      <header className="flex items-center gap-2">
+        <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
+          {conversation.title ?? (conversation.people ?? []).map((p, i) => (
+            <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /></span>
+          ))}
+        </h1>
+      </header>
+      {messages.hasNextPage && (
+        <Button variant="outline" size="sm" className="self-center" disabled={messages.isFetchingNextPage}
+                onClick={() => void messages.fetchNextPage()}>Show older messages</Button>
+      )}
+      {list.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No messages yet. Say hello.</p>
+      ) : (
+        <ol aria-label="Messages" className="space-y-3">
+          {list.map((message) => (
+            <li key={message.id}>
+              {message.id === firstNewId && (
+                <div role="separator" aria-label="New messages" className="my-2 flex items-center gap-2 text-xs font-medium text-destructive">
+                  <span className="h-px flex-1 bg-destructive/40" /> New <span className="h-px flex-1 bg-destructive/40" />
+                </div>
+              )}
+              <MessageRow message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id}
+                          canEdit={!!conversation.canWrite} />
+            </li>
+          ))}
+        </ol>
+      )}
+      <div ref={bottom} />
+      {conversation.canWrite ? (
+        <Composer disabled={send.isPending} onSend={(body) => send.mutate(body, { onError: (e) => toast.error(e.message) })} />
+      ) : (
+        <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+          You can't send messages here anymore. You can still read the conversation and remove your own messages.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function MessageRow({ message, conversationId, mine, canEdit }: {
+  message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean;
+}) {
+  const change = useChangeDirectMessage(conversationId);
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = message.author?.displayName ?? message.author?.login ?? "Someone";
+  return (
+    <BlockedContent authorId={message.author?.id} kind="message">
+      <div className="group space-y-1">
+        <p className="text-xs text-muted-foreground">
+          <PersonLink login={message.author?.login} name={name} className="font-medium text-foreground" />
+          {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
+          {message.editedAt && !message.deleted && " · edited"}
+        </p>
+        {message.deleted ? (
+          <p className="text-sm text-muted-foreground italic">Message removed</p>
+        ) : draft !== null ? (
+          <form className="flex gap-2" onSubmit={(e) => {
+            e.preventDefault();
+            if (!draft.trim()) return;
+            change.mutate({ messageId: message.id ?? 0, body: draft.trim() }, { onSuccess: () => setDraft(null), onError: (err) => toast.error(err.message) });
+          }}>
+            <Textarea aria-label="Edit your message" value={draft} rows={2} onChange={(e) => setDraft(e.target.value)} />
+            <div className="flex flex-col gap-1">
+              <Button type="submit" size="sm" disabled={change.isPending}>Save</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(null)}>Cancel</Button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex items-start gap-2">
+            <p className="min-w-0 flex-1 text-sm whitespace-pre-wrap break-words">{message.body}</p>
+            {mine && (
+              <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                {canEdit && (
+                  <Button variant="ghost" size="icon" className="size-7" aria-label="Edit message" onClick={() => setDraft(message.body ?? "")}>
+                    <PencilIcon />
+                  </Button>
+                )}
+                <Button variant="ghost" size="icon" className="size-7" aria-label="Delete message" disabled={change.isPending}
+                        onClick={() => change.mutate({ messageId: message.id ?? 0 }, { onError: (err) => toast.error(err.message) })}>
+                  <Trash2Icon />
+                </Button>
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+    </BlockedContent>
+  );
+}
+
+/** Enter sends, Shift+Enter starts a new line (not while an input method is composing). */
+function Composer({ onSend, disabled }: { onSend: (body: string) => void; disabled: boolean }) {
+  const [body, setBody] = useState("");
+  const send = () => {
+    if (!body.trim() || disabled) return;
+    onSend(body.trim());
+    setBody("");
+  };
+  return (
+    <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <Textarea aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
+                value={body} onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                    e.preventDefault();
+                    send();
+                  }
+                }} />
+      <Button type="submit" size="icon" aria-label="Send" disabled={!body.trim() || disabled}><SendHorizontalIcon /></Button>
+    </form>
+  );
+}

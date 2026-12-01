@@ -59,6 +59,8 @@ export const routes: RouteObject[] = [
                   },
                 ],
               },
+              { path: "messages", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.MessagesPage })) },
+              { path: "messages/:id", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.ConversationPage })) },
               { path: "u/:login", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.ProfilePage })) },
               { path: "invite/:token", lazy: () => import("@/features/membership").then((m) => ({ Component: m.InviteLinkPage })) },
               { path: "posts/:postId", lazy: () => import("@/features/forum").then((m) => ({ Component: m.PostRedirectPage })) },

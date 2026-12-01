@@ -1,0 +1,151 @@
+import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import type { components } from "@/shared/api/schema";
+import { useTopic } from "@/shared/realtime/RealtimeProvider";
+
+export type Conversation = components["schemas"]["ConversationView"];
+export type DirectMessage = components["schemas"]["DirectMessageView"];
+export type MessagingSettings = components["schemas"]["MessagingSettings"];
+
+export const conversationKeys = {
+  all: ["conversations"] as const,
+  list: ["conversations", "list"] as const,
+  one: (id: string) => ["conversations", "one", id] as const,
+  messages: (id: string) => ["conversations", "messages", id] as const,
+  canMessage: (userId: string) => ["conversations", "can-message", userId] as const,
+  settings: ["conversations", "settings"] as const,
+};
+
+/** My conversations, the most recently active first (E27-S02). */
+export function useConversations(enabled = true) {
+  return useQuery({
+    queryKey: conversationKeys.list,
+    queryFn: async () => (await api.GET("/api/conversations")).data ?? [],
+    enabled,
+  });
+}
+
+/** The total of my unread direct messages, for the top bar. */
+export function useUnreadMessages(enabled = true): number {
+  const { data } = useConversations(enabled);
+  return (Array.isArray(data) ? data : []).reduce((sum, c) => sum + (c.unread ?? 0), 0);
+}
+
+export function useConversation(id: string) {
+  return useQuery({
+    queryKey: conversationKeys.one(id),
+    queryFn: async () => (await api.GET("/api/conversations/{conversationId}", { params: { path: { conversationId: id } } })).data as Conversation,
+    enabled: !!id,
+    retry: false,
+  });
+}
+
+/** Pages of 50, oldest first within a page; the next page is older (before its first message). */
+export function useDirectMessages(id: string) {
+  return useInfiniteQuery({
+    queryKey: conversationKeys.messages(id),
+    queryFn: async ({ pageParam }) => (await api.GET("/api/conversations/{conversationId}/messages", {
+      params: { path: { conversationId: id }, query: pageParam ? { before: pageParam } : {} },
+    })).data ?? [],
+    initialPageParam: 0,
+    getNextPageParam: (page) => (page.length === 50 ? page[0]?.id : undefined),
+    enabled: !!id,
+  });
+}
+
+/** Everything in one place, in time order: the pages come newest first. */
+export function flatten(data: InfiniteData<DirectMessage[]> | undefined): DirectMessage[] {
+  return data ? [...data.pages].reverse().flat() : [];
+}
+
+/**
+ * Live (E27-S01): new, edited and deleted messages arrive on my own queue for every conversation I'm in. The open
+ * conversation updates in place; the list and its unread counts are fetched again.
+ */
+export function useConversationsLive() {
+  const queryClient = useQueryClient();
+  useTopic<DirectMessage>("/user/queue/conversations", ({ type, payload }) => {
+    const id = payload?.conversationId;
+    if (id) {
+      queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => {
+        if (!data) return data;
+        const known = data.pages.some((page) => page.some((m) => m.id === payload.id));
+        if (type === "message.created" && !known) {
+          const [newest, ...older] = data.pages;
+          return { ...data, pages: [[...(newest ?? []), payload], ...older] };
+        }
+        return { ...data, pages: data.pages.map((page) => page.map((m) => (m.id === payload.id ? payload : m))) };
+      });
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
+    }
+    void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
+  });
+}
+
+export function useStartConversation() {
+  return useMutation({
+    mutationFn: async (userId: string) =>
+      (await api.POST("/api/conversations", { body: { userIds: [userId] } })).data as Conversation,
+  });
+}
+
+export function useSendDirectMessage(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: string) => (await api.POST("/api/conversations/{conversationId}/messages", {
+      params: { path: { conversationId: id } }, body: { body },
+    })).data as DirectMessage,
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) });
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
+    },
+  });
+}
+
+export function useChangeDirectMessage(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId, body }: { messageId: number; body?: string }) => {
+      if (body === undefined) await api.DELETE("/api/conversation-messages/{messageId}", { params: { path: { messageId } } });
+      else await api.PATCH("/api/conversation-messages/{messageId}", { params: { path: { messageId } }, body: { body } });
+    },
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) }),
+  });
+}
+
+/** Where I stopped reading: the last message shown to me. */
+export function useMarkConversationRead(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (lastSeenMessageId: number) => {
+      await api.PUT("/api/conversations/{conversationId}/read", { params: { path: { conversationId: id } }, body: { lastSeenMessageId } });
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
+      void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
+    },
+  });
+}
+
+export function useCanMessage(userId: string | undefined) {
+  return useQuery({
+    queryKey: conversationKeys.canMessage(userId ?? ""),
+    queryFn: async () => (await api.GET("/api/users/{userId}/can-message", { params: { path: { userId: userId ?? "" } } })).data?.allowed === true,
+    enabled: !!userId,
+  });
+}
+
+export function useMessagingSettings() {
+  return useQuery({
+    queryKey: conversationKeys.settings,
+    queryFn: async () => (await api.GET("/api/me/messaging")).data as MessagingSettings,
+  });
+}
+
+export function useSaveMessagingSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (fromClubMembers: boolean) => (await api.PUT("/api/me/messaging", { body: { fromClubMembers } })).data as MessagingSettings,
+    onSuccess: (data) => queryClient.setQueryData(conversationKeys.settings, data),
+  });
+}

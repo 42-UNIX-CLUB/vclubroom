@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router";
 import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
+import { MessagingSettingsForm } from "@/features/conversations";
 import { FriendsPanel } from "@/features/friends";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
@@ -29,6 +30,10 @@ export function SettingsPage() {
         <section id="friends" aria-labelledby="friends-heading" className="space-y-3">
           <h2 id="friends-heading" className="text-lg font-semibold">Friends</h2>
           <FriendsPanel />
+        </section>
+        <section id="messaging" aria-labelledby="messaging-heading" className="space-y-3">
+          <h2 id="messaging-heading" className="text-lg font-semibold">Messaging</h2>
+          <MessagingSettingsForm />
         </section>
         <section id="blocked" aria-labelledby="blocked-heading" className="space-y-3">
           <h2 id="blocked-heading" className="text-lg font-semibold">Blocked people</h2>
