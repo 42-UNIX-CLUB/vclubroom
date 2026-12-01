@@ -124,7 +124,7 @@ class SecurityConfig {
                                             SecondFactorSessions secondFactor, TwoFactorService twoFactor) throws Exception {
         http
             .addFilterBefore(new AdminSecondFactorFilter(twoFactor), AuthorizationFilter.class)   // E23-S03
-            .addFilterAfter(RateLimitFilter.forAnonymous(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
+            .addFilterAfter(RateLimitFilter.forBrowsers(limiter, new TokenErrors(json), limits), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/public/**", "/api/auth/login", "/api/auth/csrf", "/api/auth/two-factor").permitAll()
                 .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()

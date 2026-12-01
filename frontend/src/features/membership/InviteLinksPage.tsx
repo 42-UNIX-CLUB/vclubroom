@@ -1,0 +1,117 @@
+import { CopyIcon, LinkIcon } from "lucide-react";
+import { useState } from "react";
+import { useOutletContext } from "react-router";
+import { toast } from "sonner";
+import { formatDateTime } from "@/shared/lib/dates";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { Field, FieldLabel } from "@/shared/ui/field";
+import { Input } from "@/shared/ui/input";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { type InviteLink, useCreateInviteLink, useInviteLinks, useRevokeInviteLink } from "./api";
+
+/** The only expiries the backend accepts: never "no expiry" (E07-S05). */
+const EXPIRIES = [
+  { hours: 1, label: "1 hour" },
+  { hours: 24, label: "1 day" },
+  { hours: 168, label: "7 days" },
+  { hours: 720, label: "30 days" },
+];
+
+const STATE: Record<NonNullable<InviteLink["state"]>, { label: string; variant: "secondary" | "outline" | "destructive" }> = {
+  ACTIVE: { label: "Working", variant: "secondary" },
+  EXPIRED: { label: "Expired", variant: "outline" },
+  USED_UP: { label: "Used up", variant: "outline" },
+  REVOKED: { label: "Revoked", variant: "destructive" },
+};
+
+/**
+ * Club settings › Invite links (E07-S05): members who may approve members make links that let people join at once,
+ * whatever the join policy. A new link's address is shown once, right after making it.
+ */
+export function InviteLinksPage() {
+  const club = useOutletContext<{ id?: string }>();
+  const clubId = club.id ?? "";
+  const { data: links, isPending } = useInviteLinks(clubId);
+  const create = useCreateInviteLink(clubId);
+  const revoke = useRevokeInviteLink(clubId);
+  const [hours, setHours] = useState(168);
+  const [limit, setLimit] = useState("");
+  const [made, setMade] = useState<string | null>(null);
+  const [revoking, setRevoking] = useState<InviteLink | null>(null);
+  const maxUses = limit.trim() ? Number(limit) : undefined;
+  const limitInvalid = maxUses !== undefined && (!Number.isInteger(maxUses) || maxUses < 1 || maxUses > 1000);
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    create.mutate({ expiresInHours: hours, maxUses }, {
+      onSuccess: (created) => { setMade(window.location.origin + (created.path ?? "")); setLimit(""); },
+      onError: (error) => toast.error(error.message),
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-muted-foreground">
+        Anyone signed in who opens one of these links joins the club at once, even if the club asks for approval.
+        Share them only with people you'd approve.
+      </p>
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
+        <Field className="w-auto">
+          <FieldLabel htmlFor="invite-expiry">Works for</FieldLabel>
+          <select id="invite-expiry" className="h-9 rounded-md border bg-background px-2 text-sm" value={hours}
+                  onChange={(event) => setHours(Number(event.target.value))}>
+            {EXPIRIES.map((e) => <option key={e.hours} value={e.hours}>{e.label}</option>)}
+          </select>
+        </Field>
+        <Field className="w-36">
+          <FieldLabel htmlFor="invite-limit">Use limit (optional)</FieldLabel>
+          <Input id="invite-limit" inputMode="numeric" placeholder="No limit" value={limit} aria-invalid={limitInvalid}
+                 onChange={(event) => setLimit(event.target.value)} />
+        </Field>
+        <Button type="submit" disabled={limitInvalid || create.isPending}><LinkIcon aria-hidden="true" /> Make a link</Button>
+      </form>
+      {made && (
+        <div role="status" className="space-y-2 rounded-lg border p-3">
+          <p className="text-sm font-medium">Your new link (copy it now: it won't be shown again)</p>
+          <div className="flex gap-2">
+            <Input readOnly aria-label="New invite link" value={made} onFocus={(event) => event.target.select()} />
+            <Button variant="outline" onClick={() => navigator.clipboard?.writeText(made).then(() => toast.success("Copied."))}>
+              <CopyIcon aria-hidden="true" /> Copy
+            </Button>
+          </div>
+        </div>
+      )}
+      {isPending ? <Skeleton className="h-24" /> : !links?.length ? (
+        <EmptyState icon={LinkIcon} title="No invite links" description="Links you make appear here, with how often they were used." />
+      ) : (
+        <ul aria-label="Invite links" className="divide-y rounded-xl border">
+          {links.map((link) => {
+            const state = STATE[link.state ?? "ACTIVE"];
+            return (
+              <li key={link.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
+                <div className="space-y-0.5">
+                  <p className="flex flex-wrap items-center gap-2">
+                    <Badge variant={state.variant}>{state.label}</Badge>
+                    <span>{link.uses ?? 0}{link.maxUses ? ` of ${link.maxUses}` : ""} {(link.uses ?? 0) === 1 && !link.maxUses ? "use" : "uses"}</span>
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    By {link.createdBy?.displayName ?? "someone"} · {link.state === "EXPIRED" ? "expired" : "until"} {link.expiresAt && formatDateTime(link.expiresAt)}
+                  </p>
+                </div>
+                {link.state === "ACTIVE" && (
+                  <Button variant="outline" size="sm" onClick={() => setRevoking(link)}>Revoke</Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <ConfirmDialog open={revoking !== null} title="Revoke this invite link?"
+                     description="It stops working at once. People who joined through it stay members."
+                     confirmLabel="Revoke" onConfirm={() => revoke.mutateAsync(revoking?.id ?? "")} onClose={() => setRevoking(null)} />
+    </div>
+  );
+}

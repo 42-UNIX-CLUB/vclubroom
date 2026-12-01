@@ -25,6 +25,9 @@ export function createQueryClient(): QueryClient {
 function forgetSessionOn401(client: QueryClient, error: unknown) {
   if (error instanceof ApiError && error.status === 401 && client.getQueryData(["me"])) {
     client.setQueryData(["me"], null);
+    // Nothing else of theirs (who they blocked…) for whoever signs in next in this tab. ["me"] itself stays, now
+    // null: RequireAuth watches it to send them to the login page.
+    client.removeQueries({ predicate: (query) => !(query.queryKey.length === 1 && query.queryKey[0] === "me") });
   }
 }
 

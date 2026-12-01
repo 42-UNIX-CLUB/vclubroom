@@ -13,6 +13,9 @@ export type Member = components["schemas"]["MemberResponse"];
 export type ClubRole = components["schemas"]["ClubRoleView"];
 export type PermissionInfo = components["schemas"]["PermissionInfo"];
 export type RoleInput = components["schemas"]["RoleRequest"];
+export type InviteLink = components["schemas"]["InviteLinkView"];
+export type CreatedInviteLink = components["schemas"]["CreatedInviteLink"];
+export type InviteLinkPreview = components["schemas"]["InviteLinkPreview"];
 
 /** Query keys of this feature (08-frontend §5.1): everything about one club lives under ["club", clubId]. */
 export const membershipKeys = {
@@ -25,7 +28,53 @@ export const membershipKeys = {
   clubInvitations: (clubId: string) => ["club", clubId, "ownership-invitations"] as const,
   myInvitations: ["me", "ownership-invitations"] as const,
   userSearch: (query: string) => ["users", { query }] as const,
+  inviteLinks: (clubId: string) => ["club", clubId, "invite-links"] as const,
+  inviteLink: (token: string) => ["invite-link", token] as const,
 };
+
+/** A club's invite links (E07-S05), for members who may approve members. */
+export function useInviteLinks(clubId: string) {
+  return useQuery({
+    queryKey: membershipKeys.inviteLinks(clubId),
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/invite-links", { params: { path: { clubId } } })).data ?? [],
+    enabled: !!clubId,
+  });
+}
+
+export function useCreateInviteLink(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { expiresInHours: number; maxUses?: number }) =>
+      (await api.POST("/api/clubs/{clubId}/invite-links", { params: { path: { clubId } }, body })).data as CreatedInviteLink,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membershipKeys.inviteLinks(clubId) }),
+  });
+}
+
+export function useRevokeInviteLink(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (linkId: string) => {
+      await api.DELETE("/api/clubs/{clubId}/invite-links/{linkId}", { params: { path: { clubId, linkId } } });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: membershipKeys.inviteLinks(clubId) }),
+  });
+}
+
+export function useInviteLinkPreview(token: string) {
+  return useQuery({
+    queryKey: membershipKeys.inviteLink(token),
+    queryFn: async () => (await api.GET("/api/invite-links/{token}", { params: { path: { token } } })).data as InviteLinkPreview,
+    retry: false,
+  });
+}
+
+export function useJoinThroughInviteLink(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await api.POST("/api/invite-links/{token}/join", { params: { path: { token } } })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["club"] }),
+  });
+}
 
 /** Member count and owners of a club, for the club page (any logged-in user). */
 export function useMemberSummary(clubId: string) {

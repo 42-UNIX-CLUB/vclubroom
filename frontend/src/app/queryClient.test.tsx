@@ -49,6 +49,26 @@ describe("queryClient", () => {
     expect(client.getQueryData(["me"])).toBeNull();
   });
 
+  it("forgets what was cached for the person whose session ended, such as who they blocked (E25-S01)", async () => {
+    const client = createQueryClient();
+    client.setQueryData(["me"], student);
+    client.setQueryData(["me", "blocks"], [{ person: { id: "u-blocked", login: "someone" } }]);   // silent: private
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={["/clubs/new"]}>
+          <Routes>
+            <Route path="/login" element={<LoginProbe />} />
+            <Route path="*" element={<RequireAuth><Page status={401} /></RequireAuth>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText(/login page/);
+    // The next person to sign in in this tab (a shared campus computer) must not get them.
+    expect(client.getQueryData(["me", "blocks"])).toBeUndefined();
+  });
+
   it("keeps the session for other errors", async () => {
     const client = renderPage(403);
 
