@@ -17,6 +17,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import pt.vclubroom.conversation.api.ConversationContent;
 import pt.vclubroom.TestcontainersConfiguration;
 import pt.vclubroom.calendar.api.RsvpQuery;
 import pt.vclubroom.club.api.ClubCatalog;
@@ -52,6 +53,9 @@ class NotificationModuleTests {
 
     @MockitoBean
     RealtimePublisher realtime;
+
+    @MockitoBean
+    ConversationContent conversations;
 
     @MockitoBean
     RsvpQuery rsvps;

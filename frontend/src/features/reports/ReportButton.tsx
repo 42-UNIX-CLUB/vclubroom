@@ -15,7 +15,7 @@ const REASONS: { value: ReportReason; label: string }[] = [
   { value: "OTHER", label: "Something else" },
 ];
 
-const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person" };
+const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person", DIRECT_MESSAGE: "message" };
 
 /**
  * Report (E25-S02): a reason and optional details. Content in a club goes to its moderators, people to the platform's
@@ -51,7 +51,7 @@ export function ReportButton({ targetType, targetId, variant = "link" }: { targe
             <DialogHeader>
               <DialogTitle>Report this {what}</DialogTitle>
               <DialogDescription>
-                {targetType === "USER" ? "The platform's admins will look at it." : "The club's moderators will look at it."} They
+                {targetType === "USER" || targetType === "DIRECT_MESSAGE" ? "The platform's admins will look at it." : "The club's moderators will look at it."} They
                 won't tell anyone who reported it.
               </DialogDescription>
             </DialogHeader>

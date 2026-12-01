@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { BlockedContent } from "@/features/profiles";
+import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDateTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -137,6 +138,11 @@ function MessageRow({ message, conversationId, mine, canEdit }: {
         ) : (
           <div className="flex items-start gap-2">
             <p className="min-w-0 flex-1 text-sm whitespace-pre-wrap break-words">{message.body}</p>
+            {!mine && (
+              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+                <ReportButton targetType="DIRECT_MESSAGE" targetId={String(message.id)} variant="icon" />
+              </span>
+            )}
             {mine && (
               <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                 {canEdit && (

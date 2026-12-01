@@ -31,6 +31,12 @@ const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: b
     ],
   },
   {
+    title: "Messages",
+    types: [
+      { type: "NEW_DIRECT_MESSAGE", label: "Someone sends me a direct message" },
+    ],
+  },
+  {
     title: "Friends",
     types: [
       { type: "FRIEND_REQUEST_RECEIVED", label: "Someone sends me a friend request" },
