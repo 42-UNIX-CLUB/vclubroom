@@ -39,6 +39,10 @@ class ApiScopesTests {
         assertThat(ApiScopes.required("GET", "/api/me/friends")).isEmpty();                           // E26: from the app only
         assertThat(ApiScopes.required("POST", "/api/me/friend-requests")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/users/" + java.util.UUID.randomUUID() + "/friendship")).isEmpty();
+        assertThat(ApiScopes.required("GET", "/api/conversations")).isEmpty();                         // E27: private, app only
+        assertThat(ApiScopes.required("POST", "/api/conversations/" + java.util.UUID.randomUUID() + "/messages")).isEmpty();
+        assertThat(ApiScopes.required("DELETE", "/api/conversation-messages/7")).isEmpty();
+        assertThat(ApiScopes.required("PUT", "/api/me/messaging")).isEmpty();
         assertThat(ApiScopes.required("GET", "/api/users/by-login/ada/profile")).contains("profile:read");
         assertThat(ApiScopes.required("GET", "/api/brand-new")).isEmpty();        // until it is given an area
     }
