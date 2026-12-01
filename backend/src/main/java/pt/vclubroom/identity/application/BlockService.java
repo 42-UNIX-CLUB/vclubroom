@@ -5,11 +5,13 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.identity.events.UserBlocked;
 import pt.vclubroom.identity.persistence.UserRepository;
 import pt.vclubroom.shared.error.InvalidRequestException;
 import pt.vclubroom.shared.error.NotFoundException;
@@ -24,12 +26,15 @@ public class BlockService implements Blocks {
     private final JdbcTemplate jdbc;
     private final UserRepository users;
     private final UserDirectoryService directory;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    BlockService(JdbcTemplate jdbc, UserRepository users, UserDirectoryService directory, Clock clock) {
+    BlockService(JdbcTemplate jdbc, UserRepository users, UserDirectoryService directory, ApplicationEventPublisher events,
+                 Clock clock) {
         this.jdbc = jdbc;
         this.users = users;
         this.directory = directory;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -42,8 +47,11 @@ public class BlockService implements Blocks {
         if (!users.existsById(userId)) {
             throw new NotFoundException("USER_NOT_FOUND", "User not found");
         }
-        jdbc.update("insert into identity.blocks (blocker_id, blocked_id, created_at) values (?, ?, ?) on conflict do nothing",
+        int inserted = jdbc.update("insert into identity.blocks (blocker_id, blocked_id, created_at) values (?, ?, ?) on conflict do nothing",
             me, userId, Timestamp.from(clock.instant()));
+        if (inserted > 0) {
+            events.publishEvent(new UserBlocked(me, userId));   // friendships and friend requests end (E26)
+        }
     }
 
     @Transactional

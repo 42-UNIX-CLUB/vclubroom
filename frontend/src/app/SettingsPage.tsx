@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useLocation } from "react-router";
 import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
+import { FriendsPanel } from "@/features/friends";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
 import { BioForm, BlockedPeople } from "@/features/profiles";
@@ -25,6 +26,10 @@ export function SettingsPage() {
             <BioForm login={me.login} />
           </section>
         )}
+        <section id="friends" aria-labelledby="friends-heading" className="space-y-3">
+          <h2 id="friends-heading" className="text-lg font-semibold">Friends</h2>
+          <FriendsPanel />
+        </section>
         <section id="blocked" aria-labelledby="blocked-heading" className="space-y-3">
           <h2 id="blocked-heading" className="text-lg font-semibold">Blocked people</h2>
           <BlockedPeople />
