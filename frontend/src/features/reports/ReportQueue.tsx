@@ -17,7 +17,7 @@ export function ReportQueue({ reports, isPending }: { reports: Report[] | undefi
   if (isPending) return <Skeleton className="h-32" />;
   if (!reports?.length) return <EmptyState icon={FlagIcon} title="No open reports" description="When someone reports something, it shows up here." />;
   const act = (reportId: string, handled: boolean) => decide.mutate({ reportId, handled }, {
-    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told." : "Dismissed."),
+    onSuccess: () => toast.success(handled ? "Marked handled. The reporter is told it was dealt with." : "Dismissed. The reporter is told it was dealt with."),
     onError: (error) => toast.error(error.message),
   });
   return (
