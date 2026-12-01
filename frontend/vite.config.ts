@@ -17,6 +17,7 @@ export default defineConfig({
      "/oauth2": { target: backend },
      "/login/oauth2": { target: backend },
      "/.well-known/oauth-authorization-server": { target: backend },
+     "/.well-known/openid-configuration": { target: backend },
      "/ical": { target: backend },
      "/v3/api-docs": { target: backend },
      "/swagger-ui": { target: backend },

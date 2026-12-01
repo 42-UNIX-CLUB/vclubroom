@@ -1,6 +1,10 @@
 package pt.vclubroom.identity.infrastructure.oauth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -9,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -16,7 +21,11 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.jackson2.SecurityJackson2Modules;
+import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationConsentService;
@@ -26,6 +35,8 @@ import org.springframework.security.oauth2.server.authorization.client.Registere
 import org.springframework.security.oauth2.server.authorization.config.annotation.web.configurers.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.oauth2.server.authorization.jackson2.OAuth2AuthorizationServerJackson2Module;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
+import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
+import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -38,7 +49,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  * Spring Authorization Server (E20-S04, E20-S05): apps send people to /oauth2/authorize, people log in to the app as
  * usual and consent on /oauth/consent (the SPA, answering through ConsentAnswerFilter), then apps exchange the code at
  * /oauth2/token. Its stores are in
- * PostgreSQL, so every backend instance shares them.
+ * PostgreSQL, so every backend instance shares them. With a signing key configured (E28-S01), it's also an OpenID
+ * Connect provider: discovery at /.well-known/openid-configuration, RS256 ID tokens, the JWKS at /oauth2/jwks.
  */
 @Configuration
 class OAuthServerConfig {
@@ -71,6 +83,38 @@ class OAuthServerConfig {
     }
 
     @Bean
+    OidcSigningKeys oidcSigningKeys(@Value("${app.oidc.signing-key:}") String key, @Value("${app.oidc.next-signing-key:}") String next) {
+        return OidcSigningKeys.from(key, next);
+    }
+
+    /** The JWKS (E28-S01): the current key and the next one. Without a configured key, Spring Boot's own throwaway key. */
+    @Bean
+    @Conditional(OidcKeyConfigured.class)
+    JWKSource<SecurityContext> oidcJwkSource(OidcSigningKeys keys) {
+        return new ImmutableJWKSet<>(new JWKSet(List.copyOf(keys.published())));
+    }
+
+    /** ID tokens are signed with the current key only (with two keys in the JWKS, the choice would be ambiguous). */
+    @Bean
+    @Conditional(OidcKeyConfigured.class)
+    JwtEncoder oidcJwtEncoder(OidcSigningKeys keys) {
+        return new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(keys.current().orElseThrow())));
+    }
+
+    /**
+     * auth_time waits for re-authentication (E28-S04): UC.OS requires admin changes within 15 minutes of it, and without
+     * honouring prompt=login an admin would loop. Spring Authorization Server would otherwise send its session's time.
+     */
+    @Bean
+    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims() {
+        return context -> {
+            if (OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {
+                context.getClaims().claims(claims -> claims.remove("auth_time"));
+            }
+        };
+    }
+
+    @Bean
     AuthorizationServerSettings authorizationServerSettings(@Value("${app.public-url}") String publicUrl) {
         return AuthorizationServerSettings.builder().issuer(publicUrl).build();
     }
@@ -81,12 +125,17 @@ class OAuthServerConfig {
      */
     @Bean
     @Order(0)
-    SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json)
-        throws Exception {
+    SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json,
+                                                       OidcSigningKeys keys) throws Exception {
         OAuth2AuthorizationServerConfigurer server = OAuth2AuthorizationServerConfigurer.authorizationServer();
         http
             .securityMatcher(server.getEndpointsMatcher())
-            .with(server, s -> s.authorizationEndpoint(endpoint -> endpoint.consentPage("/oauth/consent")))
+            .with(server, s -> {
+                s.authorizationEndpoint(endpoint -> endpoint.consentPage("/oauth/consent"));
+                if (keys.enabled()) {
+                    s.oidc(Customizer.withDefaults());                   // E28-S01
+                }
+            })
             .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
             .securityContext(ctx -> ctx.securityContextRepository(sessions))
             .requestCache(cache -> cache.requestCache(new NullRequestCache()))

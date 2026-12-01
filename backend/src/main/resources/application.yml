@@ -134,6 +134,9 @@ springdoc:
 
 app:
   public-url: ${APP_PUBLIC_URL:http://localhost:5173}
+  oidc:                                # E28-S01: OpenID Connect for first-party platforms (off without a key)
+    signing-key: ${APP_OIDC_SIGNING_KEY:}            # PKCS#8 PEM (\n allowed) or a file path
+    next-signing-key: ${APP_OIDC_NEXT_SIGNING_KEY:}  # published in the JWKS before switching to it
   release-notes:
     file: ${RELEASE_NOTES_FILE:../deploy/release-notes/changelog.json}   # written by deploy.sh (E19-S03); none: no changelog
   two-factor:
