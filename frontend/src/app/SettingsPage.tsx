@@ -3,6 +3,7 @@ import { useLocation } from "react-router";
 import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
 import { MessagingSettingsForm } from "@/features/conversations";
+import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
@@ -30,6 +31,7 @@ export function SettingsPage() {
         <section id="friends" aria-labelledby="friends-heading" className="space-y-3">
           <h2 id="friends-heading" className="text-lg font-semibold">Friends</h2>
           <FriendsPanel />
+          <ActivitySharingForm />
         </section>
         <section id="messaging" aria-labelledby="messaging-heading" className="space-y-3">
           <h2 id="messaging-heading" className="text-lg font-semibold">Messaging</h2>

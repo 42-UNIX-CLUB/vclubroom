@@ -1,0 +1,76 @@
+import { CalendarIcon, MessageSquareTextIcon, NewspaperIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
+import { Link } from "react-router";
+import { formatDateTime } from "@/shared/lib/dates";
+import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { PageHeader } from "@/shared/ui/PageHeader";
+import { PersonLink } from "@/shared/ui/PersonLink";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useFeed, type FeedItem } from "./api";
+
+const ICONS = {
+  POSTED: MessageSquareTextIcon,
+  SCHEDULED_EVENT: CalendarIcon,
+  JOINED_CLUB: UserPlusIcon,
+  NEW_CLUB: SparklesIcon,
+} as const;
+
+/** What the card says happened, before the club's name. */
+function verb(item: FeedItem) {
+  switch (item.kind) {
+    case "POSTED": return "posted in";
+    case "SCHEDULED_EVENT": return "scheduled an event in";
+    case "JOINED_CLUB": return "joined";
+    default: return "started a new club:";
+  }
+}
+
+function FeedCard({ item }: { item: FeedItem }) {
+  const Icon = ICONS[item.kind ?? "POSTED"];
+  const name = item.actor?.displayName ?? item.actor?.login ?? "Someone";
+  const hasTitle = (item.kind === "POSTED" || item.kind === "SCHEDULED_EVENT") && item.title;
+  return (
+    <li className="flex gap-3 p-4">
+      <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm">
+          <PersonLink login={item.actor?.login} name={name} className="font-medium" />{" "}
+          {verb(item)}{" "}
+          <Link to={`/clubs/${item.clubSlug}/about`} className="font-medium hover:underline">{item.clubName}</Link>
+          {item.friend && <span className="ml-2 text-xs text-muted-foreground">· friend</span>}
+        </p>
+        {hasTitle && (
+          <Link to={item.link ?? "#"} className="block font-medium break-words hover:underline">{item.title}</Link>
+        )}
+        {item.kind === "POSTED" && item.excerpt && <p className="line-clamp-2 text-sm text-muted-foreground break-words">{item.excerpt}</p>}
+        <p className="text-xs text-muted-foreground"><time dateTime={item.at}>{item.at ? formatDateTime(item.at) : ""}</time></p>
+      </div>
+    </li>
+  );
+}
+
+/** /feed (E30-S02): what's new in my clubs, new clubs, and what my friends share, newest first. */
+export function FeedPage() {
+  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useFeed();
+  const items = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
+  return (
+    <>
+      <PageHeader title="Feed" description="New posts and events in your clubs, new clubs, and what your friends are up to." />
+      {isPending ? <Skeleton className="h-40 max-w-2xl" /> : items.length === 0 ? (
+        <EmptyState icon={NewspaperIcon} title="Nothing here yet"
+                    description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="underline">Browse clubs</Link></>} />
+      ) : (
+        <div className="max-w-2xl space-y-4">
+          <ul aria-label="Feed" className="divide-y rounded-xl border">
+            {items.map((item) => <FeedCard key={item.id} item={item} />)}
+          </ul>
+          {hasNextPage && (
+            <Button variant="outline" onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+              {isFetchingNextPage ? "Loading…" : "Load more"}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

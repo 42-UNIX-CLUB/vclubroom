@@ -1,0 +1,191 @@
+package pt.vclubroom.social;
+
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.api.JoinPolicy;
+import pt.vclubroom.club.application.ClubService;
+import pt.vclubroom.club.application.CreateClubCommand;
+import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.shared.security.Actor;
+
+/**
+ * My feed (E30-S02): my clubs' posts, new clubs, friends' shared activity in public spaces; never my own, nothing across
+ * a block, each item once; pages of 30.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class FeedIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    ClubService clubs;
+
+    @Autowired
+    ClubRepository clubRepository;
+
+    @Autowired
+    ClubAuthorization authorization;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private User person(String name) {
+        String login = "feed-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+    }
+
+    private ResultActions as(User who, MockHttpServletRequestBuilder request, String json) throws Exception {
+        return mvc.perform(request.with(user(who.id(), false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private void befriend(User a, User b) throws Exception {
+        as(a, post("/api/me/friend-requests"), "{\"userId\":\"" + b.id() + "\"}").andExpect(status().isOk());
+        as(b, post("/api/me/friend-requests"), "{\"userId\":\"" + a.id() + "\"}").andExpect(jsonPath("$.status").value("FRIENDS"));
+    }
+
+    /** An OPEN club founded by founder, with its first forum channel (in its public General space). */
+    private String[] club(User founder, String name) throws Exception {
+        UUID id = clubs.requestCreation(new Actor(founder.id(), false),
+            new CreateClubCommand(name + " " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), id);
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
+        tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", id).with(user(founder.id(), false))).andReturn().getResponse().getContentAsString();
+        return new String[] {id.toString(), JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'FORUM')].id").getFirst()};
+    }
+
+    private void join(User who, String clubId) throws Exception {
+        as(who, post("/api/clubs/{id}/join", clubId), "{}").andExpect(status().isCreated());
+    }
+
+    private void publish(User who, String forum, String title) throws Exception {
+        as(who, post("/api/channels/{id}/posts", forum), "{\"title\":\"" + title + "\",\"body\":\"…\"}").andExpect(status().isCreated());
+    }
+
+    private ResultActions feed(User who) throws Exception {
+        return mvc.perform(get("/api/me/feed").with(user(who.id(), false)));
+    }
+
+    @Test
+    void myClubsNewClubsAndFriendsSharedActivityButNotMyOwn() throws Exception {
+        User me = person("Me");
+        User friend = person("Fran Friend");
+        User stranger = person("Stan Stranger");
+        befriend(me, friend);
+        String[] mine = club(me, "My club");
+        String[] theirs = club(stranger, "Their club");
+        join(stranger, mine[0]);
+        publish(stranger, mine[1], "In my club");                         // my club: shown
+        publish(me, mine[1], "My own");                                   // never
+        join(friend, theirs[0]);                                          // a friend joined a club: shown
+        publish(friend, theirs[1], "Friend in public");                   // a friend, public space: shown
+        publish(stranger, theirs[1], "Stranger elsewhere");               // not my club, not a friend: not shown
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me)
+            .andExpect(jsonPath("$.items[*].title", hasItem("In my club")))
+            .andExpect(jsonPath("$.items[*].title", hasItem("Friend in public")))
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(1)))
+            .andExpect(jsonPath("$.items[?(@.kind == 'NEW_CLUB' && @.clubId == '" + theirs[0] + "')]", hasSize(1))));
+        feed(me)
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("My own"))))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Stranger elsewhere"))))
+            .andExpect(jsonPath("$.items[?(@.title == 'Friend in public')].friend").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath("$.items[?(@.title == 'In my club')].link", hasItem(org.hamcrest.Matchers.startsWith("/posts/"))));
+
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":false}").andExpect(status().isOk());
+        feed(me).andExpect(jsonPath("$.items[*].title", not(hasItem("Friend in public"))))
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
+    }
+
+    @Test
+    void nothingAcrossABlockEitherWay() throws Exception {
+        User me = person("Me");
+        User pest = person("Pest");
+        User other = person("Other");
+        String[] mine = club(me, "Blocks club");
+        join(pest, mine[0]);
+        join(other, mine[0]);
+        publish(pest, mine[1], "From the pest");
+        publish(other, mine[1], "From the other");
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me).andExpect(jsonPath("$.items[*].title", hasItem("From the pest"))));
+
+        as(me, put("/api/me/blocks/{id}", pest.id()), "").andExpect(status().isNoContent());
+        as(other, put("/api/me/blocks/{id}", me.id()), "").andExpect(status().isNoContent());
+        feed(me).andExpect(jsonPath("$.items[*].title", not(hasItem("From the pest"))))           // I blocked them
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("From the other"))));             // they blocked me
+    }
+
+    /** Its items sit a day ahead, newer than anything other tests create, and it pages from there. */
+    @Test
+    void itPagesBackThirtyAtATime() throws Exception {
+        User me = person("Me");
+        String[] club = club(person("Founder"), "Paging club");
+        Instant base = Instant.now().plus(Duration.ofDays(1));
+        for (int i = 0; i < 35; i++) {                                   // 35 "new club" items, one second apart, Paged 0 newest
+            jdbc.update("""
+                insert into social.activities (id, kind, actor_id, club_id, target_id, title, at)
+                values (?, 'NEW_CLUB', ?, ?::uuid, ?, ?, ?)""",
+                UUID.randomUUID(), UUID.randomUUID(), club[0], UUID.randomUUID(), "Paged " + i,
+                java.sql.Timestamp.from(base.minusSeconds(i)));
+        }
+        try {
+            pageThrough(me, base);
+        } finally {                                                      // future items would top every later feed
+            jdbc.update("delete from social.activities where club_id = ?::uuid and title like 'Paged %'", club[0]);
+        }
+    }
+
+    private void pageThrough(User me, Instant base) throws Exception {
+        String first = mvc.perform(get("/api/me/feed").param("before", base.plusSeconds(1).toString()).with(user(me.id(), false)))
+            .andExpect(jsonPath("$.items", hasSize(30)))
+            .andExpect(jsonPath("$.items[0].title").value("Paged 0"))
+            .andExpect(jsonPath("$.items[29].title").value("Paged 29"))
+            .andReturn().getResponse().getContentAsString();
+        String next = JsonPath.read(first, "$.nextBefore");
+        mvc.perform(get("/api/me/feed").param("before", next).with(user(me.id(), false)))
+            .andExpect(jsonPath("$.items[0].title").value("Paged 30"))
+            .andExpect(jsonPath("$.items[4].title").value("Paged 34"))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Paged 29"))));
+    }
+}
