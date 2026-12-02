@@ -14,6 +14,7 @@ const WHY_NOT: Record<string, string> = {
   USED_UP: "This invite link has been used as many times as it allows. Ask whoever sent it for a new one.",
   REVOKED: "This invite link was turned off.",
   CLUB_NOT_ACTIVE: "This club isn't accepting members right now.",
+  REMOVED: "You were removed from this club, so an invite link can't bring you back. You can ask to join from its page.",
 };
 
 /** /invite/:token (E07-S05): the club the link is for, and Join. Signing in comes first (RequireAuth brings people back). */

@@ -103,7 +103,9 @@ public class InviteLinkService {
         InviteLink link = find(token, false);
         ClubSnapshot club = clubs.require(link.clubId());
         Instant now = clock.instant();
-        String state = club.isActive() ? link.stateAt(now).name() : "CLUB_NOT_ACTIVE";
+        String state = !club.isActive() ? "CLUB_NOT_ACTIVE"
+            : link.stateAt(now) == InviteLink.State.ACTIVE && removed(club.id(), actor.userId()) ? "REMOVED"
+            : link.stateAt(now).name();
         return new InviteLinkPreview(club.id(), club.slug(), club.name(), state, link.expiresAt(),
             memberships.existsActive(club.id(), actor.userId()));
     }
@@ -127,11 +129,21 @@ public class InviteLinkService {
             case REVOKED -> throw new BusinessRuleException("INVITE_LINK_REVOKED", "This invite link was turned off.");
             case ACTIVE -> { }
         }
+        if (removed(club.id(), actor.userId())) {
+            throw new BusinessRuleException("INVITE_LINK_AFTER_REMOVAL",
+                "You were removed from this club, so an invite link can't bring you back. You can ask to join instead.");
+        }
         joinRequests.findPending(club.id(), actor.userId()).ifPresent(r -> r.cancel(now));
         Membership membership = admission.admit(club.id(), actor.userId(), "INVITE_LINK", now);
         link.countUse();
         links.recordUse(link.id(), actor.userId(), now);
         return membership.id();
+    }
+
+    /** Whether their latest membership of the club ended in a removal (#376: there's no ban, so this is the guard). */
+    private boolean removed(UUID clubId, UUID userId) {
+        return memberships.findStatusesLatestFirst(clubId, userId).stream().findFirst()
+            .map(status -> status == pt.vclubroom.membership.domain.MembershipStatus.REMOVED).orElse(false);
     }
 
     private InviteLink find(String token, boolean forUpdate) {

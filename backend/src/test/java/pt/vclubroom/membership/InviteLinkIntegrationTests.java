@@ -149,6 +149,22 @@ class InviteLinkIntegrationTests {
         send(get("/api/invite-links/{token}", "not-a-real-token"), ada, "")
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("INVITE_LINK_NOT_FOUND"));
         assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
+        send(get("/api/clubs/{id}/invite-links", clubId), founder, "")                        // #376: revoked stays listed
+            .andExpect(jsonPath("$[?(@.state == 'REVOKED')]", org.hamcrest.Matchers.hasSize(1)));
+    }
+
+    /** #376: there's no ban, so a link must not undo a removal; the removed person can still ask to join. */
+    @Test
+    void someoneRemovedCantComeBackThroughALink() throws Exception {
+        String token = create("{\"expiresInHours\":24}");
+        UUID ada = person();
+        send(post("/api/invite-links/{token}/join", token), ada, "").andExpect(status().isOk());
+        send(delete("/api/clubs/{id}/members/{userId}", clubId, ada), founder, "").andExpect(status().isNoContent());
+
+        send(get("/api/invite-links/{token}", token), ada, "").andExpect(jsonPath("$.state").value("REMOVED"));
+        send(post("/api/invite-links/{token}/join", token), ada, "")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INVITE_LINK_AFTER_REMOVAL"));
+        assertThat(authorization.isActiveMember(clubId, ada)).isFalse();
     }
 
     @Test

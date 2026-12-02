@@ -27,6 +27,12 @@ public interface MembershipRepository extends JpaRepository<Membership, UUID> {
            """)
     boolean existsActive(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
 
+    /** Their memberships of the club, the latest first (#376: an invite link doesn't undo a removal). */
+    @Query("""
+           select m.status from Membership m where m.clubId = :clubId and m.userId = :userId order by m.joinedAt desc
+           """)
+    List<pt.vclubroom.membership.domain.MembershipStatus> findStatusesLatestFirst(@Param("clubId") UUID clubId, @Param("userId") UUID userId);
+
     @Query("""
            select m from Membership m join m.roleIds r
            where m.clubId = :clubId and r = :roleId
