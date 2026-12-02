@@ -28,7 +28,7 @@ class EveryEndpointHasAScopeIntegrationTests {
     private static final Set<String> NOT_FOR_TOKENS_PREFIXES = Set.of("/api/admin/", "/api/auth/", "/api/me/password",
         "/api/me/two-factor", "/api/me/blocks", "/api/me/friends", "/api/me/friend-requests", "/api/conversations",
         "/api/conversation-messages", "/api/me/messaging", "/api/users/{userId}/can-message",
-        "/api/users/{userId}/friendship", "/api/me/tokens", "/api/me/apps", "/api/me/authorized-apps", "/api/oauth/");
+        "/api/users/{userId}/friendship", "/api/me/activity-sharing", "/api/me/feed", "/api/me/tokens", "/api/me/apps", "/api/me/authorized-apps", "/api/oauth/");
 
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
