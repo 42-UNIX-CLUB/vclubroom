@@ -13,4 +13,7 @@ public interface Blocks {
 
     /** Everyone by has blocked: for counts that skip them, such as unread badges. */
     java.util.Set<UUID> blockedBy(UUID by);
+
+    /** Everyone who has blocked who: their activity is hidden from who too (E30). */
+    java.util.Set<UUID> blockersOf(UUID who);
 }

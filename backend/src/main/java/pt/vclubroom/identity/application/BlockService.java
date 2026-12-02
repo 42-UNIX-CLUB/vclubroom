@@ -86,6 +86,12 @@ public class BlockService implements Blocks {
 
     @Override
     @Transactional(readOnly = true)
+    public java.util.Set<UUID> blockersOf(UUID who) {
+        return java.util.Set.copyOf(jdbc.queryForList("select blocker_id from identity.blocks where blocked_id = ?", UUID.class, who));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean eitherBlocked(UUID a, UUID b) {
         return hasBlocked(a, b) || hasBlocked(b, a);
     }

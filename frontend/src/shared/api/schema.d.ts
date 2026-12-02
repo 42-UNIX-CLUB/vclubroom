@@ -73,6 +73,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/activity-sharing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getActivitySharing"];
+        put: operations["changeActivitySharing"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/messaging": {
         parameters: {
             query?: never;
@@ -2467,6 +2499,33 @@ export interface components {
             defaultInApp?: boolean;
             defaultEmail?: boolean;
         };
+        ActivitySharing: {
+            shareWithFriends?: boolean;
+        };
+        FeedItem: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            kind?: "JOINED_CLUB" | "POSTED" | "SCHEDULED_EVENT" | "NEW_CLUB";
+            actor?: components["schemas"]["UserSummary"];
+            /** Format: uuid */
+            clubId?: string;
+            clubSlug?: string;
+            clubName?: string;
+            /** Format: uuid */
+            targetId?: string;
+            title?: string;
+            excerpt?: string;
+            link?: string;
+            /** Format: date-time */
+            at?: string;
+            friend?: boolean;
+        };
+        FeedPage: {
+            items?: components["schemas"]["FeedItem"][];
+            /** Format: date-time */
+            nextBefore?: string;
+        };
         MessagingSettings: {
             fromClubMembers?: boolean;
         };
@@ -3769,6 +3828,72 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    getActivitySharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivitySharing"];
+                };
+            };
+        };
+    };
+    changeActivitySharing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ActivitySharing"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivitySharing"];
+                };
+            };
+        };
+    };
+    myFeed: {
+        parameters: {
+            query?: {
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FeedPage"];
                 };
             };
         };
