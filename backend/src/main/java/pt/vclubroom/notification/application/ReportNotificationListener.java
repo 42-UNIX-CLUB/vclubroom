@@ -13,7 +13,6 @@ import pt.vclubroom.membership.api.ClubPermission;
 import pt.vclubroom.notification.domain.NotificationType;
 import pt.vclubroom.report.events.ReportFiled;
 import pt.vclubroom.report.events.ReportHandled;
-import pt.vclubroom.shared.error.NotFoundException;
 import pt.vclubroom.shared.security.Actor;
 import pt.vclubroom.space.api.SpaceAccessPolicy;
 
@@ -55,13 +54,11 @@ class ReportNotificationListener {
         if (e.channelId() == null) {
             return holders;
         }
-        return holders.stream().filter(id -> {
-            try {
-                return access.forChannel(e.channelId(), new Actor(id, false)).canRead();
-            } catch (NotFoundException gone) {
-                return false;
-            }
-        }).collect(Collectors.toSet());
+        if (!access.channelExists(e.channelId())) {                    // gone: nobody can read it (checked without an
+            return Set.of();                                            // exception, which would spoil the transaction)
+        }
+        return holders.stream().filter(id -> access.forChannel(e.channelId(), new Actor(id, false)).canRead())
+            .collect(Collectors.toSet());
     }
 
     @ApplicationModuleListener

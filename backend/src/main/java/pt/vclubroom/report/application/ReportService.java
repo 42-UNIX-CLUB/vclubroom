@@ -117,7 +117,8 @@ public class ReportService {
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
         UUID clubId = (UUID) row.get("club_id");
         boolean allowed = clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
-            && resolve((String) row.get("target_type"), (String) row.get("target_id")).map(t -> canRead(actor, t)).orElse(true);
+            && resolve((String) row.get("target_type"), (String) row.get("target_id"))
+                .map(t -> channelGone(t, actor) || canRead(actor, t)).orElse(true);           // gone with its channel: decidable
         if (!allowed) {
             throw new ForbiddenException("PERMISSION_DENIED", "You can't handle this report.");
         }
@@ -152,11 +153,15 @@ public class ReportService {
         if (target.channelId() == null) {
             return true;
         }
-        try {
-            return access.forChannel(target.channelId(), actor).canRead();
-        } catch (NotFoundException e) {
-            return false;
+        if (!access.channelExists(target.channelId())) {
+            return false;                                               // gone: nobody reads it (and no exception here)
         }
+        return access.forChannel(target.channelId(), actor).canRead();
+    }
+
+    /** Whether the content's channel no longer exists (checked without an exception, so the transaction stays usable). */
+    private boolean channelGone(Target target, Actor actor) {
+        return target.channelId() != null && !access.channelExists(target.channelId());
     }
 
     /** viewer null: an admin's queue (people only); otherwise only what the viewer may read. */
@@ -166,7 +171,11 @@ public class ReportService {
             String type = (String) r.get("target_type");
             String targetId = (String) r.get("target_id");
             Target t = resolve(type, targetId).orElse(new Target(null, null, null, null, null, null, true));
-            if (viewer != null && t.channelId() != null && !canRead(viewer, t)) {
+            if (viewer != null && t.channelId() != null && channelGone(t, viewer)) {
+                // #376: its channel was deleted. Shown as gone (nothing of the content is left to leak), not hidden,
+                // so moderators can close it.
+                t = new Target(t.clubId(), t.channelId(), t.conversationId(), t.authorId(), null, null, true);
+            } else if (viewer != null && t.channelId() != null && !canRead(viewer, t)) {
                 return null;
             }
             return new ReportView((UUID) r.get("id"), type, targetId, (UUID) r.get("club_id"),
