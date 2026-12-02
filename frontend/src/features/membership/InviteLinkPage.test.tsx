@@ -41,6 +41,13 @@ describe("InviteLinkPage", () => {
     expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
   });
 
+  it("tells a removed member the link can't bring them back, and points to a normal request (#376)", async () => {
+    renderPage({ ...base, state: "REMOVED" });
+    expect(await screen.findByText(/You were removed from this club/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Join/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "About the club" })).toBeTruthy();
+  });
+
   it("sends members straight to the club", async () => {
     renderPage({ ...base, state: "ACTIVE", alreadyMember: true });
     expect(await screen.findByRole("link", { name: "Open the club" })).toBeTruthy();

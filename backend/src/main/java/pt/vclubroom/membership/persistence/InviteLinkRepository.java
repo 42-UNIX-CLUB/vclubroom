@@ -21,9 +21,13 @@ public interface InviteLinkRepository extends JpaRepository<InviteLink, UUID> {
     @Query("select l from InviteLink l where l.tokenHash = :hash")
     Optional<InviteLink> findByTokenHashForUpdate(@Param("hash") String hash);
 
-    /** Not revoked, newest first: expired and used-up ones stay listed for 30 days, so the club sees what happened. */
+    /**
+     * Newest first: working links, and expired, used-up or revoked ones for 30 days after (#376: revoked too, with their
+     * use count), so the club sees what happened.
+     */
     @Query("""
-        select l from InviteLink l where l.clubId = :clubId and l.revokedAt is null and l.expiresAt > :since
+        select l from InviteLink l where l.clubId = :clubId
+          and ((l.revokedAt is null and l.expiresAt > :since) or l.revokedAt > :since)
         order by l.createdAt desc""")
     List<InviteLink> findListed(@Param("clubId") UUID clubId, @Param("since") Instant since);
 
