@@ -28,6 +28,19 @@ class DefaultSpaceProvisioner {
             return;                                                        // already processed
         }
         Instant now = clock.instant();
+        if (event.official()) {                                            // the community club (E30-S03)
+            String[][] spacesToCreate = {
+                {"General", "Talk about anything with everyone on Virtual Clubroom"},
+                {"Introductions", "New here? Say hello"},
+                {"Help", "Questions about Virtual Clubroom and its clubs"}};
+            for (int i = 0; i < spacesToCreate.length; i++) {
+                Space space = Space.create(event.clubId(), spacesToCreate[i][0], spacesToCreate[i][1], i,
+                    AccessRule.publicRule(), AccessRule.publicRule(), now);      // anyone signed in reads and posts
+                space.addChannel(ChannelType.FORUM, "Posts", now);
+                spaces.save(space);
+            }
+            return;
+        }
         Space general = Space.create(event.clubId(), "General", "Everything about " + event.name(), 0,
             AccessRule.publicRule(), AccessRule.clubMembers(), now);
         general.addChannel(ChannelType.FORUM, "Posts", now);

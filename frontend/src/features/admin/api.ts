@@ -217,3 +217,22 @@ export function useOps() {
     refetchInterval: 30_000,
   });
 }
+
+/** The community club (E30-S03), or null before an admin creates it. */
+export function useCommunityClub() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "community"],
+    queryFn: async () => ((await api.GET("/api/admin/community")).data ?? null) as AdminClub | null,
+  });
+}
+
+export function useCreateCommunityClub() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await api.POST("/api/admin/community")).data as AdminClub,
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+      queryClient.invalidateQueries({ queryKey: ["public"] }),
+    ]),
+  });
+}

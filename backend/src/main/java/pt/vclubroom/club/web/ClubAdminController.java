@@ -45,6 +45,19 @@ class ClubAdminController {
             result.page(), result.size(), result.totalElements());
     }
 
+    /** E30-S03: the community club, or 204 before it's created. */
+    @GetMapping("/community")
+    org.springframework.http.ResponseEntity<ClubResponse> community() {
+        return clubs.community().map(ClubResponse::from).map(org.springframework.http.ResponseEntity::ok)
+            .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/community")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
+    ClubResponse createCommunity(@AuthenticationPrincipal AuthenticatedUser me) {
+        return ClubResponse.from(clubs.createCommunity(me.actor()));
+    }
+
     @PostMapping("/clubs/{clubId}/approve")
     ClubResponse approve(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
         return ClubResponse.from(clubs.approve(me.actor(), clubId));

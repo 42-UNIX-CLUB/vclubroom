@@ -48,6 +48,10 @@ public interface ClubCardRepository extends JpaRepository<ClubCard, UUID> {
                          @Param("at") Instant at);
 
     @Modifying
+    @Query(value = "update discovery.club_cards set official = true where club_id = :clubId", nativeQuery = true)
+    void markOfficial(@Param("clubId") UUID clubId);
+
+    @Modifying
     @Query(value = "update discovery.club_cards set member_count = :count where club_id = :clubId", nativeQuery = true)
     void setMemberCount(@Param("clubId") UUID clubId, @Param("count") int count);
 

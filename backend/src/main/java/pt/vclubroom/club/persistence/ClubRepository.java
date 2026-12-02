@@ -30,4 +30,7 @@ public interface ClubRepository extends JpaRepository<Club, UUID> {
     List<Club> findByFounderIdAndStatusInOrderByCreatedAtDesc(UUID founderId, Collection<ClubStatus> statuses);
 
     List<Club> findByIdIn(Collection<UUID> ids);
+
+    /** E30-S03: the community club, if created. */
+    java.util.Optional<Club> findByOfficialTrue();
 }

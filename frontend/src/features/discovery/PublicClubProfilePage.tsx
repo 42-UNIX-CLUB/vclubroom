@@ -11,6 +11,7 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Markdown } from "@/shared/ui/Markdown";
+import { Badge } from "@/shared/ui/badge";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type PublicClub, usePublicClub } from "./api";
 
@@ -49,6 +50,7 @@ export function PublicClubProfilePage() {
           <div className="min-w-0 flex-1 space-y-1 pt-3">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-2xl font-semibold tracking-tight">{club.name}</h1>
+              {club.official && <Badge variant="secondary">Official</Badge>}
               {club.status === "ARCHIVED" && <StatusBadge status={club.status as ClubStatus} />}
             </div>
             {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}

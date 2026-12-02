@@ -17,4 +17,7 @@ public interface ClubCatalog {
 
     /** @throws pt.vclubroom.shared.error.NotFoundException when the club does not exist */
     ClubSnapshot require(UUID clubId);
+
+    /** The community club (E30-S03), once an admin has created it. */
+    Optional<UUID> officialClubId();
 }

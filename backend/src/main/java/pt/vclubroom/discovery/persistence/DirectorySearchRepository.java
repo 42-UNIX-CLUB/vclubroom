@@ -16,7 +16,7 @@ public class DirectorySearchRepository {
 
     public record ClubCardRow(UUID clubId, String slug, String name, String tagline, String category,
                               String avatarUrl, String status, String joinPolicy, int memberCount,
-                              Instant lastActivityAt, Instant foundedAt) { }
+                              Instant lastActivityAt, Instant foundedAt, boolean official) { }
 
     public record Criteria(String q, String category, String tag, List<String> statuses, String sort,
                            int page, int size) { }
@@ -45,15 +45,15 @@ public class DirectorySearchRepository {
             extra.add("tag");
         }
         String orderBy = switch (c.sort() == null ? "active" : c.sort()) {
-            case "new" -> " order by founded_at desc nulls last";
-            case "members" -> " order by member_count desc, name";
-            case "name" -> " order by name";
-            default -> " order by last_activity_at desc nulls last, member_count desc";
+            case "new" -> " order by official desc, founded_at desc nulls last";     // the community club first (E30-S03)
+            case "members" -> " order by official desc, member_count desc, name";
+            case "name" -> " order by official desc, name";
+            default -> " order by official desc, last_activity_at desc nulls last, member_count desc";
         };
 
         var itemsQuery = jdbc.sql("""
                 select club_id, slug, name, tagline, category, avatar_url, status, join_policy, member_count,
-                       last_activity_at, founded_at
+                       last_activity_at, founded_at, official
                 from discovery.club_cards""" + where + orderBy + " limit :limit offset :offset")
             .param("statuses", c.statuses())
             .param("limit", c.size())

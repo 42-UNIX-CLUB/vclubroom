@@ -54,6 +54,9 @@ class ClubCardProjector {
     @ApplicationModuleListener
     void on(ClubApproved e) {
         cards.upsertFoundedAt(e.clubId(), e.slug(), e.name(), e.occurredAt());
+        if (e.official()) {
+            cards.markOfficial(e.clubId());                                      // E30-S03
+        }
     }
 
     /** Recounted, never incremented: a repeated event cannot make the count drift. */

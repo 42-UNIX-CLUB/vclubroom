@@ -52,6 +52,11 @@ class ClubCatalogService implements ClubCatalog {
         return findById(clubId).orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
     }
 
+    @Override
+    public Optional<UUID> officialClubId() {
+        return clubs.findByOfficialTrue().map(Club::id);
+    }
+
     private static ClubSnapshot snapshot(Club c) {
         return new ClubSnapshot(c.id(), c.slug(), c.name(), c.status(), c.joinPolicy(), c.currentEra());
     }

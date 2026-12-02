@@ -56,6 +56,9 @@ public class ClubCard {
     @Column(name = "founded_at")
     private Instant foundedAt;
 
+    /** E30-S03: the community club. */
+    private boolean official;
+
     @Column(name = "last_activity_at")
     private Instant lastActivityAt;
 
@@ -78,4 +81,5 @@ public class ClubCard {
     public int memberCount() { return memberCount; }
     public Instant foundedAt() { return foundedAt; }
     public Instant lastActivityAt() { return lastActivityAt; }
+    public boolean official() { return official; }
 }

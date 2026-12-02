@@ -1,5 +1,6 @@
 import { UsersIcon } from "lucide-react";
 import { Link } from "react-router";
+import { Badge } from "@/shared/ui/badge";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import type { ClubCardData } from "./api";
@@ -19,6 +20,7 @@ export function ClubCard({ club }: { club: ClubCardData }) {
           <h3 className="truncate font-medium group-hover:text-primary">{club.name}</h3>
           <p className="text-xs text-muted-foreground">{club.category}</p>
         </div>
+        {club.official && <Badge variant="secondary">Official</Badge>}
         {club.status === "ARCHIVED" && <StatusBadge status="ARCHIVED" />}
       </div>
       <p className="line-clamp-2 text-sm text-muted-foreground">{club.tagline || "No tagline yet."}</p>

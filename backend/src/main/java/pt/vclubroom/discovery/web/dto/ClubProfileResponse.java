@@ -9,11 +9,11 @@ import pt.vclubroom.discovery.domain.ClubCard;
 public record ClubProfileResponse(UUID clubId, String slug, String name, String tagline, String description,
                                   String category, List<String> tags, String avatarUrl, String bannerUrl,
                                   String status, String joinPolicy, int currentEra, int memberCount,
-                                  Instant foundedAt, Instant lastActivityAt) {
+                                  Instant foundedAt, Instant lastActivityAt, boolean official) {
 
     public static ClubProfileResponse from(ClubCard c) {
         return new ClubProfileResponse(c.clubId(), c.slug(), c.name(), c.tagline(), c.description(), c.category(),
             c.tags(), c.avatarUrl(), c.bannerUrl(), c.status(), c.joinPolicy(), c.currentEra(), c.memberCount(),
-            c.foundedAt(), c.lastActivityAt());
+            c.foundedAt(), c.lastActivityAt(), c.official());
     }
 }

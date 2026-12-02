@@ -26,7 +26,8 @@ import pt.vclubroom.space.api.SpaceAccessPolicy;
 /**
  * My feed (E30-S02), newest first, as the owner decided: posts and events in my clubs that I can read; new clubs; and
  * my friends' activity when they share it (joining a club; posting or creating an event in a public space). Nothing of
- * my own, nothing by people I blocked or who blocked me, each item once.
+ * my own, nothing by people I blocked or who blocked me, each item once. The community club's posts reach
+ * everyone (E30-S03).
  */
 @Service
 public class FeedService {
@@ -40,6 +41,7 @@ public class FeedService {
         where a.at < :before and a.actor_id <> :me
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
+               or (a.kind = 'POSTED' and a.club_id = :community)
                or a.kind = 'NEW_CLUB'
                or a.actor_id = any(cast(:friends as uuid[])))
         order by a.at desc, a.id
@@ -78,6 +80,7 @@ public class FeedService {
         hidden.addAll(blocks.blockersOf(me));
         Actor viewer = new Actor(me, false);
         Actor anyone = new Actor(new UUID(0, 0), false);                // signed in, member of nothing: what's public
+        UUID community = clubs.officialClubId().orElse(new UUID(0, 0));   // its posts reach everyone (E30-S03)
 
         List<FeedItem> items = new ArrayList<>();
         Instant cursor = before == null ? clock.instant() : before;
@@ -85,7 +88,7 @@ public class FeedService {
         while (items.size() < PAGE && more) {                           // a few rounds at most: most rows pass
             List<Row> rows = jdbc.query(CANDIDATES, new MapSqlParameterSource("before", Timestamp.from(cursor)).addValue("me", me)
                     .addValue("hidden", array(hidden)).addValue("clubs", array(myClubs)).addValue("friends", array(sharingFriends))
-                    .addValue("limit", PAGE * READ_AHEAD),
+                    .addValue("community", community).addValue("limit", PAGE * READ_AHEAD),
                 (rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getObject("actor_id", UUID.class),
                     rs.getObject("club_id", UUID.class), rs.getObject("space_id", UUID.class), rs.getObject("target_id", UUID.class),
                     rs.getString("title"), rs.getString("excerpt"), rs.getTimestamp("at").toInstant()));
@@ -105,7 +108,8 @@ public class FeedService {
                 boolean shown = switch (row.kind()) {
                     case "NEW_CLUB" -> true;
                     case "JOINED_CLUB" -> friend;
-                    default -> (mine && readable.contains(row.spaceId())) || (friend && open.contains(row.spaceId()));
+                    default -> ((mine || ("POSTED".equals(row.kind()) && row.clubId().equals(community))) && readable.contains(row.spaceId()))
+                        || (friend && open.contains(row.spaceId()));
                 };
                 ClubSnapshot club = clubById.get(row.clubId());
                 if (shown && club != null && items.size() < PAGE) {

@@ -77,6 +77,33 @@ public class ClubService {
         return assembler.toDetails(club);
     }
 
+    /**
+     * E30-S03: an admin creates the community club, once: active at once, open, with the admin as its owner. Space
+     * gives it public spaces anyone signed in can read and post in; discovery pins it first with a badge.
+     */
+    @Transactional
+    public ClubDetails createCommunity(Actor actor) {
+        requireAdmin(actor);
+        if (clubs.findByOfficialTrue().isPresent()) {
+            throw new BusinessRuleException("COMMUNITY_EXISTS", "The community club already exists.");
+        }
+        Instant now = clock.instant();
+        Club club = Club.community(uniqueSlug(Slug.fromName("Community")), "Community",
+            "Everyone's place on Virtual Clubroom", "Meet people from every club: introduce yourself, ask for help, share ideas.",
+            actor.userId(), now);
+        clubs.save(club);
+        events.publishEvent(new ClubApproved(club.id(), club.slug(), club.name(), club.founderId(),
+            actor.userId(), club.currentEra(), now, true));
+        events.publishEvent(profileUpdated(club, now));
+        return assembler.toDetails(club);
+    }
+
+    /** The community club's slug, or empty before an admin creates it. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<ClubDetails> community() {
+        return clubs.findByOfficialTrue().map(assembler::toDetails);
+    }
+
     /** PENDING_APPROVAL → REJECTED (final). The reason is shown to the founder in "My requests". */
     @Transactional
     public ClubDetails reject(Actor actor, UUID clubId, String reason) {

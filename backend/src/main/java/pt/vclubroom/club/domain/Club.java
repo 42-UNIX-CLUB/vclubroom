@@ -72,6 +72,10 @@ public class Club {
     @Column(name = "current_era", nullable = false)
     private int currentEra;
 
+    /** E30-S03: the platform's own community club; at most one (a unique index). */
+    @Column(nullable = false)
+    private boolean official;
+
     @Column(name = "review_note")
     private String reviewNote;
 
@@ -116,6 +120,22 @@ public class Club {
         c.createdAt = now.truncatedTo(ChronoUnit.MICROS);
         c.updatedAt = c.createdAt;
         return c;
+    }
+
+    /**
+     * E30-S03: the community club, created by an admin and active at once: an open club, its first era started, the
+     * admin as its founder (membership makes them its owner).
+     */
+    public static Club community(Slug slug, String name, String tagline, String description, UUID adminId, Instant now) {
+        Club c = requestCreation(slug, name, tagline, description, "Social", List.of("community"), adminId, now);
+        c.joinPolicy = JoinPolicy.OPEN;
+        c.official = true;
+        c.approve(adminId, now);
+        return c;
+    }
+
+    public boolean official() {
+        return official;
     }
 
     public void approve(UUID adminId, Instant now) {
