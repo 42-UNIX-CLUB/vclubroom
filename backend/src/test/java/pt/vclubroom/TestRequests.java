@@ -28,7 +28,13 @@ public final class TestRequests {
     public static RequestPostProcessor xsrf(MockMvc mvc) throws Exception {
         String token = mvc.perform(get("/api/auth/csrf")).andReturn().getResponse().getCookie("XSRF-TOKEN").getValue();
         return request -> {
-            request.setCookies(new Cookie("XSRF-TOKEN", token));
+            // Added to the request's other cookies (a SESSION cookie, say), not in their place.
+            java.util.List<Cookie> cookies = new java.util.ArrayList<>();
+            if (request.getCookies() != null) {
+                java.util.Arrays.stream(request.getCookies()).filter(c -> !"XSRF-TOKEN".equals(c.getName())).forEach(cookies::add);
+            }
+            cookies.add(new Cookie("XSRF-TOKEN", token));
+            request.setCookies(cookies.toArray(Cookie[]::new));
             request.addHeader("X-XSRF-TOKEN", token);
             return request;
         };

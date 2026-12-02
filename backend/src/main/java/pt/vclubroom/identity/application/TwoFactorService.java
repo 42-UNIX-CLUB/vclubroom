@@ -12,12 +12,15 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import pt.vclubroom.identity.domain.RecoveryCode;
 import pt.vclubroom.identity.domain.Totp;
 import pt.vclubroom.identity.domain.TwoFactor;
 import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.events.TwoFactorLockedOutRepeatedly;
 import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.identity.persistence.RecoveryCodeRepository;
 import pt.vclubroom.identity.persistence.TwoFactorRepository;
@@ -45,15 +48,27 @@ public class TwoFactorService {
     private final UserRepository users;
     private final TwoFactorCipher cipher;
     private final ApplicationEventPublisher events;
+    private final PasswordEncoder passwords;
+    private final JdbcTemplate jdbc;
     private final Clock clock;
 
+    /** Lockouts of one account within REPEATED_WINDOW that tell admins (#376). */
+    static final int REPEATED_LOCKOUTS = 3;
+    static final Duration REPEATED_WINDOW = Duration.ofHours(24);
+
+    /** How recent a Login with 42 must be to start a setup without a password (accounts that have none). */
+    static final Duration FRESH_SIGN_IN = Duration.ofMinutes(10);
+
     TwoFactorService(TwoFactorRepository twoFactors, RecoveryCodeRepository recoveryCodes, UserRepository users,
-                     TwoFactorCipher cipher, ApplicationEventPublisher events, Clock clock) {
+                     TwoFactorCipher cipher, ApplicationEventPublisher events, PasswordEncoder passwords, JdbcTemplate jdbc,
+                     Clock clock) {
         this.twoFactors = twoFactors;
         this.recoveryCodes = recoveryCodes;
         this.users = users;
         this.cipher = cipher;
         this.events = events;
+        this.passwords = passwords;
+        this.jdbc = jdbc;
         this.clock = clock;
     }
 
@@ -68,6 +83,24 @@ public class TwoFactorService {
     @Transactional(readOnly = true)
     public boolean isOn(UUID userId) {
         return twoFactors.findById(userId).map(TwoFactor::isOn).orElse(false);
+    }
+
+    /**
+     * Starting a setup from the app (#376): someone at an open browser mustn't switch on their own authenticator and
+     * lock the owner out. An account with a password confirms it; one without (Login with 42) needs a sign-in from the
+     * last FRESH_SIGN_IN.
+     */
+    @Transactional
+    public TwoFactorSetup startWithProof(UUID userId, String password, Instant signedInAt) {
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        if (user.passwordHash() != null) {
+            if (password == null || password.isEmpty() || !passwords.matches(password, user.passwordHash())) {
+                throw new InvalidRequestException("PASSWORD_WRONG", "That password isn't right.");
+            }
+        } else if (signedInAt == null || signedInAt.isBefore(clock.instant().minus(FRESH_SIGN_IN))) {
+            throw new ForbiddenException("SIGN_IN_AGAIN", "Sign in again to set up two-factor sign-in: it needs a sign-in from the last 10 minutes.");
+        }
+        return start(userId);
     }
 
     /** A new secret, not on until confirm() gets a code from the app. Starting again replaces an unconfirmed one. */
@@ -170,8 +203,15 @@ public class TwoFactorService {
     /** Counts the wrong code, then refuses: the methods that check codes commit despite WrongCode. */
     private void wrong(TwoFactor t, String errorCode, String message) {
         log.info("Wrong two-factor code for user {} ({})", t.userId(), errorCode);
-        if (t.reject(clock.instant())) {
+        Instant now = clock.instant();
+        if (t.reject(now)) {
             log.warn("Two-factor code checks locked for user {} after {} wrong codes", t.userId(), TwoFactor.MAX_FAILED_ATTEMPTS);
+            jdbc.update("insert into identity.two_factor_lockouts (user_id, locked_at) values (?, ?)", t.userId(), java.sql.Timestamp.from(now));
+            Integer lockouts = jdbc.queryForObject("select count(*) from identity.two_factor_lockouts where user_id = ? and locked_at > ?",
+                Integer.class, t.userId(), java.sql.Timestamp.from(now.minus(REPEATED_WINDOW)));
+            if (lockouts != null && lockouts == REPEATED_LOCKOUTS) {                // once per run of lockouts
+                events.publishEvent(new TwoFactorLockedOutRepeatedly(t.userId(), lockouts, now));
+            }
         }
         throw new WrongCode(errorCode, message);
     }

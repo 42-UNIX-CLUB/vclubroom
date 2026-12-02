@@ -80,6 +80,7 @@ const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: b
     types: [
       { type: "REPORT_RECEIVED", label: "A report comes in for a club I moderate (or for admins)" },
       { type: "REPORT_HANDLED", label: "A report I made is dealt with" },
+      { type: "TWO_FACTOR_LOCKOUTS", label: "An account's two-factor codes keep failing", adminOnly: true },
     ],
   },
 ];

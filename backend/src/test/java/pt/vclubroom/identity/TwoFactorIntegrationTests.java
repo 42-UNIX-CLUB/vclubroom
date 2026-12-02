@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -75,7 +76,7 @@ class TwoFactorIntegrationTests {
 
     /** Starts the setup, returns the secret as the app would read it from the QR code. */
     private byte[] start() throws Exception {
-        String body = send(post("/api/me/two-factor"), "").andExpect(status().isOk())
+        String body = send(post("/api/me/two-factor"), "{\"password\":\"x\"}").andExpect(status().isOk())
             .andExpect(jsonPath("$.otpauthUri").value(startsWith("otpauth://totp/Virtual%20Clubroom:" + me.login() + "?secret=")))
             .andReturn().getResponse().getContentAsString();
         String secret = JsonPath.read(body, "$.secret");
@@ -103,7 +104,7 @@ class TwoFactorIntegrationTests {
         assertThat(recovery).hasSize(10).doesNotHaveDuplicates().allMatch(c -> c.matches("[a-z2-9]{5}-[a-z2-9]{5}"));
         send(get("/api/me/two-factor"), "").andExpect(jsonPath("$.enabled").value(true))
             .andExpect(jsonPath("$.recoveryCodesLeft").value(10));
-        send(post("/api/me/two-factor"), "").andExpect(status().isConflict())
+        send(post("/api/me/two-factor"), "{\"password\":\"x\"}").andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TWO_FACTOR_ALREADY_ON"));
 
         // The secret is stored encrypted, never as the bytes the app holds.
@@ -192,5 +193,62 @@ class TwoFactorIntegrationTests {
             }
         }
         return out.toByteArray();
+    }
+
+    /** #376: starting a setup needs the password (or, without one, a recent sign-in), so an open browser isn't enough. */
+    @Test
+    void startingASetupNeedsThePasswordOrARecentSignIn() throws Exception {
+        send(post("/api/me/two-factor"), "").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+        send(post("/api/me/two-factor"), "{\"password\":\"nope\"}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("PASSWORD_WRONG"));
+
+        String login = "ft-" + UUID.randomUUID().toString().substring(0, 8);
+        User student = users.save(User.registerFromFortyTwo(new pt.vclubroom.identity.domain.FortyTwoProfile(
+            Math.abs(UUID.randomUUID().getMostSignificantBits() % 1_000_000_000L), login, login + "@student.example", "Stu", null,
+            null, null, false, false, List.of(), List.of()), Instant.now(), false));
+        mvc.perform(post("/api/me/two-factor").with(user(student.id(), false)).with(xsrf(mvc)))      // no recorded sign-in
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("SIGN_IN_AGAIN"));
+        mvc.perform(post("/api/me/two-factor").with(user(student.id(), false)).with(xsrf(mvc)).cookie(signedInAt(Instant.now().minusSeconds(3600))))
+            .andExpect(status().isForbidden());                                                   // an hour ago: too old
+        mvc.perform(post("/api/me/two-factor").with(user(student.id(), false)).with(xsrf(mvc)).cookie(signedInAt(Instant.now())))
+            .andExpect(status().isOk());                                                          // just now: fine
+    }
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** #376: the third lockout of an account within a day tells the admins, once. */
+    @Test
+    void aThirdLockoutInADayTellsTheAdmins() throws Exception {
+        String login = "adm-" + UUID.randomUUID().toString().substring(0, 8);
+        User admin = users.save(User.createLocal(login, "Ad Min", login + "@example.test", "{noop}x", PlatformRole.ADMIN, Instant.now()));
+        for (int hoursAgo : new int[] {5, 2}) {                                   // two earlier lockouts today
+            jdbc.update("insert into identity.two_factor_lockouts (user_id, locked_at) values (?, now() - make_interval(hours => ?))",
+                me.id(), hoursAgo);
+        }
+        byte[] secret = start();
+        confirm(secret);
+        for (int i = 0; i < 5; i++) {
+            send(delete("/api/me/two-factor"), "{\"code\":\"" + wrongCode(secret) + "\"}").andExpect(status().isBadRequest());
+        }
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).untilAsserted(() ->
+            mvc.perform(get("/api/notifications").with(user(admin.id(), true)))
+                .andExpect(jsonPath("$.items[?(@.type == 'TWO_FACTOR_LOCKOUTS')]", org.hamcrest.Matchers.hasSize(1)))
+                .andExpect(jsonPath("$.items[?(@.type == 'TWO_FACTOR_LOCKOUTS')].body",
+                    org.hamcrest.Matchers.hasItem(org.hamcrest.Matchers.containsString("@" + me.login())))));
+    }
+
+    @Autowired
+    @SuppressWarnings("rawtypes")
+    org.springframework.session.SessionRepository sessions;
+
+    /** A browser session (in Redis, as the app keeps them) whose sign-in completed at the given time. */
+    @SuppressWarnings("unchecked")
+    private jakarta.servlet.http.Cookie signedInAt(Instant at) {
+        org.springframework.session.Session session = sessions.createSession();
+        session.setAttribute(pt.vclubroom.identity.infrastructure.security.SecondFactorSessions.AUTH_TIME, at);
+        sessions.save(session);
+        return new jakarta.servlet.http.Cookie("SESSION",
+            java.util.Base64.getEncoder().encodeToString(session.getId().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 }

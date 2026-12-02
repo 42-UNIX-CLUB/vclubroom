@@ -8,7 +8,9 @@ import java.util.Set;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import pt.vclubroom.identity.api.UserDirectory;
 import pt.vclubroom.identity.events.AccessTokenExpiring;
+import pt.vclubroom.identity.events.TwoFactorLockedOutRepeatedly;
 import pt.vclubroom.identity.events.TwoFactorReset;
 import pt.vclubroom.notification.domain.NotificationType;
 
@@ -20,11 +22,14 @@ import pt.vclubroom.notification.domain.NotificationType;
 class IdentityNotificationListener {
 
     private final NotificationDispatcher dispatcher;
+    private final UserDirectory users;
     private final DateTimeFormatter day;
 
     /** Dates in the app's time zone, like the calendar's emails. */
-    IdentityNotificationListener(NotificationDispatcher dispatcher, @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone) {
+    IdentityNotificationListener(NotificationDispatcher dispatcher, UserDirectory users,
+                                 @Value("${app.calendar.display-zone:Europe/Lisbon}") ZoneId zone) {
         this.dispatcher = dispatcher;
+        this.users = users;
         this.day = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH).withZone(zone);
     }
 
@@ -45,5 +50,17 @@ class IdentityNotificationListener {
                 + "ask for this, contact support now. Turn it on again in Settings › Two-factor sign-in.",
             "/settings#security", Map.of(), "TWO_FACTOR_RESET:" + e.userId() + ":" + e.at().toEpochMilli()),
             Set.of(e.userId()));
+    }
+
+    /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
+    @ApplicationModuleListener
+    void on(TwoFactorLockedOutRepeatedly e) {
+        String who = users.findById(e.userId()).map(u -> u.displayName() + " (@" + u.login() + ")").orElse("An account");
+        dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_LOCKOUTS,
+            "Repeated wrong two-factor codes",
+            who + "'s code checks locked " + e.lockouts() + " times in a day: someone may be guessing codes with the "
+                + "password. Check with them, and disable the account in Admin › Users if needed.",
+            "/admin/users", Map.of("userId", e.userId().toString()),
+            "TWO_FACTOR_LOCKOUTS:" + e.userId() + ":" + day.format(e.at())), Set.copyOf(users.adminIds()));
     }
 }
