@@ -70,7 +70,10 @@ public class OAuthAppService {
             .clientName(valid.name())
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
             .redirectUris(uris -> uris.addAll(valid.redirectUris()))
-            .scopes(scopes -> scopes.addAll(ApiScopes.all()))                // people choose among them, at consent
+            .scopes(scopes -> {                                               // people choose among them, at consent
+                scopes.addAll(AuthorizedAppService.APP_SIGN_IN_SCOPES);
+                scopes.addAll(ApiScopes.all());
+            })
             .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(true).build())
             .tokenSettings(TokenSettings.builder()
                 .accessTokenFormat(OAuth2TokenFormat.REFERENCE)

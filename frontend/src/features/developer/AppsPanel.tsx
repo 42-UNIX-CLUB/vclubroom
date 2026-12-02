@@ -35,6 +35,11 @@ export function AppsPanel() {
         Build an app other students sign in to with their Virtual Clubroom account (OAuth 2, authorization code with PKCE).
         It asks them for the scopes it needs, and they can take its access back at any time.
       </p>
+      <p className="text-muted-foreground">
+        To offer “Sign in with Virtual Clubroom”, ask for <code>openid</code> too (OpenID Connect): with PKCE and a
+        nonce, the token response includes an ID token with the person's id, username and name. Discovery:{" "}
+        <code>{window.location.origin}/.well-known/openid-configuration</code>.
+      </p>
       {secret && (
         <div className="space-y-2 rounded-lg border p-3">
           <p className="font-medium">The client secret of “{secret.app?.name}”. Copy it now: it won't be shown again.</p>

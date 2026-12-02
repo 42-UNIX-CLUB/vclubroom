@@ -22,6 +22,9 @@ public class AuthorizedAppService {
     /** Scopes beside the API's areas that people consent to: first-party platforms' sign-in (E28-S03). */
     public static final List<String> FIRST_PARTY_SCOPES = List.of("uc-os:connect");
 
+    /** Sign-in scopes every app may ask for (E31): "openid" gives it an ID token with the standard claims. */
+    public static final List<String> APP_SIGN_IN_SCOPES = List.of("openid");
+
     private final JdbcTemplate jdbc;
 
     AuthorizedAppService(JdbcTemplate jdbc) {
@@ -33,6 +36,9 @@ public class AuthorizedAppService {
     public ConsentRequestView consentRequest(UUID userId, String clientId, String scope) {
         Set<String> asked = new LinkedHashSet<>(known());
         asked.retainAll(Set.of(scope == null ? new String[0] : scope.trim().split("\\s+")));
+        if (asked.stream().anyMatch(FIRST_PARTY_SCOPES::contains)) {
+            asked.removeAll(APP_SIGN_IN_SCOPES);            // a first-party sign-in scope already says it (E28-S03)
+        }
         return jdbc.query("""
                 select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url,
                        coalesce(u.display_name, 'Virtual Clubroom') as display_name,
@@ -87,11 +93,12 @@ public class AuthorizedAppService {
             return List.of();
         }
         Set<String> granted = new LinkedHashSet<>(Arrays.stream(authorities.split(",")).map(a -> a.replaceFirst("^SCOPE_", "")).toList());
-        return known().stream().filter(granted::contains).toList();
+        boolean firstParty = granted.stream().anyMatch(FIRST_PARTY_SCOPES::contains);   // which already says sign-in
+        return known().stream().filter(granted::contains).filter(s -> !(firstParty && APP_SIGN_IN_SCOPES.contains(s))).toList();
     }
 
-    /** What may be shown and consented to: the API's areas, then first-party sign-in scopes ("openid" needs no consent). */
+    /** What may be shown and consented to: apps' sign-in (E31), the API's areas, then first-party sign-in scopes. */
     private static List<String> known() {
-        return java.util.stream.Stream.concat(ApiScopes.all().stream(), FIRST_PARTY_SCOPES.stream()).toList();
+        return java.util.stream.Stream.of(APP_SIGN_IN_SCOPES, ApiScopes.all(), FIRST_PARTY_SCOPES).flatMap(List::stream).toList();
     }
 }
