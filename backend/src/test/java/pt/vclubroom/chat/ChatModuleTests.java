@@ -40,6 +40,9 @@ class ChatModuleTests {
     SpaceAccessPolicy spaceAccess;
 
     @MockitoBean
+    pt.vclubroom.identity.api.Blocks blocks;
+
+    @MockitoBean
     ClubCatalog clubs;                                   // the unread counts' current era (E24-S02)
 
     @MockitoBean

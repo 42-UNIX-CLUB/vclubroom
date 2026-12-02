@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.identity.api.Blocks;
 import pt.vclubroom.realtime.api.RealtimePublisher;
 
 /**
@@ -31,18 +32,30 @@ public class NotificationDispatcher {
         """;
 
     private final JdbcTemplate jdbc;
+    private final Blocks blocks;
     private final PreferenceService preferences;
     private final RealtimePublisher realtime;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    NotificationDispatcher(JdbcTemplate jdbc, PreferenceService preferences, RealtimePublisher realtime,
+    NotificationDispatcher(JdbcTemplate jdbc, Blocks blocks, PreferenceService preferences, RealtimePublisher realtime,
                            ObjectMapper objectMapper, Clock clock) {
         this.jdbc = jdbc;
+        this.blocks = blocks;
         this.preferences = preferences;
         this.realtime = realtime;
         this.objectMapper = objectMapper;
         this.clock = clock;
+    }
+
+    /**
+     * Something someone did (actorId): nobody who blocked them hears of it (E25-S01; blocking is silent, so the actor
+     * isn't told either).
+     */
+    @Transactional
+    public void dispatch(NotificationDraft draft, Collection<UUID> recipients, UUID actorId) {
+        dispatch(draft, actorId == null ? recipients
+            : recipients.stream().filter(recipient -> !blocks.hasBlocked(recipient, actorId)).toList());
     }
 
     /** Joins the listener's transaction. */

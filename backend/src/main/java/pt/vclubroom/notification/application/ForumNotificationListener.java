@@ -34,18 +34,18 @@ class ForumNotificationListener {
         recipients.remove(e.authorId());
         dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_POST, e.title() != null ? e.title() : "New post",
             e.excerpt(), "/posts/" + e.postId(), Map.of("clubId", e.clubId(), "postId", e.postId()),
-            "NEW_POST:" + e.postId()), recipients);
+            "NEW_POST:" + e.postId()), recipients, e.authorId());
     }
 
     @ApplicationModuleListener
     void on(CommentAdded e) {
         if (e.postAuthorId() != null && !e.postAuthorId().equals(e.authorId()) && canRead(e.spaceId(), e.postAuthorId())) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_COMMENT, "New comment on your post", e.excerpt(),
-                "/posts/" + e.postId(), Map.of("postId", e.postId()), "NEW_COMMENT:" + e.commentId()), Set.of(e.postAuthorId()));
+                "/posts/" + e.postId(), Map.of("postId", e.postId()), "NEW_COMMENT:" + e.commentId()), Set.of(e.postAuthorId()), e.authorId());
         }
         if (e.parentAuthorId() != null && !e.parentAuthorId().equals(e.authorId()) && canRead(e.spaceId(), e.parentAuthorId())) {
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_REPLY, "New reply to your comment", e.excerpt(),
-                "/posts/" + e.postId(), Map.of("postId", e.postId()), "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()));
+                "/posts/" + e.postId(), Map.of("postId", e.postId()), "NEW_REPLY:" + e.commentId()), Set.of(e.parentAuthorId()), e.authorId());
         }
     }
 

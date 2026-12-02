@@ -57,6 +57,9 @@ class UnreadMarkersIntegrationTests {
     @Autowired
     JdbcTemplate jdbc;
 
+    @Autowired
+    pt.vclubroom.identity.persistence.UserRepository users;
+
     private final UUID founder = UUID.randomUUID();
     private final UUID member = UUID.randomUUID();
     private final UUID stranger = UUID.randomUUID();
@@ -144,5 +147,39 @@ class UnreadMarkersIntegrationTests {
         send(put("/api/channels/{id}/posts/read", forum), stranger, "").andExpect(status().isForbidden());
         send(put("/api/channels/{id}/messages/read", forum), member, "")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("WRONG_CHANNEL_TYPE"));
+    }
+
+    /**
+     * E25-S01: someone I blocked raises no unread badge for me (others still see it), and what they do in the forum
+     * notifies me no more.
+     */
+    @Test
+    void someoneIBlockedRaisesNoBadgeAndNoNotification() throws Exception {
+        UUID me = account("Blocker");
+        UUID pest = account("Pest");
+        send(post("/api/clubs/{id}/join", clubId), me, "{}").andExpect(status().isCreated());
+        send(post("/api/clubs/{id}/join", clubId), pest, "{}").andExpect(status().isCreated());
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), me, "{\"title\":\"Mine\",\"body\":\"…\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        send(put("/api/channels/{id}/messages/read", chat), me, "").andExpect(status().isNoContent());
+
+        send(post("/api/posts/{id}/comments", postId), pest, "{\"body\":\"before the block\"}").andExpect(status().isCreated());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(me, false)))
+            .andExpect(jsonPath("$.items[?(@.type == 'NEW_COMMENT')]", org.hamcrest.Matchers.hasSize(1))));
+
+        send(put("/api/me/blocks/{id}", pest), me, "").andExpect(status().isNoContent());
+        say(pest, "still here");
+        chatUnread(me).andExpect(jsonPath("$[?(@.channelId == '" + chat + "')].unread").value(0));
+        chatUnread(member).andExpect(jsonPath("$[?(@.channelId == '" + chat + "')].unread").value(1));   // others see it
+        send(post("/api/posts/{id}/comments", postId), pest, "{\"body\":\"after the block\"}").andExpect(status().isCreated());
+        Thread.sleep(1500);                                                  // the listener runs after the commit
+        mvc.perform(get("/api/notifications").with(user(me, false)))
+            .andExpect(jsonPath("$.items[?(@.type == 'NEW_COMMENT')]", org.hamcrest.Matchers.hasSize(1)));
+    }
+
+    private UUID account(String name) {
+        String login = "ub-" + UUID.randomUUID().toString().substring(0, 8);
+        return users.save(pt.vclubroom.identity.domain.User.createLocal(login, name, login + "@example.test", "{noop}x",
+            pt.vclubroom.identity.api.PlatformRole.USER, Instant.now())).id();
     }
 }
