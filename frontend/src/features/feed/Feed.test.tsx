@@ -1,0 +1,65 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { ActivitySharingForm } from "./ActivitySharingForm";
+import { FeedPage } from "./FeedPage";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const ada = { id: "u-ada", login: "ada", displayName: "Ada" };
+const post = { id: "a1", kind: "POSTED", actor: ada, clubId: "c1", clubSlug: "chess", clubName: "Chess Club", targetId: "p1",
+  title: "Openings night", excerpt: "Bring a board", link: "/posts/p1", at: "2026-12-02T10:00:00Z", friend: true };
+const join = { id: "a2", kind: "JOINED_CLUB", actor: ada, clubId: "c2", clubSlug: "go", clubName: "Go Club", targetId: "m1",
+  link: "/clubs/go/about", at: "2026-12-02T09:00:00Z", friend: true };
+
+function renderPage(node: React.ReactNode) {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("FeedPage (E30-S02)", () => {
+  it("shows each item with who, what and where, and loads more before the last", async () => {
+    vi.mocked(api.GET).mockImplementation(((_path: string, init: { params: { query: { before?: string } } }) =>
+      Promise.resolve({ data: init.params.query.before
+        ? { items: [{ ...join, id: "a3", clubName: "Old Club", clubSlug: "old" }], nextBefore: null }
+        : { items: [post, join], nextBefore: "2026-12-02T09:00:00Z" } })) as never);
+    renderPage(<FeedPage />);
+
+    const feed = await screen.findByRole("list", { name: "Feed" });
+    expect(within(feed).getByRole("link", { name: "Openings night" }).getAttribute("href")).toBe("/posts/p1");
+    expect(within(feed).getAllByRole("link", { name: "Profile of Ada" })[0].getAttribute("href")).toBe("/u/ada");
+    expect(within(feed).getByRole("link", { name: "Go Club" }).getAttribute("href")).toBe("/clubs/go/about");
+    expect(within(feed).getByText("Bring a board")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await within(feed).findByRole("link", { name: "Old Club" })).toBeTruthy();
+    expect(api.GET).toHaveBeenLastCalledWith("/api/me/feed", { params: { query: { before: "2026-12-02T09:00:00Z" } } });
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("points to clubs when there's nothing yet", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [], nextBefore: null } } as never);
+    renderPage(<FeedPage />);
+    expect(await screen.findByText("Nothing here yet")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Browse clubs" }).getAttribute("href")).toBe("/clubs");
+  });
+});
+
+describe("ActivitySharingForm (E30-S01)", () => {
+  it("is on by default and saves when turned off", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { shareWithFriends: true } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { shareWithFriends: false } } as never);
+    renderPage(<ActivitySharingForm />);
+    const toggle = await screen.findByRole("switch", { name: "Share my activity with friends" });
+    await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/activity-sharing", { body: { shareWithFriends: false } }));
+  });
+});

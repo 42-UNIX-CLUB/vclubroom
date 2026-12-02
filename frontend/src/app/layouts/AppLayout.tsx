@@ -1,3 +1,4 @@
+import { NewspaperIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
@@ -31,6 +32,12 @@ export function AppLayout() {
             </Link>
             <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Main">
               <NavLink to="/clubs" className={topNavLinkClass}>Clubs</NavLink>
+              {me && (
+                <NavLink to="/feed" aria-label="Feed" className={(state) => cn(topNavLinkClass(state), "inline-flex items-center")}>
+                  <NewspaperIcon aria-hidden="true" className="size-4 sm:hidden" />
+                  <span className="hidden sm:inline">Feed</span>
+                </NavLink>
+              )}
               {me && <NavLink to="/calendar" className={topNavLinkClass}>Calendar</NavLink>}
               {me && <MessagesNavLink className={topNavLinkClass} />}
               {me?.admin && <NavLink to="/admin" className={topNavLinkClass}>Admin</NavLink>}

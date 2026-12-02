@@ -1,0 +1,145 @@
+package pt.vclubroom.social.application;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.club.api.ClubCatalog;
+import pt.vclubroom.club.api.ClubSnapshot;
+import pt.vclubroom.identity.api.Blocks;
+import pt.vclubroom.identity.api.UserDirectory;
+import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.shared.security.Actor;
+import pt.vclubroom.space.api.SpaceAccessPolicy;
+
+/**
+ * My feed (E30-S02), newest first, as the owner decided: posts and events in my clubs that I can read; new clubs; and
+ * my friends' activity when they share it (joining a club; posting or creating an event in a public space). Nothing of
+ * my own, nothing by people I blocked or who blocked me, each item once.
+ */
+@Service
+public class FeedService {
+
+    static final int PAGE = 30;
+    /** Rows read per page before the access filters (some fall out: spaces I can't read). */
+    private static final int READ_AHEAD = 4;
+
+    private static final String CANDIDATES = """
+        select * from social.activities a
+        where a.at < :before and a.actor_id <> :me
+          and not (a.actor_id = any(cast(:hidden as uuid[])))
+          and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
+               or a.kind = 'NEW_CLUB'
+               or a.actor_id = any(cast(:friends as uuid[])))
+        order by a.at desc, a.id
+        limit :limit
+        """;
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final FriendService friends;
+    private final Blocks blocks;
+    private final ClubAuthorization memberships;
+    private final ClubCatalog clubs;
+    private final SpaceAccessPolicy access;
+    private final UserDirectory users;
+    private final Clock clock;
+
+    FeedService(NamedParameterJdbcTemplate jdbc, FriendService friends, Blocks blocks, ClubAuthorization memberships,
+                ClubCatalog clubs, SpaceAccessPolicy access, UserDirectory users, Clock clock) {
+        this.jdbc = jdbc;
+        this.friends = friends;
+        this.blocks = blocks;
+        this.memberships = memberships;
+        this.clubs = clubs;
+        this.access = access;
+        this.users = users;
+        this.clock = clock;
+    }
+
+    private record Row(UUID id, String kind, UUID actorId, UUID clubId, UUID spaceId, UUID targetId, String title,
+                       String excerpt, Instant at) { }
+
+    @Transactional(readOnly = true)
+    public FeedPage feed(UUID me, Instant before) {
+        Set<UUID> myClubs = memberships.clubIdsOf(me);
+        Set<UUID> sharingFriends = sharing(friends.friends(me).stream().map(f -> f.person().id()).collect(Collectors.toSet()));
+        Set<UUID> hidden = new HashSet<>(blocks.blockedBy(me));
+        hidden.addAll(blocks.blockersOf(me));
+        Actor viewer = new Actor(me, false);
+        Actor anyone = new Actor(new UUID(0, 0), false);                // signed in, member of nothing: what's public
+
+        List<FeedItem> items = new ArrayList<>();
+        Instant cursor = before == null ? clock.instant() : before;
+        boolean more = true;
+        while (items.size() < PAGE && more) {                           // a few rounds at most: most rows pass
+            List<Row> rows = jdbc.query(CANDIDATES, new MapSqlParameterSource("before", Timestamp.from(cursor)).addValue("me", me)
+                    .addValue("hidden", array(hidden)).addValue("clubs", array(myClubs)).addValue("friends", array(sharingFriends))
+                    .addValue("limit", PAGE * READ_AHEAD),
+                (rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("kind"), rs.getObject("actor_id", UUID.class),
+                    rs.getObject("club_id", UUID.class), rs.getObject("space_id", UUID.class), rs.getObject("target_id", UUID.class),
+                    rs.getString("title"), rs.getString("excerpt"), rs.getTimestamp("at").toInstant()));
+            more = rows.size() == PAGE * READ_AHEAD;
+            if (rows.isEmpty()) {
+                break;
+            }
+            Set<UUID> spaces = rows.stream().map(Row::spaceId).filter(java.util.Objects::nonNull).collect(Collectors.toSet());
+            Set<UUID> readable = access.filterReadableSpaces(viewer, spaces);
+            Set<UUID> open = access.filterReadableSpaces(anyone, spaces);
+            Map<UUID, ClubSnapshot> clubById = clubs.findByIds(rows.stream().map(Row::clubId).collect(Collectors.toSet()));
+            Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(Row::actorId).collect(Collectors.toSet()));
+            for (Row row : rows) {
+                cursor = row.at();
+                boolean mine = myClubs.contains(row.clubId());
+                boolean friend = sharingFriends.contains(row.actorId());
+                boolean shown = switch (row.kind()) {
+                    case "NEW_CLUB" -> true;
+                    case "JOINED_CLUB" -> friend;
+                    default -> (mine && readable.contains(row.spaceId())) || (friend && open.contains(row.spaceId()));
+                };
+                ClubSnapshot club = clubById.get(row.clubId());
+                if (shown && club != null && items.size() < PAGE) {
+                    items.add(new FeedItem(row.id(), row.kind(), people.get(row.actorId()), club.id(), club.slug(), club.name(),
+                        row.targetId(), row.title(), row.excerpt(), link(row, club), row.at(), friend));
+                }
+            }
+        }
+        Instant next = items.size() == PAGE ? items.getLast().at() : null;
+        return new FeedPage(items, next);
+    }
+
+    /** Friends who share their activity (no row: they do, as decided). */
+    private Set<UUID> sharing(Set<UUID> friendIds) {
+        if (friendIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> off = new HashSet<>(jdbc.queryForList("""
+            select user_id from social.settings where not share_activity and user_id = any(cast(:ids as uuid[]))""",
+            new MapSqlParameterSource("ids", array(friendIds)), UUID.class));
+        Set<UUID> on = new HashSet<>(friendIds);
+        on.removeAll(off);
+        return on;
+    }
+
+    private static String link(Row row, ClubSnapshot club) {
+        return switch (row.kind()) {
+            case "POSTED" -> "/posts/" + row.targetId();
+            case "SCHEDULED_EVENT" -> "/events/" + row.targetId();
+            default -> "/clubs/" + club.slug() + "/about";             // a join, a new club: its public page
+        };
+    }
+
+    private static String array(Set<UUID> ids) {
+        return "{" + ids.stream().map(UUID::toString).collect(Collectors.joining(",")) + "}";
+    }
+}
