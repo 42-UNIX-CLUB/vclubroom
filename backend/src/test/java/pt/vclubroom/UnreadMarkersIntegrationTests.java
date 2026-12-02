@@ -120,6 +120,19 @@ class UnreadMarkersIntegrationTests {
         forumUnread(founder).andExpect(jsonPath("$[?(@.channelId == '" + forum + "')].unread").value(1));   // member's post
     }
 
+    /** #376: leaving marks read up to the last message shown, so one that arrived just then stays unread. */
+    @Test
+    void markingReadStopsAtTheLastMessageShown() throws Exception {
+        say(founder, "seen");
+        long shown = jdbc.queryForObject("select max(id) from chat.messages where channel_id = ?::uuid", Long.class, chat);
+        say(founder, "arrived as I left");
+        send(put("/api/channels/{id}/messages/read", chat), member, "{\"lastSeenMessageId\":" + shown + "}").andExpect(status().isNoContent());
+        chatUnread(member).andExpect(jsonPath("$[?(@.channelId == '" + chat + "')].unread").value(1))
+            .andExpect(jsonPath("$[?(@.channelId == '" + chat + "')].lastReadMessageId").value((int) shown));
+        send(put("/api/channels/{id}/messages/read", chat), member, "").andExpect(status().isNoContent());   // no body: the latest
+        chatUnread(member).andExpect(jsonPath("$[?(@.channelId == '" + chat + "')].unread").value(0));
+    }
+
     @Test
     void countsStopAtAHundredAndPositionsNeverMoveBackwards() throws Exception {
         jdbc.update("""

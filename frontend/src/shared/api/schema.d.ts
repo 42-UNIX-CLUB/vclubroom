@@ -2523,6 +2523,10 @@ export interface components {
         MemberRolesRequest: {
             roleIds: string[];
         };
+        ChatReadUpTo: {
+            /** Format: int64 */
+            lastSeenMessageId?: number;
+        };
         CreateTicketRequest: {
             /** @enum {string} */
             type: "BUG" | "SUGGESTION" | "QUESTION" | "ACCOUNT" | "REPORT" | "ACCESSIBILITY" | "PRIVACY" | "OTHER";
@@ -4068,7 +4072,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ChatReadUpTo"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {

@@ -63,10 +63,14 @@ export function ChatRoom({ channel, readFrom }: {
     if (stoppedAt !== undefined || readFrom === undefined) return;
     setStopped({ channelId, at: readFrom });
   }, [readFrom, stoppedAt, channelId]);
+  // The last message on screen, for marking read when leaving (#376): one arriving just then isn't counted as read.
+  // Kept with its channel: switching chat channels keeps this component mounted.
+  const lastShown = useRef<{ channelId: string; id: number } | undefined>(undefined);
   useEffect(() => {
     if (stoppedAt === undefined || viewingHistory || !channelId) return;
-    markRead(channelId);                                        // opening reads it, and so does leaving
-    return () => markRead(channelId);
+    const shown = () => (lastShown.current?.channelId === channelId ? lastShown.current.id : undefined);
+    markRead({ channelId, lastSeenMessageId: shown() });   // opening reads it, and so does leaving
+    return () => markRead({ channelId, lastSeenMessageId: shown() });
   }, [stoppedAt === undefined, viewingHistory, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
   useChatLive(viewingHistory ? "" : channelId, (message) => {
     if (!mine.current.has(message.clientNonce ?? "")) {
@@ -75,6 +79,8 @@ export function ChatRoom({ channel, readFrom }: {
   });
 
   const messages = [...(data?.pages ?? [])].reverse().flatMap((page) => page.items ?? []);
+  const newest = messages.at(-1)?.id;
+  if (newest !== undefined && !viewingHistory) lastShown.current = { channelId, id: newest };
   const known = new Set(messages.map((m) => m.clientNonce));
   // The first message by someone else after where I stopped (only when I had a position: a first visit has no divider).
   const firstUnreadId = typeof stoppedAt === "number" && !viewingHistory

@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { LockIcon } from "lucide-react";
 import { NavLink } from "react-router";
 import { useChatUnread } from "@/features/chat";
 import { useForumUnread } from "@/features/forum";
+import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { cn } from "@/shared/lib/utils";
 import { useClubSpaces } from "./api";
 import { ChannelIcon } from "./ChannelIcon";
@@ -20,6 +22,21 @@ function UnreadBadge({ count }: { count: number }) {
       {label}
     </span>
   );
+}
+
+/**
+ * #376: a channel's badge moves while I'm elsewhere in the club. Its live topic says something new arrived; the club's
+ * counts are fetched again (they leave out my own posts and messages, and people I blocked).
+ */
+function LiveUnread({ channelId, type, clubId }: { channelId: string; type?: string; clubId: string }) {
+  const queryClient = useQueryClient();
+  const chat = type === "CHAT";
+  useTopic(channelId ? `/topic/channels/${channelId}/${chat ? "messages" : "posts"}` : null, ({ type: event }) => {
+    if (event === "message.created" || event === "post.created") {
+      void queryClient.invalidateQueries({ queryKey: [chat ? "chat-unread" : "forum-unread", clubId] });
+    }
+  });
+  return null;
 }
 
 /** The club's readable spaces and their channels (08-frontend §9.2); 🔒 marks spaces that are not public. */
@@ -51,6 +68,7 @@ export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: s
                       <ChannelIcon type={channel.type} />
                       <span className="min-w-0 flex-1 truncate">{channel.name}</span>
                       {!isActive && <UnreadBadge count={unread.get(channel.id) ?? 0} />}
+                      {!isActive && channel.id && <LiveUnread channelId={channel.id} type={channel.type} clubId={clubId} />}
                     </>
                   )}
                 </NavLink>
