@@ -49,6 +49,9 @@ class ReportIntegrationTests {
     MockMvc mvc;
 
     @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Autowired
     ClubService clubs;
 
     @Autowired
@@ -125,6 +128,24 @@ class ReportIntegrationTests {
         send(get("/api/clubs/{id}/reports", clubId), founder, "").andExpect(jsonPath("$", hasSize(1)));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> send(get("/api/notifications"), founder, "")
             .andExpect(jsonPath("$.items[*].type", hasItem("REPORT_HANDLED"))));
+    }
+
+    /**
+     * #376: a report whose channel no longer exists (only a database change can do that: channels are archived, never
+     * deleted) stays in the moderators' queue as gone, and they can close it.
+     */
+    @Test
+    void aReportWhoseChannelIsGoneStaysListedAsGone() throws Exception {
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Gone soon\",\"body\":\"x\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        String reportId = JsonPath.read(report(founder, "POST", postId).andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        jdbcTemplate.update("delete from space.channels where id = ?::uuid", forum);
+
+        send(get("/api/clubs/{id}/reports", clubId), founder, "")
+            .andExpect(jsonPath("$[?(@.id == '" + reportId + "')].deleted").value(org.hamcrest.Matchers.contains(true)))
+            .andExpect(jsonPath("$[?(@.id == '" + reportId + "')].excerpt").value(org.hamcrest.Matchers.contains((Object) null)));
+        send(post("/api/reports/{id}/dismiss", reportId), founder, "").andExpect(status().isNoContent());
     }
 
     @Test

@@ -11,6 +11,12 @@ public interface SpaceAccessPolicy {
     /** @throws pt.vclubroom.shared.error.NotFoundException CHANNEL_NOT_FOUND */
     ChannelAccess forChannel(UUID channelId, Actor actor);
 
+    /**
+     * Whether the channel exists, without throwing: for callers that must tell "gone" from "not readable" inside their
+     * own transaction (a NotFoundException from forChannel would mark it rollback-only).
+     */
+    boolean channelExists(UUID channelId);
+
     /** @throws pt.vclubroom.shared.error.NotFoundException SPACE_NOT_FOUND */
     SpaceAccess forSpace(UUID spaceId, Actor actor);
 

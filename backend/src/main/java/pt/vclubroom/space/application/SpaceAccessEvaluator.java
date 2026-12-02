@@ -90,6 +90,12 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean channelExists(UUID channelId) {
+        return channels.existsById(channelId);
+    }
+
+    @Override
     public Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type) {
         ClubSnapshot club = clubs.require(clubId);
         Set<UUID> result = new HashSet<>();
