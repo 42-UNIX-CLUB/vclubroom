@@ -23,7 +23,9 @@ it("keeps an admin's new recovery codes on screen when 'me' is refetched before 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><MemoryRouter><RequireAuth>admin console</RequireAuth></MemoryRouter></QueryClientProvider>);
 
-  fireEvent.click(await screen.findByRole("button", { name: "Turn on two-factor sign-in" }));
+  fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "secret" } });   // #376
+  fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+  await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/me/two-factor", { body: { password: "secret" } }));
   fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
   fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
   await screen.findByRole("list", { name: "Recovery codes" });
@@ -36,4 +38,22 @@ it("keeps an admin's new recovery codes on screen when 'me' is refetched before 
 
   fireEvent.click(screen.getByRole("button", { name: "I've saved them" }));
   expect(await screen.findByText("admin console")).toBeTruthy();
+});
+
+it("moves on after 'I've saved them' even while 'me' still says a setup is needed (#376)", async () => {
+  // The refetch of "me" hasn't landed yet when the admin clicks: the gate must not open again on that stale answer.
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me"
+    ? { id: "a1", login: "root", displayName: "Root", provider: "LOCAL", admin: true, twoFactorSetupRequired: true }
+    : { available: true, enabled: false, recoveryCodesLeft: 0 } })) as never);
+  vi.mocked(api.POST).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me/two-factor"
+    ? { otpauthUri: "otpauth://totp/x", secret: "JBSWY3DPEHPK3PXP" } : { recoveryCodes: ["abcde-fghjk"] } })) as never);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><RequireAuth>the consent page</RequireAuth></MemoryRouter></QueryClientProvider>);
+
+  fireEvent.change(await screen.findByLabelText("Your password, to confirm it's you"), { target: { value: "secret" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn on two-factor sign-in" }));
+  fireEvent.change(await screen.findByLabelText("Enter the 6-digit code it shows"), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+  fireEvent.click(await screen.findByRole("button", { name: "I've saved them" }));
+  expect(await screen.findByText("the consent page")).toBeTruthy();
 });

@@ -15,9 +15,10 @@ export function useTwoFactorStatus() {
   });
 }
 
+/** password: the account's own; accounts without one (Login with 42) need a recent sign-in instead (#376). */
 export function useStartTwoFactor() {
   return useMutation({
-    mutationFn: async () => (await api.POST("/api/me/two-factor")).data as TwoFactorSetup,
+    mutationFn: async (password?: string) => (await api.POST("/api/me/two-factor", { body: { password } })).data as TwoFactorSetup,
   });
 }
 

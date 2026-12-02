@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
@@ -15,6 +16,8 @@ import {
   useTurnOffTwoFactor,
   useTwoFactorStatus,
 } from "./twoFactor";
+import { logout } from "./logout";
+import { useMe } from "./useMe";
 
 /**
  * Settings › Security (E23-S01): an authenticator app as a second factor. Turning it on shows a QR code (made in the
@@ -42,19 +45,48 @@ export function TwoFactorPanel({ onCodesSaved }: { onCodesSaved?: () => void } =
   return <StartButton onStarted={setSetup} />;
 }
 
+/**
+ * #376: an account with a password confirms it first, so someone at an open browser can't turn on their own
+ * authenticator. An account without one (Login with 42) needs a recent sign-in, and is offered one.
+ */
 function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void }) {
   const start = useStartTwoFactor();
+  const { data: me } = useMe();
+  const [password, setPassword] = useState("");
+  const [signInAgain, setSignInAgain] = useState(false);
+  const hasPassword = me?.provider === "LOCAL";
+  const run = () => start.mutate(hasPassword ? password : undefined, {
+    onSuccess: onStarted,
+    onError: (error) => {
+      if (error instanceof ApiError && error.code === "SIGN_IN_AGAIN") setSignInAgain(true);
+      else toast.error(error.message);
+    },
+  });
+  async function reauthenticate() {
+    await logout().catch(() => undefined);
+    window.location.assign(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  }
   return (
-    <div className="space-y-3">
+    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
       <p className="text-sm text-muted-foreground">
         Off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
         code from your phone, so a stolen password isn't enough.
       </p>
-      <Button onClick={() => start.mutate(undefined, { onSuccess: onStarted, onError: (error) => toast.error(error.message) })}
-              disabled={start.isPending}>
-        Turn on two-factor sign-in
-      </Button>
-    </div>
+      {hasPassword && (
+        <Field className="max-w-64">
+          <FieldLabel htmlFor="two-factor-password">Your password, to confirm it's you</FieldLabel>
+          <Input id="two-factor-password" type="password" autoComplete="current-password" value={password}
+                 onChange={(event) => setPassword(event.target.value)} />
+        </Field>
+      )}
+      {signInAgain && (
+        <p role="alert" className="text-sm">
+          For your safety, turning this on needs a sign-in from the last 10 minutes.{" "}
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Sign in again</Button>
+        </p>
+      )}
+      <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>
+    </form>
   );
 }
 

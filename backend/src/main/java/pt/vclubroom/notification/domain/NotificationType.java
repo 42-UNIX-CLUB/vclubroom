@@ -25,6 +25,7 @@ public enum NotificationType {
     SUPPORT_TICKET_CLOSED(true, true),
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
+    TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend

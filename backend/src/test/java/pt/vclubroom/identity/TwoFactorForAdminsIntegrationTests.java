@@ -70,7 +70,7 @@ class TwoFactorForAdminsIntegrationTests {
 
     /** Sets up and confirms a second factor through the API; returns the secret. */
     private byte[] setUp(User who) throws Exception {
-        String body = as(who, post("/api/me/two-factor"), "").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String body = as(who, post("/api/me/two-factor"), "{\"password\":\"secret\"}").andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         byte[] secret = base32Decode(com.jayway.jsonpath.JsonPath.read(body, "$.secret"));
         as(who, post("/api/me/two-factor/confirm"), "{\"code\":\"" + Totp.codeAt(secret, Totp.stepAt(Instant.now()) - 1) + "\"}")
             .andExpect(status().isOk());
