@@ -10,8 +10,16 @@ export const AREAS = [
   { id: "media", label: "Uploads", description: "Uploads" },
 ] as const;
 
-/** First-party platforms' sign-in scopes (E28-S03): what they learn about you, with no access to the API. */
+/**
+ * Sign-in scopes, with no access to the API: any app's "openid" (E31-S01), and first-party platforms' own (E28-S03),
+ * which tell them more.
+ */
 const FIRST_PARTY: Record<string, { area: string; description: string; access: string }> = {
+  openid: {
+    area: "Sign-in",
+    access: "know who you are",
+    description: "Your account id, username and name, and how you signed in. Nothing in your clubs or messages.",
+  },
   "uc-os:connect": {
     area: "Sign-in",
     access: "know who you are",
@@ -48,7 +56,7 @@ export function describeScopes(scopes: readonly string[]): string {
       const kinds = ["read", "write"].filter((kind) => scopes.includes(`${area.id}:${kind}`));
       return kinds.length ? [`${area.label}: ${kinds.join(", ")}`] : [];
     }),
-    ...Object.entries(FIRST_PARTY).filter(([id]) => scopes.includes(id)).map(([, about]) => `${about.area}: ${about.access}`),
+    ...Object.entries(FIRST_PARTY).filter(([id]) => !(id === "openid" && scopes.includes("uc-os:connect"))).filter(([id]) => scopes.includes(id)).map(([, about]) => `${about.area}: ${about.access}`),
   ].join(" · ");
 }
 

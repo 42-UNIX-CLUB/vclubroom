@@ -32,6 +32,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
@@ -193,6 +194,71 @@ class OidcIntegrationTests {
         assertThat(claims.getClaim("preferred_username")).isEqualTo(login);
         assertThat(claims.getClaim("ft_active")).isEqualTo(true);                               // a JSON boolean
         assertThat(claims.getStringListClaim("amr")).containsExactly("ext");
+    }
+
+    @Autowired
+    pt.vclubroom.identity.application.OAuthAppService apps;
+
+    /** E31-S01: an app made in Settings › Your apps signs people in after their consent, with the standard claims only. */
+    @Test
+    void anAppSignsPeopleInAfterConsentWithTheStandardClaimsOnly() throws Exception {
+        User owner = users.save(User.createLocal("oidc-" + UUID.randomUUID().toString().substring(0, 8), "Omar",
+            UUID.randomUUID() + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+        User ada = users.save(User.createLocal("oidc-" + UUID.randomUUID().toString().substring(0, 8), "Ada Lovelace",
+            UUID.randomUUID() + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+        var app = apps.register(owner.id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), true);
+        String clientId = app.app().clientId();
+        String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
+
+        // "openid" alone asks for consent too, and the consent page shows it.
+        String consentPage = mvc.perform(appAuthorize(clientId, verifier).cookie(signedIn("pwd")).with(user(ada.id(), false)))
+            .andExpect(status().is3xxRedirection()).andReturn().getResponse().getRedirectedUrl();
+        assertThat(consentPage).contains("/oauth/consent?");
+        mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "openid").with(user(ada.id(), false)))
+            .andExpect(jsonPath("$.scopes[0]").value("openid"));
+        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))
+                .param("scope", "openid").accept(MediaType.APPLICATION_JSON).with(user(ada.id(), false)))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.redirectUri");
+        assertThat(back).startsWith(CALLBACK + "?code=");
+
+        String basic = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
+        String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
+                .param("code", query(back, "code")).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        JWTClaimsSet claims = SignedJWT.parse(JsonPath.read(tokens, "$.id_token")).getJWTClaimsSet();
+        assertThat(claims.getSubject()).isEqualTo(ada.id().toString());
+        assertThat(claims.getClaim("preferred_username")).isEqualTo(ada.login());
+        assertThat(claims.getClaim("name")).isEqualTo("Ada Lovelace");
+        assertThat(claims.getStringListClaim("amr")).containsExactly("pwd");
+        assertThat(claims.getClaims()).doesNotContainKeys("status", "ft_linked", "ft_active", "login");   // first-party only
+
+        // Allowed once, it isn't asked again.
+        String again = mvc.perform(appAuthorize(clientId, verifier).cookie(signedIn("pwd")).with(user(ada.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        assertThat(again).startsWith(CALLBACK + "?code=");
+    }
+
+    /** E31-S01: Cancel on the consent page means no sign-in, even though "openid" needs nothing else. */
+    @Test
+    void cancellingConsentMeansNoSignIn() throws Exception {
+        User owner = users.save(User.createLocal("oidc-" + UUID.randomUUID().toString().substring(0, 8), "Omar",
+            UUID.randomUUID() + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+        User ada = users.save(User.createLocal("oidc-" + UUID.randomUUID().toString().substring(0, 8), "Ada",
+            UUID.randomUUID() + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+        var app = apps.register(owner.id(), new pt.vclubroom.identity.application.AppDetails("Club site", null, null, List.of(CALLBACK)), false);
+        String consentPage = mvc.perform(appAuthorize(app.app().clientId(), UUID.randomUUID() + "-" + UUID.randomUUID())
+                .cookie(signedIn("pwd")).with(user(ada.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        String back = JsonPath.read(mvc.perform(post("/oauth2/authorize").param("client_id", app.app().clientId())
+                .param("state", query(consentPage, "state")).accept(MediaType.APPLICATION_JSON).with(user(ada.id(), false)))
+            .andReturn().getResponse().getContentAsString(), "$.redirectUri");
+        assertThat(back).contains("error=access_denied").doesNotContain("code=");
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder appAuthorize(String clientId, String verifier) throws Exception {
+        return get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+            .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", "n")
+            .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256");
     }
 
     /** The whole flow for one person, signed in as amr says; the verified ID token's claims. */

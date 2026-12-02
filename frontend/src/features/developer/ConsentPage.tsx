@@ -37,7 +37,9 @@ export function ConsentPage() {
 
   const granted = request.granted ?? [];
   const scopes = request.scopes ?? [];
-  const allowed = scopes.filter((s) => granted.includes(s) || !declined.includes(s));
+  // Signing in ("openid") is what the app is for: it isn't optional, Cancel is how to refuse it (E31-S01).
+  const required = (scope: string) => scope === "openid";
+  const allowed = scopes.filter((s) => granted.includes(s) || required(s) || !declined.includes(s));
 
   async function answer(chosen: string[]) {
     setBusy(true);
@@ -72,7 +74,7 @@ export function ConsentPage() {
               const before = granted.includes(scope);
               return (
                 <label key={scope} className="flex items-start gap-2">
-                  <input type="checkbox" className="mt-1" checked={allowed.includes(scope)} disabled={before || busy}
+                  <input type="checkbox" className="mt-1" checked={allowed.includes(scope)} disabled={before || required(scope) || busy}
                          onChange={(e) => setDeclined((d) => (e.target.checked ? d.filter((s) => s !== scope) : [...d, scope]))} />
                   <span>
                     <span className="font-medium">{about?.area}</span>: {about?.access}
