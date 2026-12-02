@@ -156,20 +156,36 @@ class FeedIntegrationTests {
             .andExpect(jsonPath("$.items[*].title", not(hasItem("From the other"))));             // they blocked me
     }
 
+    /** Its items sit a day ahead, newer than anything other tests create, and it pages from there. */
     @Test
     void itPagesBackThirtyAtATime() throws Exception {
         User me = person("Me");
         String[] club = club(person("Founder"), "Paging club");
-        for (int i = 0; i < 35; i++) {                                   // 35 "new club" items, one second apart
+        Instant base = Instant.now().plus(Duration.ofDays(1));
+        for (int i = 0; i < 35; i++) {                                   // 35 "new club" items, one second apart, Paged 0 newest
             jdbc.update("""
                 insert into social.activities (id, kind, actor_id, club_id, target_id, title, at)
-                values (?, 'NEW_CLUB', ?, ?::uuid, ?, ?, now() - make_interval(secs => ?))""",
-                UUID.randomUUID(), UUID.randomUUID(), club[0], UUID.randomUUID(), "Paged " + i, 1000 + i);
+                values (?, 'NEW_CLUB', ?, ?::uuid, ?, ?, ?)""",
+                UUID.randomUUID(), UUID.randomUUID(), club[0], UUID.randomUUID(), "Paged " + i,
+                java.sql.Timestamp.from(base.minusSeconds(i)));
         }
-        String first = feed(me).andExpect(jsonPath("$.items", hasSize(30))).andReturn().getResponse().getContentAsString();
+        try {
+            pageThrough(me, base);
+        } finally {                                                      // future items would top every later feed
+            jdbc.update("delete from social.activities where club_id = ?::uuid and title like 'Paged %'", club[0]);
+        }
+    }
+
+    private void pageThrough(User me, Instant base) throws Exception {
+        String first = mvc.perform(get("/api/me/feed").param("before", base.plusSeconds(1).toString()).with(user(me.id(), false)))
+            .andExpect(jsonPath("$.items", hasSize(30)))
+            .andExpect(jsonPath("$.items[0].title").value("Paged 0"))
+            .andExpect(jsonPath("$.items[29].title").value("Paged 29"))
+            .andReturn().getResponse().getContentAsString();
         String next = JsonPath.read(first, "$.nextBefore");
         mvc.perform(get("/api/me/feed").param("before", next).with(user(me.id(), false)))
-            .andExpect(jsonPath("$.items[*].title", hasItem("Paged 34")))
-            .andExpect(jsonPath("$.items[*].title", not(hasItem("Paged 0"))));
+            .andExpect(jsonPath("$.items[0].title").value("Paged 30"))
+            .andExpect(jsonPath("$.items[4].title").value("Paged 34"))
+            .andExpect(jsonPath("$.items[*].title", not(hasItem("Paged 29"))));
     }
 }
