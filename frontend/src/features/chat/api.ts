@@ -97,12 +97,12 @@ export function useChatUnread(clubId: string) {
   });
 }
 
-/** Opening (and leaving) a chat channel: up to its latest message is read. */
+/** Opening (and leaving) a chat channel: read up to the last message shown (#376), or its latest when none is known yet. */
 export function useMarkChatRead() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (channelId: string) => {
-      await api.PUT("/api/channels/{channelId}/messages/read", { params: { path: { channelId } } });
+    mutationFn: async ({ channelId, lastSeenMessageId }: { channelId: string; lastSeenMessageId?: number }) => {
+      await api.PUT("/api/channels/{channelId}/messages/read", { params: { path: { channelId } }, body: { lastSeenMessageId } });
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["chat-unread"] }),
   });

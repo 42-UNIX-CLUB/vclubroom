@@ -27,7 +27,7 @@ function backend() {
 
 function renderRoom(channel: ChatChannel = { id: "ch2", canWrite: true, currentEra: 1 }, readFrom?: number | null) {
   const router = createMemoryRouter([{ path: "/lounge", element: <ChatRoom channel={channel} readFrom={readFrom} /> }], { initialEntries: ["/lounge"] });
-  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
 }
 
 const bodies = () => within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem").map((li) => li.querySelector("p:last-child")?.textContent);
@@ -145,7 +145,19 @@ describe("ChatRoom", () => {
 
     const divider = await screen.findByRole("separator", { name: "New messages" });
     expect(divider.closest("li")?.textContent).toContain("third");
-    expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read", { params: { path: { channelId: "ch2" } } });
+    expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read",
+      expect.objectContaining({ params: { path: { channelId: "ch2" } } }));
+  });
+
+  it("marks read up to the last message shown when leaving, not past it (#376)", async () => {
+    backend();                                                                   // messages 2 and 3, newest page
+    vi.mocked(api.PUT).mockResolvedValue({} as never);
+    const { unmount } = renderRoom({ id: "ch2", canWrite: true, currentEra: 1 }, 2);
+    await screen.findByText("third");
+    vi.mocked(api.PUT).mockClear();
+    unmount();
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/channels/{channelId}/messages/read",
+      { params: { path: { channelId: "ch2" } }, body: { lastSeenMessageId: 3 } }));
   });
 
   it("shows no divider on a first visit", async () => {

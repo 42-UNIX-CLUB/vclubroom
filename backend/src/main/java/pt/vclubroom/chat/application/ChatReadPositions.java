@@ -42,7 +42,8 @@ public class ChatReadPositions {
 
     private static final String MARK_READ = """
         insert into chat.read_positions (user_id, channel_id, last_read_message_id)
-        values (:user, :channel, (select coalesce(max(id), 0) from chat.messages where channel_id = :channel))
+        values (:user, :channel, (select coalesce(least(cast(:lastSeen as bigint), max(id)), max(id), 0)
+                                  from chat.messages where channel_id = :channel))
         on conflict (user_id, channel_id) do update
             set last_read_message_id = greatest(chat.read_positions.last_read_message_id, excluded.last_read_message_id)
         """;
@@ -62,8 +63,18 @@ public class ChatReadPositions {
     /** Up to the channel's latest message is read. Never moves backwards. */
     @Transactional
     public void markRead(Actor actor, UUID channelId) {
+        markRead(actor, channelId, null);
+    }
+
+    /**
+     * Up to the last message shown (#376), never past the channel's latest; without one, up to the latest. A message
+     * arriving as someone leaves isn't counted as read. Never moves backwards.
+     */
+    @Transactional
+    public void markRead(Actor actor, UUID channelId, Long lastSeenMessageId) {
         access.forChannel(channelId, actor).requireType(ChannelType.CHAT).requireRead();
-        jdbc.update(MARK_READ, new MapSqlParameterSource("user", actor.userId()).addValue("channel", channelId));
+        jdbc.update(MARK_READ, new MapSqlParameterSource("user", actor.userId()).addValue("channel", channelId)
+            .addValue("lastSeen", lastSeenMessageId));
     }
 
     @Transactional(readOnly = true)

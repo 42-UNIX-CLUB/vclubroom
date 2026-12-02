@@ -22,10 +22,14 @@ class ChatReadController {
         this.reads = reads;
     }
 
+    /** lastSeenMessageId: the last message shown (#376); without it, up to the channel's latest. */
+    record ChatReadUpTo(Long lastSeenMessageId) { }
+
     @PutMapping("/api/channels/{channelId}/messages/read")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void markChatChannelRead(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("channelId") UUID channelId) {
-        reads.markRead(me.actor(), channelId);
+    void markChatChannelRead(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("channelId") UUID channelId,
+                             @org.springframework.web.bind.annotation.RequestBody(required = false) ChatReadUpTo body) {
+        reads.markRead(me.actor(), channelId, body == null ? null : body.lastSeenMessageId());
     }
 
     @GetMapping("/api/clubs/{clubId}/chat-unread")
