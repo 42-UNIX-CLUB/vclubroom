@@ -72,6 +72,18 @@ describe("ConsentPage", () => {
     expect(sent().getAll("scope")).toEqual([]);
   });
 
+  it("shows signing in as a fixed line: only Cancel refuses it (E31-S01)", async () => {
+    renderConsent({ ...stats, scopes: ["openid", "profile:read"] }, "client_id=vcr_app_stats&scope=openid%20profile:read&state=st");
+    const signIn = await screen.findByRole("checkbox", { name: /Sign-in/ }, { timeout: 3000 }) as HTMLInputElement;
+    expect(signIn.checked).toBe(true);
+    expect(signIn.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Profile/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(loadPage).toHaveBeenCalled());
+    expect(sent().getAll("scope")).toEqual(["openid"]);
+  });
+
   it("keeps the scopes allowed before", async () => {
     renderConsent({ ...stats, granted: ["profile:read"] });
 

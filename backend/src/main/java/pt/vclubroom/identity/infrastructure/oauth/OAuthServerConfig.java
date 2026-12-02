@@ -116,7 +116,7 @@ class OAuthServerConfig {
      * place of Spring Authorization Server's own session time: when the sign-in completed, after the code step.
      */
     @Bean
-    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims(UserRepository users) {
+    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims(UserRepository users, org.springframework.jdbc.core.JdbcTemplate jdbc) {
         return context -> {
             if (!OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {
                 return;
@@ -137,11 +137,20 @@ class OAuthServerConfig {
             } catch (IllegalArgumentException e) {
                 return;
             }
+            // E31-S01: apps made in Settings › Your apps get the standard claims only; the rest is for first-party platforms.
+            boolean app = Boolean.TRUE.equals(jdbc.queryForObject(
+                "select exists (select 1 from identity.oauth_apps where id = ?)", Boolean.class, context.getRegisteredClient().getId()));
             users.findById(userId).ifPresent(user -> {
+                context.getClaims().claim("preferred_username", user.login());
+                if (user.displayName() != null) {
+                    context.getClaims().claim("name", user.displayName());
+                }
+                if (app) {
+                    return;
+                }
                 boolean linked = user.provider() == AuthProvider.FORTY_TWO;
                 context.getClaims().claim("status", user.status().name().toLowerCase(Locale.ROOT));
                 context.getClaims().claim("ft_linked", linked);
-                context.getClaims().claim("preferred_username", user.login());
                 if (linked) {
                     context.getClaims().claim("login", user.login());
                     if (user.ftActive() != null) {
@@ -174,7 +183,12 @@ class OAuthServerConfig {
         http
             .securityMatcher(server.getEndpointsMatcher())
             .with(server, s -> {
-                s.authorizationEndpoint(endpoint -> endpoint.consentPage("/oauth/consent"));
+                s.authorizationEndpoint(endpoint -> endpoint.consentPage("/oauth/consent")
+                    .authenticationProviders(providers -> providers.forEach(provider -> {
+                        if (provider instanceof org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationProvider codes) {
+                            codes.setAuthorizationConsentRequired(OAuthServerConfig::consentRequired);   // E31-S01
+                        }
+                    })));
                 if (keys.enabled()) {
                     s.oidc(Customizer.withDefaults());                   // E28-S01
                 }
@@ -188,6 +202,18 @@ class OAuthServerConfig {
             .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(OAuthServerConfig::toLogin,
                 new MediaTypeRequestMatcher(MediaType.TEXT_HTML)));
         return http.build();
+    }
+
+    /**
+     * As the authorization server's own rule, except that asking for "openid" alone needs consent too (E31-S01): an app
+     * learns who you are only after you allow it once.
+     */
+    static boolean consentRequired(org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationContext context) {
+        if (!context.getRegisteredClient().getClientSettings().isRequireAuthorizationConsent()) {
+            return false;
+        }
+        var consent = context.getAuthorizationConsent();
+        return consent == null || !consent.getScopes().containsAll(context.getAuthorizationRequest().getScopes());
     }
 
     private static void toLogin(HttpServletRequest request, HttpServletResponse response, AuthenticationException e)

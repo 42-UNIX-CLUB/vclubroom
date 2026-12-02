@@ -20,4 +20,9 @@ describe("token scopes and expiry", () => {
     expect(describeScope("uc-os:connect")?.area).toBe("Sign-in");
     expect(describeScopes(["uc-os:connect", "forum:read"])).toBe("Forum: read · Sign-in: know who you are");
   });
+
+  it("describes any app's sign-in once, also next to a first-party one (E31-S01)", () => {
+    expect(describeScopes(["openid", "forum:read"])).toBe("Forum: read · Sign-in: know who you are");
+    expect(describeScopes(["openid", "uc-os:connect"])).toBe("Sign-in: know who you are");
+  });
 });
