@@ -1,11 +1,13 @@
 import { CalendarIcon, MessageSquareTextIcon, NewspaperIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { CommunityTab } from "@/features/community";
 import { formatDateTime } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { useFeed, type FeedItem } from "./api";
 
 const ICONS = {
@@ -51,11 +53,30 @@ function FeedCard({ item }: { item: FeedItem }) {
 
 /** /feed (E30-S02): what's new in my clubs, new clubs, and what my friends share, newest first. */
 export function FeedPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "community" ? "community" : "for-you";
+  return (
+    <>
+      <PageHeader title="Feed" description={tab === "community"
+        ? "Everyone on Virtual Clubroom: post, reply and meet people beyond your clubs."
+        : "New posts and events in your clubs, new clubs, and what your friends are up to."} />
+      <Tabs value={tab} onValueChange={(value) => setParams(value === "community" ? { tab: "community" } : {}, { replace: true })} className="mb-4">
+        <TabsList>
+          <TabsTrigger value="for-you">For you</TabsTrigger>
+          <TabsTrigger value="community">Community</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {tab === "community" ? <CommunityTab /> : <ForYou />}
+    </>
+  );
+}
+
+/** The For you tab (E30-S02): my clubs, new clubs and my friends' shared activity. */
+function ForYou() {
   const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useFeed();
   const items = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <>
-      <PageHeader title="Feed" description="New posts and events in your clubs, new clubs, and what your friends are up to." />
       {isPending ? <Skeleton className="h-40 max-w-2xl" /> : items.length === 0 ? (
         <EmptyState icon={NewspaperIcon} title="Nothing here yet"
                     description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="underline">Browse clubs</Link></>} />

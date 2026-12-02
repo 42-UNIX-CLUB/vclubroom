@@ -1,0 +1,110 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { CommunityTab } from "./CommunityTab";
+import { CommunityThreadPage } from "./CommunityThreadPage";
+import { CommunityTopicsPage } from "./CommunityTopicsPage";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/features/media", () => ({ MediaPicker: () => null, MediaView: () => null }));
+
+const topics = [
+  { id: "t1", slug: "general", name: "General", description: "Talk about anything" },
+  { id: "t2", slug: "help", name: "Help", description: "Ask away" },
+];
+const ana = { id: "u1", login: "ana", displayName: "Ana" };
+const post = { id: "p1", topic: topics[1], author: ana, body: "How do I join a club?", media: [], replyCount: 2,
+  createdAt: "2026-12-02T10:00:00Z", deleted: false, mine: false };
+
+function renderAt(path: string, element: React.ReactNode, route = path) {
+  render(<QueryClientProvider client={new QueryClient()}>
+    <MemoryRouter initialEntries={[path]}><Routes><Route path={route} element={element} /></Routes></MemoryRouter>
+  </QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("CommunityTab (E32-S01)", () => {
+  it("lists everyone's posts, filters by topic, and posts in the chosen topic", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string, init?: { params?: { query?: { topic?: string } } }) =>
+      Promise.resolve({ data: path === "/api/community/topics" ? topics
+        : { items: init?.params?.query?.topic === "general" ? [] : [post], nextBefore: null } })) as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { id: "p2" } } as never);
+    renderAt("/feed", <CommunityTab />);
+
+    const list = await screen.findByRole("list", { name: "Community posts" });
+    expect(within(list).getByText("How do I join a club?")).toBeTruthy();
+    expect(within(list).getByRole("link", { name: "Replies: 2" }).getAttribute("href")).toBe("/community/posts/p1");
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "Hello everyone" } });
+    expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);    // no topic yet
+    fireEvent.change(screen.getByRole("combobox", { name: "Topic" }), { target: { value: "t1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Post" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts",
+      { body: { body: "Hello everyone", mediaIds: [], topicId: "t1" } }));
+
+    fireEvent.click(screen.getByRole("button", { name: "General" }));
+    expect(await screen.findByText("No posts yet")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Topic" })).toBeNull();                              // the topic is the filter
+    expect(screen.getByText("Talk about anything")).toBeTruthy();
+  });
+
+  it("counts down near 500 characters and refuses more", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) =>
+      Promise.resolve({ data: path === "/api/community/topics" ? topics : { items: [], nextBefore: null } })) as never);
+    renderAt("/feed", <CommunityTab />);
+    fireEvent.click(await screen.findByRole("button", { name: "Help" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a post" }), { target: { value: "x".repeat(501) } });
+    expect(screen.getByText("-1")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Post" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("CommunityThreadPage (E32-S01)", () => {
+  it("shows the post, its replies, and replies in the thread", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { post, replies: [
+      { id: "r1", rootId: "p1", author: { id: "u2", login: "rui", displayName: "Rui" }, body: "Press Join.", media: [], mine: true, deleted: false },
+      { id: "r2", rootId: "p1", deleted: true },
+    ] } } as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { id: "r3" } } as never);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    renderAt("/community/posts/p1", <CommunityThreadPage />, "/community/posts/:postId");
+
+    const replies = await screen.findByRole("list", { name: "Replies" });
+    expect(within(replies).getByText("Press Join.")).toBeTruthy();
+    expect(within(replies).getByText("This was deleted.")).toBeTruthy();
+    fireEvent.click(within(replies).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/posts/{postId}", { params: { path: { postId: "r1" } } }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a reply" }), { target: { value: "Thanks!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/posts", { body: { body: "Thanks!", mediaIds: [], replyTo: "p1" } }));
+  });
+
+  it("says so when the post is gone", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ error: { detail: "This post doesn't exist any more." } } as never);
+    renderAt("/community/posts/x", <CommunityThreadPage />, "/community/posts/:postId");
+    expect(await screen.findByText("Post not found")).toBeTruthy();
+  });
+});
+
+describe("CommunityTopicsPage (E32-S01)", () => {
+  it("adds and archives topics", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: [{ ...topics[0], position: 0, archived: false }] } as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: {} } as never);
+    vi.mocked(api.PATCH).mockResolvedValue({ data: {} } as never);
+    renderAt("/admin/community", <CommunityTopicsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Archive" }));
+    await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/community/topics/{topicId}",
+      { params: { path: { topicId: "t1" } }, body: { archived: true } }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New topic's name" }), { target: { value: "Games" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add topic" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/community/topics", { body: { name: "Games", description: "" } }));
+  });
+});

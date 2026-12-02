@@ -1,0 +1,99 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import type { components } from "@/shared/api/schema";
+
+export type Topic = components["schemas"]["TopicView"];
+export type AdminTopic = components["schemas"]["AdminTopicView"];
+export type CommunityPost = components["schemas"]["CommunityPostView"];
+export type CommunityPage = components["schemas"]["CommunityPage"];
+export type CommunityThread = components["schemas"]["CommunityThread"];
+
+/** Characters and images a community post may have (backend CommunityService). */
+export const MAX_LENGTH = 500;
+export const MAX_IMAGES = 4;
+
+const keys = {
+  all: ["community"] as const,
+  topics: ["community", "topics"] as const,
+  posts: (topic: string) => ["community", "posts", topic] as const,
+  thread: (id: string) => ["community", "thread", id] as const,
+  adminTopics: ["community", "admin-topics"] as const,
+};
+
+export function useTopics() {
+  return useQuery({
+    queryKey: keys.topics,
+    queryFn: async () => (await api.GET("/api/community/topics")).data ?? [],
+  });
+}
+
+/** Posts (not replies), newest first, 30 at a time; topic "" means every topic. */
+export function useCommunityPosts(topic: string) {
+  return useInfiniteQuery({
+    queryKey: keys.posts(topic),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => (await api.GET("/api/community/posts", {
+      params: { query: { ...(topic ? { topic } : {}), ...(pageParam ? { before: pageParam } : {}) } },
+    })).data as CommunityPage,
+    getNextPageParam: (last) => last?.nextBefore ?? undefined,
+  });
+}
+
+export function useCommunityThread(postId: string) {
+  return useQuery({
+    queryKey: keys.thread(postId),
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/community/posts/{postId}", { params: { path: { postId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "This post doesn't exist any more.");
+      return data as CommunityThread;
+    },
+    retry: false,
+  });
+}
+
+export type NewPost = { topicId?: string; body: string; mediaIds: string[]; replyTo?: string };
+
+/** Publish a post or a reply; afterwards the lists and threads are fetched again. */
+export function usePublish() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (post: NewPost) => {
+      const { data, error } = await api.POST("/api/community/posts", { body: post });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't post.");
+      return data as CommunityPost;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+  });
+}
+
+export function useDeletePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (postId: string) => {
+      await api.DELETE("/api/community/posts/{postId}", { params: { path: { postId } } });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+  });
+}
+
+export function useAdminTopics() {
+  return useQuery({
+    queryKey: keys.adminTopics,
+    queryFn: async () => (await api.GET("/api/admin/community/topics")).data ?? [],
+  });
+}
+
+export function useSaveTopic() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (topic: { id?: string; name?: string; description?: string; position?: number; archived?: boolean }) => {
+      const { id, ...body } = topic;
+      const { data, error } = id
+        ? await api.PATCH("/api/admin/community/topics/{topicId}", { params: { path: { topicId: id } }, body })
+        : await api.POST("/api/admin/community/topics", { body });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't save the topic.");
+      return data as AdminTopic;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
+  });
+}

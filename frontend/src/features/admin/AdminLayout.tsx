@@ -10,6 +10,7 @@ const PAGES = [
   { path: "users", label: "Users" },
   { path: "campus-groups", label: "Campus groups" },
   { path: "reports", label: "Reports" },
+  { path: "community", label: "Community" },
 ];
 
 /** Admin console frame (E15-S01): side navigation with the badges of what waits for a decision. */

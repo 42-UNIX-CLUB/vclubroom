@@ -1,0 +1,35 @@
+import { ArrowLeftIcon } from "lucide-react";
+import { Link, useParams } from "react-router";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useCommunityThread } from "./api";
+import { CommunityComposer } from "./CommunityComposer";
+import { CommunityPostCard } from "./CommunityPostCard";
+
+/** /community/posts/:postId (E32-S01): a post, its replies oldest first, and a reply box. */
+export function CommunityThreadPage() {
+  const { postId = "" } = useParams();
+  const { data, isPending, isError, error } = useCommunityThread(postId);
+  usePageTitle("Community post");
+  return (
+    <div className="max-w-2xl space-y-4">
+      <Link to="/feed?tab=community" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <ArrowLeftIcon aria-hidden="true" className="size-4" /> Community
+      </Link>
+      {isPending ? <Skeleton className="h-40" /> : isError || !data?.post ? (
+        <EmptyState title="Post not found" description={error?.message ?? "This post doesn't exist any more."} />
+      ) : (
+        <>
+          <ul aria-label="Post" className="rounded-xl border"><CommunityPostCard post={data.post} linkToThread={false} /></ul>
+          <CommunityComposer replyTo={data.post.id} placeholder="Write a reply…" />
+          {!!data.replies?.length && (
+            <ul aria-label="Replies" className="divide-y rounded-xl border">
+              {data.replies.map((reply) => <CommunityPostCard key={reply.id} post={reply} linkToThread={false} />)}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

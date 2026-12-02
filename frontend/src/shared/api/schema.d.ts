@@ -73,6 +73,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityTopics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityPosts"];
+        put?: never;
+        post: operations["publishCommunityPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["communityThread"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adminCommunityTopics"];
+        put?: never;
+        post: operations["createCommunityTopic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/community/topics/{topicId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["updateCommunityTopic"];
+        trace?: never;
+    };
     "/api/me/activity-sharing": {
         parameters: {
             query?: never;
@@ -2565,6 +2649,65 @@ export interface components {
             myRsvp?: "GOING" | "INTERESTED" | "NOT_GOING";
             canRsvp?: boolean;
         };
+        TopicView: {
+            /** Format: uuid */
+            id?: string;
+            slug?: string;
+            name?: string;
+            description?: string;
+        };
+        AdminTopicView: {
+            /** Format: uuid */
+            id?: string;
+            slug?: string;
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            position?: number;
+            archived?: boolean;
+        };
+        TopicRequest: {
+            name?: string;
+            description?: string;
+            /** Format: int32 */
+            position?: number;
+            archived?: boolean;
+        };
+        NewCommunityPost: {
+            /** Format: uuid */
+            topicId?: string;
+            body?: string;
+            mediaIds?: string[];
+            /** Format: uuid */
+            replyTo?: string;
+        };
+        CommunityPostView: {
+            /** Format: uuid */
+            id?: string;
+            topic?: components["schemas"]["TopicView"];
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
+            media?: components["schemas"]["MediaView"][];
+            /** Format: uuid */
+            rootId?: string;
+            /** Format: uuid */
+            replyToId?: string;
+            /** Format: int32 */
+            replyCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+            deleted?: boolean;
+            mine?: boolean;
+        };
+        CommunityPage: {
+            items?: components["schemas"]["CommunityPostView"][];
+            /** Format: date-time */
+            nextBefore?: string;
+        };
+        CommunityThread: {
+            post?: components["schemas"]["CommunityPostView"];
+            replies?: components["schemas"]["CommunityPostView"][];
+        };
         MediaView: {
             /** Format: uuid */
             id?: string;
@@ -3828,6 +3971,185 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    communityTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TopicView"][];
+                };
+            };
+        };
+    };
+    communityPosts: {
+        parameters: {
+            query?: {
+                topic?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPage"];
+                };
+            };
+        };
+    };
+    publishCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewCommunityPost"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    communityThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityThread"];
+                };
+            };
+        };
+    };
+    deleteCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    adminCommunityTopics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminTopicView"][];
+                };
+            };
+        };
+    };
+    createCommunityTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminTopicView"];
+                };
+            };
+        };
+    };
+    updateCommunityTopic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                topicId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TopicRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminTopicView"];
                 };
             };
         };
