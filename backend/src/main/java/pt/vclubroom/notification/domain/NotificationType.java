@@ -31,8 +31,8 @@ public enum NotificationType {
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
     FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
-    COMMUNITY_CONTENT_REMOVED(true, false),
-    GOAL_DUE_SOON(true, false);                 // E36-S02: an item of a goal you joined is due tomorrow     // E32-S03: a moderator removed your community post or message
+    COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
+    GOAL_DUE_SOON(true, false);                 // E36-S02: an item of a goal you joined is due tomorrow
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;
@@ -58,6 +58,9 @@ public enum NotificationType {
         if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")) return Group.ACCOUNT;
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
+
+    /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
+    public boolean locked() { return this == TWO_FACTOR_RESET; }
 
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */
     public boolean support() { return name().startsWith("SUPPORT_"); }

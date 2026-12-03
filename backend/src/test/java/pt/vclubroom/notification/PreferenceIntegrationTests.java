@@ -41,6 +41,9 @@ import pt.vclubroom.shared.security.Actor;
 class PreferenceIntegrationTests {
 
     @Autowired
+    pt.vclubroom.notification.application.PreferenceService preferenceService;
+
+    @Autowired
     MockMvc mvc;
 
     @Autowired
@@ -66,7 +69,7 @@ class PreferenceIntegrationTests {
         UUID me = person("Erin");
         mvc.perform(get("/api/me/notification-preferences").with(user(me, false)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$", hasSize(NotificationType.values().length)))
+            .andExpect(jsonPath("$", hasSize((int) java.util.Arrays.stream(NotificationType.values()).filter(t -> !t.locked()).count())))
             .andExpect(jsonPath("$[?(@.type == 'CLUB_REJECTED')].inApp").value(true))
             .andExpect(jsonPath("$[?(@.type == 'CLUB_REJECTED')].email").value(true))
             .andExpect(jsonPath("$[?(@.type == 'NEW_POST')].email").value(false))
@@ -129,8 +132,22 @@ class PreferenceIntegrationTests {
             .andExpect(jsonPath("$[?(@.type == 'EVENT_REMINDER')].email", hasItem(false)));
         mvc.perform(get("/api/me/notification-preferences").with(user(me, false)))
             .andExpect(jsonPath("$[?(@.type == 'NEW_DIRECT_MESSAGE')].group", hasItem("MESSAGES")))
-            .andExpect(jsonPath("$[?(@.type == 'TWO_FACTOR_RESET')].group", hasItem("ACCOUNT")));
+            .andExpect(jsonPath("$[?(@.type == 'ACCESS_TOKEN_EXPIRING')].group", hasItem("ACCOUNT")))
+            .andExpect(jsonPath("$[?(@.type == 'TWO_FACTOR_RESET')]", hasSize(0)));                  // not in the form
         mvc.perform(put("/api/me/notification-preferences/groups/NOPE").with(user(me, false)).with(xsrf(mvc))
             .contentType(MediaType.APPLICATION_JSON).content("{\"email\":false}")).andExpect(status().is4xxClientError());
+    }
+
+    /** The notice that an admin reset your second factor is a security alert: no switch turns it off. */
+    @Test
+    void theAccountAreaSwitchLeavesTheTwoFactorResetAlertOn() throws Exception {
+        UUID me = person("Ana");
+        mvc.perform(put("/api/me/notification-preferences/groups/ACCOUNT").with(user(me, false)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"inApp\":false,\"email\":false}"))
+            .andExpect(status().isOk());
+        mvc.perform(put("/api/me/notification-preferences").with(user(me, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+            .content("[{\"type\":\"TWO_FACTOR_RESET\",\"inApp\":false,\"email\":false}]"));
+        assertThat(preferenceService.effective(List.of(me), NotificationType.TWO_FACTOR_RESET).get(me))
+            .isEqualTo(new pt.vclubroom.notification.application.PreferenceService.Effective(true, true));
     }
 }
