@@ -46,9 +46,12 @@ public class CommunityService {
     private final MediaCatalog media;
     private final UserDirectory users;
     private final Blocks blocks;
+    private final pt.vclubroom.social.api.Follows follows;
     private final Clock clock;
 
-    CommunityService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, UserDirectory users, Blocks blocks, Clock clock) {
+    CommunityService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, UserDirectory users, Blocks blocks,
+                     pt.vclubroom.social.api.Follows follows, Clock clock) {
+        this.follows = follows;
         this.jdbc = jdbc;
         this.media = media;
         this.users = users;
@@ -68,12 +71,21 @@ public class CommunityService {
             (rs, n) -> topic(rs));
     }
 
-    /** Posts (not replies), newest first; in one topic when topic is a slug. */
+    /** Posts (not replies), newest first; in one topic when topic is a slug; following: only people I follow (E32-S07). */
     @Transactional(readOnly = true)
     public CommunityPage posts(UUID me, String topic, Instant before) {
+        return posts(me, topic, before, false);
+    }
+
+    @Transactional(readOnly = true)
+    public CommunityPage posts(UUID me, String topic, Instant before, boolean following) {
         var params = new MapSqlParameterSource("before", Timestamp.from(before == null ? clock.instant() : before))
             .addValue("hidden", array(hiddenFrom(me))).addValue("limit", PAGE);
         String where = "root_id is null and deleted_at is null and hidden_at is null and created_at < :before and not (author_id = any(cast(:hidden as uuid[])))";
+        if (following) {
+            where += " and author_id = any(cast(:followed as uuid[]))";
+            params.addValue("followed", array(follows.followeesOf(me)));
+        }
         if (topic != null && !topic.isBlank()) {
             where += " and topic_id = (select id from community.topics where slug = :topic)";
             params.addValue("topic", topic);
@@ -151,6 +163,27 @@ public class CommunityService {
         return views(List.of(find(id)), me).getFirst();
     }
 
+    /**
+     * Adds or removes my reaction (any one emoji, E32-S04), idempotently; answers the post as I see it afterwards. Not on
+     * removed posts or across a block.
+     */
+    @Transactional
+    public CommunityPostView react(UUID me, UUID postId, String emoji, boolean add) {
+        if (!pt.vclubroom.shared.text.Emoji.isSingle(emoji)) {
+            throw new InvalidRequestException("UNKNOWN_REACTION", "A reaction is one emoji.");
+        }
+        Row row = find(postId);
+        if (row.deleted() || row.hidden() || blocks.eitherBlocked(me, row.authorId())) {
+            throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
+        }
+        var params = new MapSqlParameterSource("post", postId).addValue("me", me).addValue("emoji", emoji)
+            .addValue("at", Timestamp.from(clock.instant()));
+        jdbc.update(add
+            ? "insert into community.reactions (post_id, user_id, emoji, created_at) values (:post, :me, :emoji, :at) on conflict do nothing"
+            : "delete from community.reactions where post_id = :post and user_id = :me and emoji = :emoji", params);
+        return views(List.of(find(postId)), me).getFirst();
+    }
+
     /** Authors delete their own posts and replies; a deleted post's replies stay in its thread. */
     @Transactional
     public void delete(UUID me, UUID postId) {
@@ -191,12 +224,25 @@ public class CommunityService {
         Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(Row::authorId).collect(Collectors.toSet()));
         Set<UUID> mediaIds = rows.stream().filter(r -> !r.deleted() && !r.hidden()).flatMap(r -> r.mediaIds().stream()).collect(Collectors.toSet());
         Map<UUID, MediaView> resolved = mediaIds.isEmpty() ? Map.of() : media.resolve(mediaIds);
+        Map<UUID, Map<String, Long>> counts = new java.util.HashMap<>();
+        Map<UUID, List<String>> mine = new java.util.HashMap<>();
+        jdbc.query("""
+            select post_id, emoji, count(*) as n, bool_or(user_id = :me) as mine, min(created_at) as first
+            from community.reactions where post_id in (:ids) group by post_id, emoji order by first""",
+            new MapSqlParameterSource("ids", rows.stream().map(Row::id).toList()).addValue("me", me), rs -> {
+                UUID post = rs.getObject("post_id", UUID.class);
+                counts.computeIfAbsent(post, k -> new LinkedHashMap<>()).put(rs.getString("emoji"), rs.getLong("n"));
+                if (rs.getBoolean("mine")) {
+                    mine.computeIfAbsent(post, k -> new ArrayList<>()).add(rs.getString("emoji"));
+                }
+            });
         return rows.stream().map(r -> r.deleted() || r.hidden()
             ? new CommunityPostView(r.id(), topics.get(r.topicId()), null, null, List.of(), r.rootId(), r.replyToId(), r.replyCount(),
-                r.createdAt(), true, false, r.hidden() && !r.deleted())
+                r.createdAt(), true, false, r.hidden() && !r.deleted(), Map.of(), List.of())
             : new CommunityPostView(r.id(), topics.get(r.topicId()), people.get(r.authorId()), r.body(),
                 r.mediaIds().stream().map(resolved::get).filter(java.util.Objects::nonNull).toList(), r.rootId(), r.replyToId(),
-                r.replyCount(), r.createdAt(), false, r.authorId().equals(me), false))
+                r.replyCount(), r.createdAt(), false, r.authorId().equals(me), false,
+                counts.getOrDefault(r.id(), Map.of()), mine.getOrDefault(r.id(), List.of())))
             .toList();
     }
 

@@ -4,12 +4,13 @@ import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
-import { FriendButton } from "@/features/friends";
+import { FollowButton, FollowCounts, FriendButton } from "@/features/friends";
 import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { CustomStatus, PresenceDot, usePresence } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -29,6 +30,8 @@ export function ProfilePage() {
   const block = useBlock();
   const [confirming, setConfirming] = useState(false);
 
+  const { data: presenceMap } = usePresence([profile?.person?.id]);       // E32-S06
+
   if (isPending) return <Skeleton className="h-48" />;
   if (error instanceof ApiError && error.status === 404) {
     return <EmptyState icon={UserRoundXIcon} title="Nobody by that name" description={`There's no one with the login @${login}.`} />;
@@ -38,17 +41,24 @@ export function ProfilePage() {
   const name = person.displayName ?? person.login ?? "";
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);
+  const presence = presenceMap?.get(person.id ?? "");
 
   return (
     <div className="max-w-2xl space-y-8">
       <header className="flex items-center gap-4">
-        <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
+        <span className="relative">
+          <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
+          {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
+        </span>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold">{name}</h1>
+          {person.active && <CustomStatus presence={presence} className="block" />}
           <p className="text-sm text-muted-foreground">
             @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
+          {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>
+        {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
         {!isMe && person.id && (isBlocked

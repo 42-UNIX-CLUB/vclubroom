@@ -1,3 +1,4 @@
+import { CustomStatus, type Presence, PresenceDot, usePresence } from "@/features/presence";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
@@ -5,10 +6,14 @@ import { useFriendAction, useFriendRequests, useFriends } from "./api";
 
 type Person = { id?: string; login?: string; displayName?: string };
 
-function PersonRow({ person, children }: { person?: Person; children?: React.ReactNode }) {
+function PersonRow({ person, children, presence }: { person?: Person; children?: React.ReactNode; presence?: Presence }) {
   return (
     <li className="flex items-center justify-between gap-3 p-3 text-sm">
-      <Link to={`/u/${person?.login}`} className="min-w-0 truncate font-medium hover:underline">{person?.displayName ?? person?.login}</Link>
+      <span className="flex min-w-0 items-center gap-2">
+        {presence && <PresenceDot presence={presence} />}
+        <Link to={`/u/${person?.login}`} className="truncate font-medium hover:underline">{person?.displayName ?? person?.login}</Link>
+        <CustomStatus presence={presence} className="truncate text-xs" />
+      </span>
       {children && <span className="flex shrink-0 gap-2">{children}</span>}
     </li>
   );
@@ -22,6 +27,7 @@ export function FriendsPanel() {
   const received = Array.isArray(requests?.received) ? requests.received : [];
   const sent = Array.isArray(requests?.sent) ? requests.sent : [];
   const list = Array.isArray(friends) ? friends : [];
+  const { data: presence } = usePresence(list.map((f) => f.person?.id));                // E32-S06
   const run = (action: Parameters<typeof act.mutate>[0], done: string) =>
     act.mutate(action, { onSuccess: () => toast.success(done), onError: (e) => toast.error(e.message) });
 
@@ -48,7 +54,7 @@ export function FriendsPanel() {
           ? <p className="text-sm text-muted-foreground">No friends yet. You can send a friend request from someone's profile. Only you see this list.</p>
           : (
             <ul aria-label="Your friends" className="max-w-lg divide-y rounded-xl border">
-              {list.map((f) => <PersonRow key={f.person?.id} person={f.person} />)}
+              {list.map((f) => <PersonRow key={f.person?.id} person={f.person} presence={presence?.get(f.person?.id ?? "")} />)}
             </ul>
           )}
       </div>

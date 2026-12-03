@@ -40,8 +40,9 @@ class CommunityController {
     @GetMapping("/api/community/posts")
     CommunityPage communityPosts(@AuthenticationPrincipal AuthenticatedUser me,
                                  @RequestParam(name = "topic", required = false) String topic,
-                                 @RequestParam(name = "before", required = false) Instant before) {
-        return community.posts(me.userId(), topic, before);
+                                 @RequestParam(name = "before", required = false) Instant before,
+                                 @RequestParam(name = "following", defaultValue = "false") boolean following) {
+        return community.posts(me.userId(), topic, before, following);
     }
 
     @GetMapping("/api/community/posts/{postId}")
@@ -53,6 +54,18 @@ class CommunityController {
     @ResponseStatus(HttpStatus.CREATED)
     CommunityPostView publishCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody NewCommunityPost request) {
         return community.publish(me.userId(), request.topicId(), request.body(), request.mediaIds(), request.replyTo());
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/api/community/posts/{postId}/reactions/{emoji}")
+    CommunityPostView reactToCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId,
+                                           @PathVariable("emoji") String emoji) {
+        return community.react(me.userId(), postId, emoji, true);
+    }
+
+    @DeleteMapping("/api/community/posts/{postId}/reactions/{emoji}")
+    CommunityPostView unreactToCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId,
+                                             @PathVariable("emoji") String emoji) {
+        return community.react(me.userId(), postId, emoji, false);
     }
 
     @DeleteMapping("/api/community/posts/{postId}")

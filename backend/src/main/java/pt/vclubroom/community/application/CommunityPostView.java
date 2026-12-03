@@ -8,8 +8,10 @@ import pt.vclubroom.media.api.MediaView;
 
 /**
  * A community post or reply (E32-S01). rootId: the thread's post (null for a post). A deleted one keeps its place in
- * a thread with deleted = true and no body, author or media; hidden: a moderator removed it (E32-S03).
+ * a thread with deleted = true and no body, author or media; hidden: a moderator removed it (E32-S03). reactionCounts:
+ * emoji → count, in the order they were first used; myReactions: mine (E32-S04).
  */
 public record CommunityPostView(UUID id, TopicView topic, UserSummary author, String body, List<MediaView> media, UUID rootId,
-                                UUID replyToId, int replyCount, Instant createdAt, boolean deleted, boolean mine, boolean hidden) {
+                                UUID replyToId, int replyCount, Instant createdAt, boolean deleted, boolean mine, boolean hidden,
+                                java.util.Map<String, Long> reactionCounts, List<String> myReactions) {
 }

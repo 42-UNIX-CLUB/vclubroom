@@ -1,0 +1,136 @@
+package pt.vclubroom.social;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+
+/** Presence (E32-S06): online, away, offline from heartbeats; busy and invisible; custom status; blocks; busy mutes email. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class PresenceIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    private User person(String name) {
+        String login = "pr-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+    }
+
+    private ResultActions as(User who, MockHttpServletRequestBuilder request, String json) throws Exception {
+        return mvc.perform(request.with(user(who.id(), false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private ResultActions presenceOf(User viewer, User... people) throws Exception {
+        var request = get("/api/presence").with(user(viewer.id(), false));
+        for (User p : people) {
+            request.param("userIds", p.id().toString());
+        }
+        return mvc.perform(request);
+    }
+
+    @Test
+    void heartbeatsMakeOnlineAndAwayChoicesMakeBusyAndInvisible() throws Exception {
+        User viewer = person("Viewer");
+        User ana = person("Ana");
+        User rui = person("Rui");
+        User cy = person("Cy");
+        as(ana, put("/api/me/presence"), "{\"active\":true}").andExpect(status().isNoContent());
+        as(rui, put("/api/me/presence"), "{\"active\":false}").andExpect(status().isNoContent());
+        presenceOf(viewer, ana, rui, cy)
+            .andExpect(jsonPath("$[0].state").value("ONLINE"))
+            .andExpect(jsonPath("$[1].state").value("AWAY"))
+            .andExpect(jsonPath("$[2].state").value("OFFLINE"));                    // no heartbeat
+
+        as(ana, put("/api/me/status"), "{\"mode\":\"BUSY\",\"text\":\"Exams\",\"emoji\":\"📚\"}")
+            .andExpect(jsonPath("$.mode").value("BUSY"));
+        as(rui, put("/api/me/status"), "{\"mode\":\"INVISIBLE\",\"text\":\"secret\"}").andExpect(status().isOk());
+        presenceOf(viewer, ana, rui)
+            .andExpect(jsonPath("$[0].state").value("BUSY")).andExpect(jsonPath("$[0].text").value("Exams"))
+            .andExpect(jsonPath("$[0].emoji").value("📚"))
+            .andExpect(jsonPath("$[1].state").value("OFFLINE")).andExpect(jsonPath("$[1].text").doesNotExist());
+    }
+
+    @Test
+    void customStatusesExpireAndNothingShowsAcrossABlock() throws Exception {
+        User viewer = person("Viewer");
+        User ana = person("Ana");
+        as(ana, put("/api/me/presence"), "{\"active\":true}");
+        as(ana, put("/api/me/status"), "{\"mode\":\"AUTO\",\"text\":\"Brb\",\"expiresAt\":\"" + Instant.now().minusSeconds(5) + "\"}");
+        presenceOf(viewer, ana).andExpect(jsonPath("$[0].state").value("ONLINE")).andExpect(jsonPath("$[0].text").doesNotExist());
+        as(ana, put("/api/me/status"), "{\"mode\":\"AUTO\",\"text\":\"Coding\",\"emoji\":\"👩‍💻\"}");
+        presenceOf(viewer, ana).andExpect(jsonPath("$[0].text").value("Coding"));
+        mvc.perform(get("/api/me/status").with(user(ana.id(), false))).andExpect(jsonPath("$.emoji").value("👩‍💻"));
+
+        as(ana, put("/api/me/blocks/{id}", viewer.id()), "").andExpect(status().isNoContent());
+        presenceOf(viewer, ana).andExpect(jsonPath("$[0].state").value("OFFLINE")).andExpect(jsonPath("$[0].text").doesNotExist());
+        as(ana, put("/api/me/status"), "{\"mode\":\"LOUD\"}").andExpect(jsonPath("$.code").value("STATUS_MODE_INVALID"));
+        as(ana, put("/api/me/status"), "{\"mode\":\"AUTO\",\"emoji\":\"ab\"}").andExpect(jsonPath("$.code").value("STATUS_EMOJI_INVALID"));
+    }
+
+    @Test
+    void busyPeopleGetNotificationsInTheAppButNotByEmail() throws Exception {
+        User ana = person("Ana");
+        User rui = person("Rui");
+        as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\"}").andExpect(status().isOk());
+        as(rui, put("/api/me/notification-preferences"),
+            "[{\"type\":\"FRIEND_REQUEST_RECEIVED\",\"inApp\":true,\"email\":true}]").andExpect(status().is2xxSuccessful());
+        as(ana, post("/api/me/friend-requests"), "{\"userId\":\"" + rui.id() + "\"}").andExpect(status().isOk());
+        await().atMost(Duration.ofSeconds(10)).until(() -> jdbc.queryForObject(
+            "select count(*) from notification.notifications where recipient_id = ? and type = 'FRIEND_REQUEST_RECEIVED'", Integer.class, rui.id()) == 1);
+        assertThat(jdbc.queryForObject("""
+            select email_requested from notification.notifications where recipient_id = ? and type = 'FRIEND_REQUEST_RECEIVED'""",
+            Boolean.class, rui.id())).isFalse();
+    }
+
+    /** E32-S05: the People view's "active now": heartbeats, minus the invisible, blocks and myself. */
+    @Test
+    void activeNowListsPeopleAroundButNotTheInvisibleOrBlocked() throws Exception {
+        User me = person("Me");
+        User ana = person("Ana");
+        User ghost = person("Ghost");
+        User pest = person("Pest");
+        for (User u : new User[] {me, ana, ghost, pest}) {
+            as(u, put("/api/me/presence"), "{\"active\":true}").andExpect(status().isNoContent());
+        }
+        as(ghost, put("/api/me/status"), "{\"mode\":\"INVISIBLE\"}");
+        as(me, put("/api/me/blocks/{id}", pest.id()), "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/presence/active").with(user(me.id(), false)))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.hasItem(ana.id().toString())))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(ghost.id().toString()))))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(pest.id().toString()))))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(me.id().toString()))));
+    }
+}
