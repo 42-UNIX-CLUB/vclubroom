@@ -93,3 +93,15 @@ export function useArchiveChannel(clubId: string) {
     await api.POST("/api/channels/{channelId}/archive", { params: { path: { channelId } } });
   });
 }
+
+export type BusyChannel = components["schemas"]["BusyChannel"];
+
+/** "Busy now" on the club Home (E34-S04): up to 5 channels with activity in the last hour, busiest first. */
+export function useBusyChannels(clubId: string, enabled = true) {
+  return useQuery({
+    queryKey: ["club", clubId, "busy"],
+    queryFn: async () => (await api.GET("/api/clubs/{clubId}/busy", { params: { path: { clubId } } })).data ?? [],
+    enabled: enabled && !!clubId,
+    refetchInterval: 60_000,
+  });
+}
