@@ -25,9 +25,11 @@ class ReportNotificationListener {
     private final UserDirectory users;
     private final ClubCatalog clubs;
     private final SpaceAccessPolicy access;
+    private final pt.vclubroom.community.api.CommunityContent community;
 
     ReportNotificationListener(NotificationDispatcher dispatcher, ClubAuthorization authorization, UserDirectory users,
-                               ClubCatalog clubs, SpaceAccessPolicy access) {
+                               ClubCatalog clubs, SpaceAccessPolicy access, pt.vclubroom.community.api.CommunityContent community) {
+        this.community = community;
         this.dispatcher = dispatcher;
         this.authorization = authorization;
         this.users = users;
@@ -37,6 +39,14 @@ class ReportNotificationListener {
 
     @ApplicationModuleListener
     void on(ReportFiled e) {
+        if ("COMMUNITY_POST".equals(e.targetType()) || "ROOM_MESSAGE".equals(e.targetType())) {       // E32-S03
+            Set<UUID> recipients = new java.util.HashSet<>(users.adminIds());
+            recipients.addAll(community.moderatorIds());
+            dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED, "New report to review",
+                "Someone reported something in the Community. Open the community reports to look at it.", "/community/reports",
+                Map.of("reportId", e.reportId().toString()), "REPORT_RECEIVED:" + e.reportId()), recipients);
+            return;
+        }
         boolean club = e.clubId() != null;
         dispatcher.dispatch(new NotificationDraft(NotificationType.REPORT_RECEIVED,
             "New report to review",

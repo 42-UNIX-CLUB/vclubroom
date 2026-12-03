@@ -1,0 +1,155 @@
+package pt.vclubroom.community.application;
+
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import pt.vclubroom.community.api.CommunityContent;
+import pt.vclubroom.community.events.CommunityContentRemoved;
+import pt.vclubroom.identity.api.UserDirectory;
+import pt.vclubroom.identity.api.UserSummary;
+import pt.vclubroom.realtime.api.RealtimePublisher;
+import pt.vclubroom.shared.error.ForbiddenException;
+import pt.vclubroom.shared.error.NotFoundException;
+import pt.vclubroom.shared.security.Actor;
+
+/**
+ * Community moderation (E32-S03): admins appoint moderators; admins and moderators remove posts, replies and room
+ * messages, which then show as removed; the author is told (CommunityContentRemoved). Reports about community content
+ * go to them (the report module asks isModerator).
+ */
+@Service
+public class ModerationService implements CommunityContent {
+
+    public record ModeratorView(UserSummary person, Instant appointedAt) { }
+
+    private final NamedParameterJdbcTemplate jdbc;
+    private final UserDirectory users;
+    private final RealtimePublisher realtime;
+    private final ApplicationEventPublisher events;
+    private final Clock clock;
+
+    ModerationService(NamedParameterJdbcTemplate jdbc, UserDirectory users, RealtimePublisher realtime, ApplicationEventPublisher events,
+                      Clock clock) {
+        this.jdbc = jdbc;
+        this.users = users;
+        this.realtime = realtime;
+        this.events = events;
+        this.clock = clock;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isModerator(UUID userId, boolean admin) {
+        return admin || Boolean.TRUE.equals(jdbc.queryForObject("select exists (select 1 from community.moderators where user_id = :id)",
+            new MapSqlParameterSource("id", userId), Boolean.class));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> moderatorIds() {
+        return Set.copyOf(jdbc.queryForList("select user_id from community.moderators", Map.of(), UUID.class));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ModeratorView> moderators() {
+        var rows = jdbc.queryForList("select user_id, appointed_at from community.moderators order by appointed_at", Map.of());
+        Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(r -> (UUID) r.get("user_id")).toList());
+        return rows.stream().filter(r -> people.containsKey((UUID) r.get("user_id")))
+            .map(r -> new ModeratorView(people.get((UUID) r.get("user_id")), ((Timestamp) r.get("appointed_at")).toInstant())).toList();
+    }
+
+    /** Admins appoint by login. */
+    @Transactional
+    public ModeratorView appoint(Actor admin, String login) {
+        UserSummary person = users.findByLogin(login == null ? "" : login.strip())
+            .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "Nobody has that login."));
+        jdbc.update("insert into community.moderators (user_id, appointed_by, appointed_at) values (:id, :by, :at) on conflict do nothing",
+            new MapSqlParameterSource("id", person.id()).addValue("by", admin.userId()).addValue("at", Timestamp.from(clock.instant())));
+        return moderators().stream().filter(m -> m.person().id().equals(person.id())).findFirst().orElseThrow();
+    }
+
+    @Transactional
+    public void dismiss(UUID userId) {
+        jdbc.update("delete from community.moderators where user_id = :id", new MapSqlParameterSource("id", userId));
+    }
+
+    @Transactional
+    public void removePost(Actor actor, UUID postId) {
+        requireModerator(actor);
+        var row = jdbc.queryForList("""
+                select p.author_id, p.body, p.root_id, p.hidden_at, t.name as topic from community.posts p
+                join community.topics t on t.id = p.topic_id where p.id = :id""", new MapSqlParameterSource("id", postId))
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more."));
+        if (row.get("hidden_at") != null) {
+            return;
+        }
+        Instant now = clock.instant();
+        jdbc.update("update community.posts set hidden_at = :at, hidden_by = :by where id = :id",
+            new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", postId));
+        events.publishEvent(new CommunityContentRemoved((UUID) row.get("author_id"), "POST", postId.toString(), (String) row.get("topic"),
+            excerpt((String) row.get("body")), actor.userId(), now));
+    }
+
+    @Transactional
+    public void removeRoomMessage(Actor actor, long messageId) {
+        requireModerator(actor);
+        var row = jdbc.queryForList("""
+                select m.author_id, m.body, m.topic_id, m.created_at, m.hidden_at, t.name as topic from community.room_messages m
+                join community.topics t on t.id = m.topic_id where m.id = :id""", new MapSqlParameterSource("id", messageId))
+            .stream().findFirst().orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found"));
+        if (row.get("hidden_at") != null) {
+            return;
+        }
+        Instant now = clock.instant();
+        UUID topicId = (UUID) row.get("topic_id");
+        UUID authorId = (UUID) row.get("author_id");
+        jdbc.update("update community.room_messages set hidden_at = :at, hidden_by = :by where id = :id",
+            new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", messageId));
+        realtime.toTopic(RoomService.topic(topicId), "message.deleted", new RoomMessageView(messageId, topicId,
+            users.findById(authorId).orElse(null), null, ((Timestamp) row.get("created_at")).toInstant(), true, true));
+        events.publishEvent(new CommunityContentRemoved(authorId, "MESSAGE", Long.toString(messageId), (String) row.get("topic"),
+            excerpt((String) row.get("body")), actor.userId(), now));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ContentRef> post(UUID postId) {
+        return jdbc.queryForList("select author_id, body, root_id, deleted_at, hidden_at from community.posts where id = :id",
+                new MapSqlParameterSource("id", postId)).stream().findFirst()
+            .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")),
+                "/community/posts/" + (r.get("root_id") == null ? postId : r.get("root_id")),
+                r.get("deleted_at") != null || r.get("hidden_at") != null));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ContentRef> roomMessage(long messageId) {
+        return jdbc.queryForList("select author_id, body, deleted_at, hidden_at from community.room_messages where id = :id",
+                new MapSqlParameterSource("id", messageId)).stream().findFirst()
+            .map(r -> new ContentRef((UUID) r.get("author_id"), excerpt((String) r.get("body")), null,
+                r.get("deleted_at") != null || r.get("hidden_at") != null));
+    }
+
+    private void requireModerator(Actor actor) {
+        if (!isModerator(actor.userId(), actor.admin())) {
+            throw new ForbiddenException("NOT_A_COMMUNITY_MODERATOR", "Only community moderators can remove this.");
+        }
+    }
+
+    private static String excerpt(String body) {
+        if (body == null) {
+            return null;
+        }
+        return body.length() <= 140 ? body : body.substring(0, 139) + "…";
+    }
+}

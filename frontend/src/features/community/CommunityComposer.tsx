@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { MediaPicker } from "@/features/media";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { Textarea } from "@/shared/ui/textarea";
+import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
+
+/**
+ * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
+ * the writer picks one.
+ */
+export function CommunityComposer({ topics, topicId, replyTo, placeholder = "What's on your mind?", onDone }: {
+  topics?: Topic[];
+  topicId?: string;
+  replyTo?: string;
+  placeholder?: string;
+  onDone?: () => void;
+}) {
+  const publish = usePublish();
+  const [body, setBody] = useState("");
+  const [chosenTopic, setChosenTopic] = useState("");
+  const [mediaIds, setMediaIds] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [pickerKey, setPickerKey] = useState(0);
+  const length = [...body].length;
+  const topic = topicId ?? chosenTopic;
+  const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic) && !uploading;
+
+  function send() {
+    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : { topicId: topic }) }, {
+      onSuccess: () => {
+        setBody("");
+        setMediaIds([]);
+        setPickerKey((k) => k + 1);
+        onDone?.();
+      },
+      onError: (e) => toast.error(e.message),
+    });
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border p-3">
+      <Textarea aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
+                value={body} onChange={(e) => setBody(e.target.value)} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES}
+                       onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
+          {!replyTo && !topicId && (
+            <select aria-label="Topic" value={chosenTopic} onChange={(e) => setChosenTopic(e.target.value)}
+                    className="h-8 rounded-md border bg-background px-2 text-sm">
+              <option value="">Choose a topic…</option>
+              {(topics ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span aria-live="polite" className={cn("text-xs tabular-nums text-muted-foreground", length > MAX_LENGTH && "text-destructive")}>
+            {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
+          </span>
+          <Button size="sm" onClick={send} disabled={!ready || publish.isPending}>
+            {uploading ? "Uploading…" : replyTo ? "Reply" : "Post"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
