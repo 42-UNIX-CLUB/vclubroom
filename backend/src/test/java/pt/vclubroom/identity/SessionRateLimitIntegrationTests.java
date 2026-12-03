@@ -88,6 +88,18 @@ class SessionRateLimitIntegrationTests {
         write(founder, "/api/notifications/read-all", "").andExpect(status().isNoContent());       // other writes still go
     }
 
+    /** E32-S02: community room messages share the chat-messages bucket. */
+    @Test
+    void communityRoomMessagesShareTheChatBucket() throws Exception {
+        UUID me = UUID.randomUUID();
+        for (int i = 0; i < 2; i++) {
+            write(me, "/api/community/topics/general/messages", "{\"body\":\"room " + i + "\"}").andExpect(status().isCreated());
+        }
+        write(me, "/api/community/topics/help/messages", "{\"body\":\"one too many\"}")
+            .andExpect(status().isTooManyRequests()).andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+        write(me, "/api/notifications/read-all", "").andExpect(status().isNoContent());           // other writes still go
+    }
+
     @Test
     void everyChangeCountsAgainstThePersonsSessionBucket() throws Exception {
         UUID ada = UUID.randomUUID();
