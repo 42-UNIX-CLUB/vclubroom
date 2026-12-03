@@ -1,5 +1,5 @@
 /**
- * Pixel confetti for finishing something (E36-S03): ~20 square bits that fall and fade in 600 ms. Never blocks clicks
+ * The duck hops and pixel confetti bursts for finishing something (E36-S03, E34-S08): ~20 square bits that fall and fade in 600 ms. Never blocks clicks
  * (pointer-events: none), never flashes (each bit keeps one colour), and does nothing with reduced motion: the toast
  * that comes with it is enough.
  */
@@ -26,6 +26,17 @@ export function celebrate(origin?: { x: number; y: number }) {
       { transform: `translate(${Math.round(Math.cos(angle) * distance)}px, ${Math.round(Math.sin(angle) * distance + 50)}px)`, opacity: 0 },
     ], { duration: DURATION, easing: "steps(6, end)", fill: "forwards" });
   }
+  // The duck hops up from where it happened, in four frames, and is gone with the confetti.
+  const duck = document.createElement("img");
+  duck.src = "/duck/hop.svg";
+  duck.alt = "";
+  duck.style.cssText = `position:absolute;left:${x - 24}px;top:${y - 56}px;width:48px;height:48px;image-rendering:pixelated`;
+  layer.appendChild(duck);
+  duck.animate?.([
+    { transform: "translateY(0)", opacity: 1 },
+    { transform: "translateY(-24px)", opacity: 1, offset: 0.5 },
+    { transform: "translateY(0)", opacity: 0 },
+  ], { duration: DURATION, easing: "steps(4, end)", fill: "forwards" });
   document.body.appendChild(layer);
   window.setTimeout(() => layer.remove(), DURATION + 50);
 }
