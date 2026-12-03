@@ -112,4 +112,25 @@ class PreferenceIntegrationTests {
         await().during(Duration.ofSeconds(2)).atMost(Duration.ofSeconds(5)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(quiet, false)))
             .andExpect(jsonPath("$.items[*].type", not(hasItem("CLUB_REJECTED")))));
     }
+
+    /** E34-S05: a whole area at once; a channel left out keeps its values; single switches still work after. */
+    @Test
+    void aWholeAreaSwitchesAtOnce() throws Exception {
+        UUID me = person("Ana");
+        mvc.perform(put("/api/me/notification-preferences/groups/EVENTS").with(user(me, false)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"email\":false}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.group == 'EVENTS' && @.email == true)]", hasSize(0)))
+            .andExpect(jsonPath("$[?(@.group == 'EVENTS' && @.inApp == false)]", hasSize(0)))        // in-app untouched
+            .andExpect(jsonPath("$[?(@.type == 'CLUB_APPROVED')].email", hasItem(true)));            // other areas untouched
+        mvc.perform(put("/api/me/notification-preferences").with(user(me, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("[{\"type\":\"EVENT_CANCELLED\",\"inApp\":true,\"email\":true}]"))
+            .andExpect(jsonPath("$[?(@.type == 'EVENT_CANCELLED')].email", hasItem(true)))
+            .andExpect(jsonPath("$[?(@.type == 'EVENT_REMINDER')].email", hasItem(false)));
+        mvc.perform(get("/api/me/notification-preferences").with(user(me, false)))
+            .andExpect(jsonPath("$[?(@.type == 'NEW_DIRECT_MESSAGE')].group", hasItem("MESSAGES")))
+            .andExpect(jsonPath("$[?(@.type == 'TWO_FACTOR_RESET')].group", hasItem("ACCOUNT")));
+        mvc.perform(put("/api/me/notification-preferences/groups/NOPE").with(user(me, false)).with(xsrf(mvc))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"email\":false}")).andExpect(status().is4xxClientError());
+    }
 }
