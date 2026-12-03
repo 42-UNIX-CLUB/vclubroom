@@ -8,6 +8,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Goal, useClubGoals } from "./api";
 import { NewGoalForm } from "./NewGoalForm";
+import { CheckInButton } from "./CheckInButton";
 import { SegmentedBar } from "./SegmentedBar";
 
 type Club = { id?: string; slug?: string; status?: string };
@@ -23,12 +24,17 @@ function GoalCard({ goal, slug }: { goal: Goal; slug?: string }) {
           <span className="font-medium">{goal.title}{goal.featured && <span className="ml-2 text-xs text-muted-foreground">Featured</span>}</span>
           <span className="text-xs text-muted-foreground">{goal.ended ? "Ended" : due ? `Next due ${formatDate(due)}` : ""}</span>
         </div>
+        {goal.challenge ? (
+          <p className="text-sm text-muted-foreground">🔥 {goal.challenge.currentStreak ?? 0} · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in</p>
+        ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <SegmentedBar done={done} total={total} />
           <span>{goal.progress === "SHARED" ? `${done} of ${total} done` : goal.joined ? `You: ${done} of ${total}` : "Not joined"}</span>
           {goal.progress === "PERSONAL" && <span>{goal.joiners ?? 0} joined</span>}
         </div>
+        )}
       </Link>
+      {goal.challenge && !goal.ended && <div className="px-4 pb-3"><CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} /></div>}
     </li>
   );
 }

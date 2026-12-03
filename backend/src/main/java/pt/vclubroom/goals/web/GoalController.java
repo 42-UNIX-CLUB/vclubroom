@@ -58,6 +58,17 @@ class GoalController {
         goals.delete(me.actor(), goalId);
     }
 
+    /** E36-S02: check in to a challenge for the current club day or week, or undo it. */
+    @PutMapping("/api/goals/{goalId}/checkin")
+    GoalView checkIn(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {
+        return goals.checkIn(me.actor(), goalId, true);
+    }
+
+    @DeleteMapping("/api/goals/{goalId}/checkin")
+    GoalView undoCheckIn(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {
+        return goals.checkIn(me.actor(), goalId, false);
+    }
+
     @PutMapping("/api/goals/{goalId}/join")
     GoalView joinGoal(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {
         return goals.join(me.actor(), goalId, true);

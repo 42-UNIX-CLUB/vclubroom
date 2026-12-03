@@ -85,3 +85,30 @@ export function useTickItem() {
 export function nextItem(goal?: Goal): GoalItem | undefined {
   return goal?.items?.find((item) => !item.doneByMe);
 }
+
+export type TodayEntry = components["schemas"]["GoalTodayEntry"];
+export type Deadline = components["schemas"]["GoalDeadline"];
+
+/** Check in to a challenge for the current club day or week, or undo it (E36-S02). */
+export function useCheckIn() {
+  return useGoalAction(({ goalId, done }: { goalId: string; done: boolean }) => done
+    ? api.PUT("/api/goals/{goalId}/checkin", { params: { path: { goalId } } })
+    : api.DELETE("/api/goals/{goalId}/checkin", { params: { path: { goalId } } }), "Couldn't check in.");
+}
+
+/** My Today strip (E36-S02): challenges to check in to, then items due soon, across my clubs. */
+export function useGoalsToday() {
+  return useQuery({ queryKey: ["goals", "today"], queryFn: async () => (await api.GET("/api/me/goals/today")).data ?? [] });
+}
+
+/** Goal deadlines for a calendar range (E36-S02): a club's, or mine (goals I joined). */
+export function useGoalDeadlines(range: { from: string; to: string } | null, clubId?: string) {
+  return useQuery({
+    queryKey: ["goals", "deadlines", clubId ?? "mine", range?.from, range?.to],
+    queryFn: async () => (clubId
+      ? (await api.GET("/api/clubs/{clubId}/goal-deadlines", { params: { path: { clubId }, query: { from: range!.from, to: range!.to } } })).data
+      : (await api.GET("/api/me/goal-deadlines", { params: { query: { from: range!.from, to: range!.to } } })).data) ?? [],
+    enabled: !!range,
+    retry: false,
+  });
+}

@@ -1,6 +1,7 @@
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 import { useOutletContext } from "react-router";
+import { useGoalDeadlines } from "@/features/goals";
 import { can, useMyMembership } from "@/features/membership";
 import { Button } from "@/shared/ui/button";
 import { type CalendarRange, useClubCalendar } from "./api";
@@ -18,6 +19,10 @@ export function ClubEventsPage() {
   const [range, setRange] = useState<CalendarRange | null>(null);
   const { data: items = [] } = useClubCalendar(club.id ?? "", range);
   const canSchedule = club.status === "ACTIVE" && can(membership, "EVENT_MANAGE");
+  const dates = range ? { from: range.from.slice(0, 10), to: range.to.slice(0, 10) } : null;
+  const { data: due = [] } = useGoalDeadlines(membership?.member ? dates : null, club.id);       // E36-S02
+  const slug = useOutletContext<{ slug?: string }>().slug;
+  const deadlines = due.map((d) => ({ id: d.itemId ?? "", title: `${d.goalTitle}: ${d.itemTitle}`, date: d.dueOn ?? "", link: `/c/${slug}/goals/${d.goalId}` }));
 
   return (
     <section className="space-y-4">
@@ -25,7 +30,7 @@ export function ClubEventsPage() {
         <h2 className="text-lg font-semibold">Events</h2>
         {canSchedule && <Button onClick={() => setOpen(true)}><PlusIcon /> New event</Button>}
       </div>
-      <LazyCalendarView items={items} showClub={false} onRangeChange={setRange} />
+      <LazyCalendarView items={items} showClub={false} onRangeChange={setRange} deadlines={deadlines} />
       <EventDialog clubId={club.id ?? ""} open={open} onOpenChange={setOpen} />
     </section>
   );

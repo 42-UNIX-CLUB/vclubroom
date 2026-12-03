@@ -59,7 +59,7 @@ public class GoalService {
     }
 
     private record Goal(UUID id, UUID clubId, String title, String description, String kind, String progress, UUID threadPostId,
-                        boolean featured, boolean archived, Instant createdAt) { }
+                        boolean featured, boolean archived, Instant createdAt, String cadence) { }
 
     private record Item(UUID id, UUID goalId, String title, LocalDate dueOn, int position, boolean sharedDone, UUID doneBy,
                         Instant doneAt) { }
@@ -88,22 +88,30 @@ public class GoalService {
         String title = text(request == null ? null : request.title(), 120, "GOAL_TITLE", "A goal needs a title of up to 120 characters.");
         String kind = request.kind() == null ? "MILESTONES" : request.kind();
         String progress = request.progress() == null ? "PERSONAL" : request.progress();
-        if (!Set.of("MILESTONES", "CHECKLIST").contains(kind)) {
-            throw new InvalidRequestException("GOAL_KIND_INVALID", "A goal has milestones or a checklist.");
+        if (!Set.of("MILESTONES", "CHECKLIST", "CHALLENGE").contains(kind)) {
+            throw new InvalidRequestException("GOAL_KIND_INVALID", "A goal has milestones, a checklist, or is a challenge.");
+        }
+        boolean challenge = "CHALLENGE".equals(kind);
+        String cadence = challenge ? (request.cadence() == null ? "DAILY" : request.cadence()) : null;
+        if (challenge && !Set.of("DAILY", "WEEKLY").contains(cadence)) {
+            throw new InvalidRequestException("GOAL_CADENCE_INVALID", "A challenge is daily or weekly.");
+        }
+        if (challenge) {
+            progress = "PERSONAL";                                  // everyone keeps their own streak
         }
         if (!Set.of("PERSONAL", "SHARED").contains(progress)) {
             throw new InvalidRequestException("GOAL_PROGRESS_INVALID", "Progress is personal or shared.");
         }
-        List<NewItem> items = request.items() == null ? List.of() : request.items();
-        if (items.isEmpty() || items.size() > MAX_ITEMS) {
+        List<NewItem> items = challenge || request.items() == null ? List.of() : request.items();
+        if (!challenge && (items.isEmpty() || items.size() > MAX_ITEMS)) {
             throw new InvalidRequestException("GOAL_ITEMS", "A goal has 1 to " + MAX_ITEMS + " items.");
         }
         UUID id = UUID.randomUUID();
         jdbc.update("""
-            insert into goals.goals (id, club_id, title, description, kind, progress, created_by, created_at)
-            values (:id, :club, :title, :description, :kind, :progress, :by, :at)""",
+            insert into goals.goals (id, club_id, title, description, kind, progress, cadence, created_by, created_at)
+            values (:id, :club, :title, :description, :kind, :progress, :cadence, :by, :at)""",
             new MapSqlParameterSource("id", id).addValue("club", clubId).addValue("title", title)
-                .addValue("description", optional(request.description(), 1000)).addValue("kind", kind).addValue("progress", progress)
+                .addValue("description", optional(request.description(), 1000)).addValue("kind", kind).addValue("progress", progress).addValue("cadence", cadence)
                 .addValue("by", actor.userId()).addValue("at", Timestamp.from(clock.instant())));
         for (int i = 0; i < items.size(); i++) {
             NewItem item = items.get(i);
@@ -137,6 +145,30 @@ public class GoalService {
         return get(actor, goalId);
     }
 
+    /**
+     * Check in to a challenge for the current period (a club day, or the club week), or undo it within the same period.
+     * Checking in joins the challenge.
+     */
+    @Transactional
+    public GoalView checkIn(Actor actor, UUID goalId, boolean done) {
+        Goal goal = find(goalId);
+        requireMember(actor, goal.clubId());
+        requireWritable(goal);
+        if (!"CHALLENGE".equals(goal.kind())) {
+            throw new BusinessRuleException("GOAL_NOT_A_CHALLENGE", "Only challenges have check-ins.");
+        }
+        LocalDate period = Streaks.periodOf(ClubDay.today(clock), goal.cadence());
+        var params = new MapSqlParameterSource("goal", goalId).addValue("me", actor.userId()).addValue("period", Date.valueOf(period))
+            .addValue("at", Timestamp.from(clock.instant()));
+        if (done) {
+            jdbc.update("insert into goals.joins (goal_id, user_id, joined_at) values (:goal, :me, :at) on conflict do nothing", params);
+            jdbc.update("insert into goals.checkins (goal_id, user_id, period, at) values (:goal, :me, :period, :at) on conflict do nothing", params);
+        } else {
+            jdbc.update("delete from goals.checkins where goal_id = :goal and user_id = :me and period = :period", params);
+        }
+        return get(actor, goalId);
+    }
+
     /** Managers delete a goal, with its items and progress. */
     @Transactional
     public void delete(Actor actor, UUID goalId) {
@@ -157,6 +189,7 @@ public class GoalService {
         } else {
             jdbc.update("delete from goals.joins where goal_id = :goal and user_id = :me", params);
             jdbc.update("delete from goals.progress where user_id = :me and item_id in (select id from goals.items where goal_id = :goal)", params);
+            jdbc.update("delete from goals.checkins where user_id = :me and goal_id = :goal", params);
         }
         return get(actor, goalId);
     }
@@ -217,6 +250,23 @@ public class GoalService {
         items.values().stream().flatMap(List::stream).map(Item::doneBy).filter(java.util.Objects::nonNull).forEach(faces::add);
         Map<UUID, UserSummary> people = faces.isEmpty() ? Map.of() : users.findByIds(faces);
         Map<UUID, Boolean> manager = new HashMap<>();
+        Map<UUID, Set<LocalDate>> myCheckins = new HashMap<>();
+        Map<UUID, Integer> checkedInNow = new HashMap<>();
+        List<UUID> challengeIds = goals.stream().filter(g -> "CHALLENGE".equals(g.kind())).map(Goal::id).toList();
+        LocalDate clubDay = ClubDay.today(clock);
+        if (!challengeIds.isEmpty()) {
+            jdbc.query("select goal_id, period from goals.checkins where goal_id in (:ids) and user_id = :me",
+                new MapSqlParameterSource("ids", challengeIds).addValue("me", actor.userId()),
+                rs -> { myCheckins.computeIfAbsent(rs.getObject("goal_id", UUID.class), k -> new HashSet<>()).add(rs.getDate("period").toLocalDate()); });
+            for (Goal g : goals) {
+                if ("CHALLENGE".equals(g.kind())) {
+                    checkedInNow.put(g.id(), jdbc.queryForObject("""
+                        select count(*) from goals.checkins c join goals.joins j on j.goal_id = c.goal_id and j.user_id = c.user_id
+                        where c.goal_id = :goal and c.period = :period""",
+                        new MapSqlParameterSource("goal", g.id()).addValue("period", Date.valueOf(Streaks.periodOf(clubDay, g.cadence()))), Integer.class));
+                }
+            }
+        }
         List<GoalView> views = new ArrayList<>();
         for (Goal g : goals) {
             boolean personal = "PERSONAL".equals(g.progress());
@@ -230,9 +280,15 @@ public class GoalService {
             int myDone = (int) itemViews.stream().filter(ItemView::doneByMe).count();
             boolean canManage = manager.computeIfAbsent(g.clubId(), c -> members.hasPermission(c, actor, ClubPermission.GOALS_MANAGE));
             views.add(new GoalView(g.id(), g.clubId(), g.title(), g.description(), g.kind(), g.progress(), g.threadPostId(), g.featured(),
-                g.archived(), ended(g, items.getOrDefault(g.id(), List.of())), g.createdAt(), itemViews.size(), myDone, joiners.getOrDefault(g.id(), 0), joined.contains(g.id()), canManage, itemViews));
+                g.archived(), ended(g, items.getOrDefault(g.id(), List.of())), g.createdAt(), itemViews.size(), myDone, joiners.getOrDefault(g.id(), 0), joined.contains(g.id()), canManage, itemViews,
+                g.cadence(), "CHALLENGE".equals(g.kind()) ? challenge(g, myCheckins.getOrDefault(g.id(), Set.of()), checkedInNow.getOrDefault(g.id(), 0), clubDay) : null));
         }
         return views;
+    }
+
+    private static GoalViews.Challenge challenge(Goal g, Set<LocalDate> mine, int checkedInCount, LocalDate clubDay) {
+        Streaks.Summary s = Streaks.summarize(mine, clubDay, g.cadence(), "WEEKLY".equals(g.cadence()) ? 8 : 14);
+        return new GoalViews.Challenge(mine.contains(Streaks.periodOf(clubDay, g.cadence())), checkedInCount, s.current(), s.longest(), s.recent());
     }
 
     private Goal find(UUID id) {
@@ -294,7 +350,7 @@ public class GoalService {
     private static Goal goal(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Goal(rs.getObject("id", UUID.class), rs.getObject("club_id", UUID.class), rs.getString("title"), rs.getString("description"),
             rs.getString("kind"), rs.getString("progress"), rs.getObject("thread_post_id", UUID.class), rs.getBoolean("featured"),
-            rs.getTimestamp("archived_at") != null, rs.getTimestamp("created_at").toInstant());
+            rs.getTimestamp("archived_at") != null, rs.getTimestamp("created_at").toInstant(), rs.getString("cadence"));
     }
 
     private static Item item(java.sql.ResultSet rs) throws java.sql.SQLException {

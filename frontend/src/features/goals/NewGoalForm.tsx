@@ -11,16 +11,18 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
   const create = useCreateGoal(clubId);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [kind, setKind] = useState<"MILESTONES" | "CHECKLIST">("MILESTONES");
+  const [kind, setKind] = useState<"MILESTONES" | "CHECKLIST" | "CHALLENGE">("MILESTONES");
+  const [cadence, setCadence] = useState<"DAILY" | "WEEKLY">("DAILY");
   const [progress, setProgress] = useState<"PERSONAL" | "SHARED">("PERSONAL");
   const [items, setItems] = useState([{ title: "", dueOn: "" }]);
-  const valid = title.trim() && items.some((i) => i.title.trim());
+  const challenge = kind === "CHALLENGE";
+  const valid = title.trim() && (challenge || items.some((i) => i.title.trim()));
 
   return (
     <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => {
       e.preventDefault();
-      create.mutate({ title, description, kind, progress,
-        items: items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })) }, {
+      create.mutate({ title, description, kind, progress: challenge ? "PERSONAL" : progress, ...(challenge ? { cadence } : {}),
+        items: challenge ? [] : items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })) }, {
         onSuccess: () => { toast.success("Goal started"); onDone(); },
         onError: (err) => toast.error(err.message),
       });
@@ -30,12 +32,22 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
                 value={description} onChange={(e) => setDescription(e.target.value)} />
       <div className="flex flex-wrap gap-4 text-sm">
         <fieldset className="flex gap-3"><legend className="sr-only">Kind</legend>
-          {(["MILESTONES", "CHECKLIST"] as const).map((k) => (
+          {(["MILESTONES", "CHECKLIST", "CHALLENGE"] as const).map((k) => (
             <label key={k} className="flex items-center gap-1.5">
-              <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /> {k === "MILESTONES" ? "Milestones" : "Checklist"}
+              <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} />
+              {k === "MILESTONES" ? "Milestones" : k === "CHECKLIST" ? "Checklist" : "Challenge"}
             </label>
           ))}
         </fieldset>
+        {challenge ? (
+          <fieldset className="flex gap-3"><legend className="sr-only">How often</legend>
+            {(["DAILY", "WEEKLY"] as const).map((c) => (
+              <label key={c} className="flex items-center gap-1.5">
+                <input type="radio" name="cadence" checked={cadence === c} onChange={() => setCadence(c)} /> {c === "DAILY" ? "Every day" : "Every week"}
+              </label>
+            ))}
+          </fieldset>
+        ) : (
         <fieldset className="flex gap-3"><legend className="sr-only">Progress</legend>
           {(["PERSONAL", "SHARED"] as const).map((p) => (
             <label key={p} className="flex items-center gap-1.5">
@@ -44,7 +56,9 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
             </label>
           ))}
         </fieldset>
+        )}
       </div>
+      {challenge ? <p className="text-xs text-muted-foreground">Members check in once a {cadence === "DAILY" ? "day" : "week"}; days end at 4 a.m.</p> : (
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">{kind === "MILESTONES" ? "Milestones" : "Items"}</legend>
         {items.map((item, i) => (
@@ -63,6 +77,7 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
           <PlusIcon aria-hidden="true" /> Add {kind === "MILESTONES" ? "a milestone" : "an item"}
         </Button>
       </fieldset>
+      )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
         <Button type="submit" disabled={!valid || create.isPending}>Start goal</Button>

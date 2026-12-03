@@ -2,3 +2,5 @@
 export { ClubGoalsPage } from "./ClubGoalsPage";
 export { FeaturedGoalStrip } from "./FeaturedGoalStrip";
 export { GoalPage } from "./GoalPage";
+export { TodayStrip } from "./TodayStrip";
+export { useGoalDeadlines } from "./api";

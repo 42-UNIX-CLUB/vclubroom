@@ -43,6 +43,12 @@ const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: b
     ],
   },
   {
+    title: "Goals",
+    types: [
+      { type: "GOAL_DUE_SOON", label: "Something in a goal I joined is due tomorrow" },
+    ],
+  },
+  {
     title: "Friends",
     types: [
       { type: "FRIEND_REQUEST_RECEIVED", label: "Someone sends me a friend request" },
