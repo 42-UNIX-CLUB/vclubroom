@@ -1,5 +1,5 @@
 // Public API of the presence feature (E32-S06): other features and src/app import only from here.
-export { usePresence, type Presence } from "./api";
+export { useActiveNow, usePresence, type Presence } from "./api";
 export { PresenceDot, CustomStatus, presenceLabel } from "./PresenceDot";
 export { PresenceHeartbeat } from "./PresenceHeartbeat";
 export { CustomStatusDialog, StatusMenuItems } from "./StatusMenuItems";

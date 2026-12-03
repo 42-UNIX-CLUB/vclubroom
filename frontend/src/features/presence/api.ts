@@ -52,3 +52,15 @@ export function useSaveStatus() {
 export async function sendHeartbeat(active: boolean) {
   await api.PUT("/api/me/presence", { body: { active } });
 }
+
+/** Who's around now (E32-S05), refreshed every minute. */
+export function useActiveNow() {
+  return useQuery({
+    queryKey: ["presence", "active"],
+    queryFn: async () => {
+      const data = (await api.GET("/api/presence/active")).data;
+      return Array.isArray(data) ? data : [];
+    },
+    refetchInterval: 60_000,
+  });
+}

@@ -43,6 +43,12 @@ class PresenceController {
         return presence.change(me.userId(), status);
     }
 
+    /** E32-S05: who's around now, for the People view. */
+    @GetMapping("/api/presence/active")
+    List<pt.vclubroom.social.application.ActivePerson> activeNow(@AuthenticationPrincipal AuthenticatedUser me) {
+        return presence.activeNow(me.userId());
+    }
+
     @GetMapping("/api/presence")
     List<PresenceView> presenceOf(@AuthenticationPrincipal AuthenticatedUser me, @RequestParam("userIds") List<UUID> userIds) {
         return presence.of(me.userId(), userIds);

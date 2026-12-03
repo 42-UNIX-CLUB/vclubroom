@@ -114,4 +114,23 @@ class PresenceIntegrationTests {
             select email_requested from notification.notifications where recipient_id = ? and type = 'FRIEND_REQUEST_RECEIVED'""",
             Boolean.class, rui.id())).isFalse();
     }
+
+    /** E32-S05: the People view's "active now": heartbeats, minus the invisible, blocks and myself. */
+    @Test
+    void activeNowListsPeopleAroundButNotTheInvisibleOrBlocked() throws Exception {
+        User me = person("Me");
+        User ana = person("Ana");
+        User ghost = person("Ghost");
+        User pest = person("Pest");
+        for (User u : new User[] {me, ana, ghost, pest}) {
+            as(u, put("/api/me/presence"), "{\"active\":true}").andExpect(status().isNoContent());
+        }
+        as(ghost, put("/api/me/status"), "{\"mode\":\"INVISIBLE\"}");
+        as(me, put("/api/me/blocks/{id}", pest.id()), "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/presence/active").with(user(me.id(), false)))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.hasItem(ana.id().toString())))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(ghost.id().toString()))))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(pest.id().toString()))))
+            .andExpect(jsonPath("$[*].person.id", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem(me.id().toString()))));
+    }
 }
