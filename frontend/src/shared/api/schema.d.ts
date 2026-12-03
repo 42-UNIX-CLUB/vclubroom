@@ -1577,6 +1577,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["busy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spaces/{spaceId}": {
         parameters: {
             query?: never;
@@ -2368,6 +2386,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/slug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeSlug"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{idOrSlug}/eras": {
         parameters: {
             query?: never;
@@ -2951,6 +2987,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BusyChannel: {
+            /** Format: uuid */
+            channelId?: string;
+            /** Format: uuid */
+            spaceId?: string;
+            spaceSlug?: string;
+            spaceName?: string;
+            channelSlug?: string;
+            name?: string;
+            /** @enum {string} */
+            kind?: "FORUM" | "CHAT";
+            /** Format: int32 */
+            messagesLastHour?: number;
+            /** Format: int32 */
+            peopleLastHour?: number;
+        };
         ReactionsResponse: {
             counts?: {
                 [key: string]: number;
@@ -3493,6 +3545,9 @@ export interface components {
             /** Format: date-time */
             endedAt?: string;
             endReason?: string;
+        };
+        SlugRequest: {
+            slug?: string;
         };
         ClubResponse: {
             /** Format: uuid */
@@ -4368,6 +4423,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
+    busy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusyChannel"][];
                 };
             };
         };
@@ -8745,6 +8822,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClubResponse"];
+                };
+            };
+        };
+    };
+    changeSlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlugRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

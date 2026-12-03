@@ -51,6 +51,15 @@ class ClubController {
     }
 
     /** Who ran the club when: same visibility as the club itself (club.md §7). */
+    record SlugRequest(String slug) { }
+
+    /** E04-S05: change the club's address; the old one keeps working. */
+    @org.springframework.web.bind.annotation.PutMapping("/api/clubs/{clubId}/slug")
+    ClubResponse changeSlug(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
+                            @org.springframework.web.bind.annotation.RequestBody SlugRequest request) {
+        return ClubResponse.from(clubs.changeSlug(me.actor(), clubId, request == null ? null : request.slug()));
+    }
+
     @GetMapping("/api/clubs/{idOrSlug}/eras")
     List<ClubEraResponse> eras(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("idOrSlug") String idOrSlug) {
         return queries.get(me.actor(), idOrSlug).eras().stream().map(ClubEraResponse::from).toList();
