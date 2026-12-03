@@ -30,4 +30,8 @@ public interface ClubRepository extends JpaRepository<Club, UUID> {
     List<Club> findByFounderIdAndStatusInOrderByCreatedAtDesc(UUID founderId, Collection<ClubStatus> statuses);
 
     List<Club> findByIdIn(Collection<UUID> ids);
+
+    /** E04-S05: the club an old address now points to. */
+    @org.springframework.data.jpa.repository.Query(value = "select club_id from club.slug_aliases where slug = :slug", nativeQuery = true)
+    java.util.Optional<java.util.UUID> findIdByAlias(@org.springframework.data.repository.query.Param("slug") String slug);
 }

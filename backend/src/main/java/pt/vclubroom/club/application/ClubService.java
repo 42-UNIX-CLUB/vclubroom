@@ -28,6 +28,8 @@ import pt.vclubroom.shared.security.Actor;
 @Service
 public class ClubService {
 
+    private final org.springframework.jdbc.core.JdbcTemplate aliases;
+
     private final ClubRepository clubs;
     private final ClubManagementGuard managementGuard;
     private final MediaCatalog mediaCatalog;
@@ -38,7 +40,8 @@ public class ClubService {
 
     public ClubService(ClubRepository clubs, ClubManagementGuard managementGuard, MediaCatalog mediaCatalog,
                        ClubDetailsAssembler assembler, ClubProperties properties, ApplicationEventPublisher events,
-                       Clock clock) {
+                       Clock clock, org.springframework.jdbc.core.JdbcTemplate aliases) {
+        this.aliases = aliases;
         this.clubs = clubs;
         this.managementGuard = managementGuard;
         this.mediaCatalog = mediaCatalog;
@@ -74,6 +77,35 @@ public class ClubService {
         events.publishEvent(new ClubApproved(club.id(), club.slug(), club.name(), club.founderId(),
             actor.userId(), club.currentEra(), now));
         events.publishEvent(profileUpdated(club, now));
+        return assembler.toDetails(club);
+    }
+
+    /**
+     * E04-S05: a club's new address. Those who manage its settings (and admins) change it; the old address is kept as
+     * an alias, so old links keep working and redirect. An address can't belong to another club, current or old.
+     */
+    @Transactional
+    public ClubDetails changeSlug(Actor actor, UUID clubId, String requested) {
+        Club club = load(clubId);
+        if (club.status() != ClubStatus.ACTIVE || !managementGuard.canManageSettings(clubId, actor)) {
+            throw new ForbiddenException("PERMISSION_DENIED", "You cannot change this club's address.");
+        }
+        Slug slug = new Slug(requested == null ? "" : requested.strip().toLowerCase(java.util.Locale.ROOT));    // INVALID_SLUG
+        if (slug.value().equals(club.slug())) {
+            return assembler.toDetails(club);
+        }
+        boolean taken = clubs.existsBySlug(slug.value())
+            || clubs.findIdByAlias(slug.value()).filter(owner -> !owner.equals(clubId)).isPresent();
+        if (taken) {
+            throw new pt.vclubroom.shared.error.ConflictException("SLUG_TAKEN", "Another club uses that address.");
+        }
+        Instant now = clock.instant();
+        aliases.update("delete from club.slug_aliases where slug = ?", slug.value());                  // taking one back
+        aliases.update("insert into club.slug_aliases (slug, club_id, created_at) values (?, ?, ?) on conflict do nothing",
+            club.slug(), clubId, java.sql.Timestamp.from(now));
+        club.changeSlug(slug, now);
+        clubs.saveAndFlush(club);
+        events.publishEvent(profileUpdated(club, now));                                              // discovery's card
         return assembler.toDetails(club);
     }
 
