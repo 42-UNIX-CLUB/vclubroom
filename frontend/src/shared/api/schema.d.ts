@@ -3601,6 +3601,8 @@ export interface components {
             clubName?: string;
             /** Format: date-time */
             earnedAt?: string;
+            goalTitle?: string;
+            cadence?: string;
         };
         GoalBadges: {
             /** @description Only to the person themselves: whether they show their badges */

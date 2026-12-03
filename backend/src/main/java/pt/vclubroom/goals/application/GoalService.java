@@ -172,7 +172,7 @@ public class GoalService {
             jdbc.update("insert into goals.checkins (goal_id, user_id, period, at) values (:goal, :me, :period, :at) on conflict do nothing", params);
             Set<LocalDate> mine = Set.copyOf(jdbc.queryForList("select period from goals.checkins where goal_id = :goal and user_id = :me",
                 params, Date.class).stream().map(Date::toLocalDate).toList());
-            achievements.checkedIn(goal.clubId(), actor.userId(),
+            achievements.checkedIn(goal.clubId(), goal.id(), actor.userId(),
                 Streaks.summarize(mine, ClubDay.today(clock), goal.cadence(), 1).current(), clock.instant());     // E36-S03
         } else {
             jdbc.update("delete from goals.checkins where goal_id = :goal and user_id = :me and period = :period", params);

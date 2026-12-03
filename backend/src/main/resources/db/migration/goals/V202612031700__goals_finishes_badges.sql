@@ -23,6 +23,7 @@ create table goals.badges
     club_id   uuid        not null,
     kind      varchar(16) not null check (kind in ('FIRST_FINISH', 'FINISHER', 'EARLY_BIRD', 'STREAK_7', 'STREAK_30', 'STREAK_100')),
     earned_at timestamptz not null,
+    goal_id   uuid,                                  -- the goal that earned it, for its words ("Finished Read Dune 3 days early")
     primary key (user_id, club_id, kind)
 );
 

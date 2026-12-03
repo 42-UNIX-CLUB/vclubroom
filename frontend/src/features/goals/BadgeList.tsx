@@ -12,25 +12,34 @@ import { useBadges, useShowBadges } from "./api";
 type Badge = components["schemas"]["GoalBadge"];
 
 /** Badge art (UX, 16 px pixel pins shown at 32 px) and words that say what you did, never a rank (E36-S03). */
-const BADGES: Record<string, { art: string; name: string; says: (club: string) => string }> = {
-  FIRST_FINISH: { art: firstFinish, name: "First finish", says: (c) => `Finished a first goal in ${c}` },
-  FINISHER: { art: finisher, name: "Finisher", says: (c) => `Finished 5 goals in ${c}` },
-  EARLY_BIRD: { art: earlyBird, name: "Early bird", says: () => "Finished 3 days early" },
-  STREAK_7: { art: streak7, name: "7 in a row", says: (c) => `Kept a challenge going 7 times in a row in ${c}` },
-  STREAK_30: { art: streak30, name: "30 in a row", says: (c) => `Kept a challenge going 30 times in a row in ${c}` },
-  STREAK_100: { art: streak100, name: "100 in a row", says: (c) => `Kept a challenge going 100 times in a row in ${c}` },
+const ART: Record<string, string> = {
+  FIRST_FINISH: firstFinish, FINISHER: finisher, EARLY_BIRD: earlyBird, STREAK_7: streak7, STREAK_30: streak30, STREAK_100: streak100,
 };
 
+/** Name and words for a badge, in sentence case; streaks count days or weeks, as their challenge does. */
+export function describeBadge(b: Badge): { name: string; says: string } {
+  const club = b.clubName ?? "the club";
+  const tier = b.kind?.startsWith("STREAK_") ? Number(b.kind.slice(7)) : 0;
+  const unit = b.cadence === "WEEKLY" ? "week" : "day";
+  switch (b.kind) {
+    case "FIRST_FINISH": return { name: "First finish", says: `Finished a first goal in ${club}` };
+    case "FINISHER": return { name: "Finisher", says: `Finished 5 goals in ${club}` };
+    case "EARLY_BIRD": return { name: "Early bird", says: b.goalTitle ? `Finished ${b.goalTitle} 3 days early` : "Finished 3 days early" };
+    default: return { name: `${tier}-${unit} streak`, says: `${tier} ${unit}s in a row: ${b.goalTitle ? `${b.goalTitle}, ` : ""}${club}` };
+  }
+}
+
 function Pin({ badge }: { badge: Badge }) {
-  const info = BADGES[badge.kind ?? ""];
-  if (!info) return null;
+  const art = ART[badge.kind ?? ""];
+  if (!art) return null;
+  const info = describeBadge(badge);
   return (
-    <li className="flex items-center gap-2 text-sm" title={info.says(badge.clubName ?? "the club")}>
-      <img src={info.art} alt="" width={32} height={32} className="shrink-0 [image-rendering:pixelated]" />
+    <li className="flex items-center gap-2 text-sm" title={info.says}>
+      <img src={art} alt="" width={32} height={32} className="shrink-0 [image-rendering:pixelated]" />
       <span>
         <span className="font-medium">{info.name}</span>
         <span className="text-muted-foreground"> · <Link to={`/c/${badge.clubSlug}`} className="hover:underline">{badge.clubName}</Link></span>
-        <span className="block text-xs text-muted-foreground">{info.says(badge.clubName ?? "the club")}</span>
+        <span className="block text-xs text-muted-foreground">{info.says}</span>
       </span>
     </li>
   );

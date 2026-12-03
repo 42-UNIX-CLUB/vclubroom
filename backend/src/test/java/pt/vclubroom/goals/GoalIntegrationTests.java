@@ -302,6 +302,7 @@ class GoalIntegrationTests {
         mvc.perform(get("/api/users/{id}/badges", ana.id()).with(user(rui.id(), false)))
             .andExpect(jsonPath("$.badges[*].kind", org.hamcrest.Matchers.containsInAnyOrder("FIRST_FINISH", "EARLY_BIRD")))
             .andExpect(jsonPath("$.badges[0].clubId").value(clubId.toString()))
+            .andExpect(jsonPath("$.badges[?(@.kind == 'EARLY_BIRD')].goalTitle", org.hamcrest.Matchers.hasItem("Read Dune")))
             .andExpect(jsonPath("$.shown").doesNotExist());
         as(ana, put("/api/me/badges/settings"), "{\"shown\":false}").andExpect(jsonPath("$.shown").value(false))
             .andExpect(jsonPath("$.badges", hasSize(2)));                                       // I still see mine

@@ -78,12 +78,12 @@ class GoalAchievements {
             int finishedHere = jdbc.queryForObject("""
                 select count(*) from goals.finishes f join goals.goals g on g.id = f.goal_id where f.user_id = :p and g.club_id = :club""",
                 params.addValue("club", clubId), Integer.class);
-            award(person, clubId, "FIRST_FINISH", now);
+            award(person, clubId, "FIRST_FINISH", goalId, now);
             if (finishedHere >= FINISHER_GOALS) {
-                award(person, clubId, "FINISHER", now);
+                award(person, clubId, "FINISHER", goalId, now);
             }
             if (lastDue != null && ChronoUnit.DAYS.between(clubDay, lastDue) >= EARLY_DAYS) {
-                award(person, clubId, "EARLY_BIRD", now);
+                award(person, clubId, "EARLY_BIRD", goalId, now);
             }
             if (announce && !shared) {
                 events.publishEvent(new GoalFinished(clubId, goalId, goalTitle, person, false, now));
@@ -95,17 +95,20 @@ class GoalAchievements {
     }
 
     /** After a check-in: streak badges for the tiers reached. */
-    void checkedIn(UUID clubId, UUID person, int currentStreak, Instant now) {
+    void checkedIn(UUID clubId, UUID goalId, UUID person, int currentStreak, Instant now) {
         for (int tier : STREAK_TIERS) {
             if (currentStreak >= tier) {
-                award(person, clubId, "STREAK_" + tier, now);
+                award(person, clubId, "STREAK_" + tier, goalId, now);
             }
         }
     }
 
-    private void award(UUID person, UUID clubId, String kind, Instant now) {
-        jdbc.update("insert into goals.badges (user_id, club_id, kind, earned_at) values (:p, :club, :kind, :at) on conflict do nothing",
-            new MapSqlParameterSource("p", person).addValue("club", clubId).addValue("kind", kind).addValue("at", Timestamp.from(now)));
+    private void award(UUID person, UUID clubId, String kind, UUID goalId, Instant now) {
+        jdbc.update("""
+            insert into goals.badges (user_id, club_id, kind, earned_at, goal_id) values (:p, :club, :kind, :at, :goal)
+            on conflict do nothing""",
+            new MapSqlParameterSource("p", person).addValue("club", clubId).addValue("kind", kind).addValue("at", Timestamp.from(now))
+                .addValue("goal", goalId));
     }
 
     static Set<String> kinds() {

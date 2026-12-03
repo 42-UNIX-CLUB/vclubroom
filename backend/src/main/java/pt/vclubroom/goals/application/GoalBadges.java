@@ -17,7 +17,8 @@ import pt.vclubroom.club.api.ClubSnapshot;
 @Service
 public class GoalBadges {
 
-    public record Badge(String kind, UUID clubId, String clubSlug, String clubName, Instant earnedAt) { }
+    /** goalTitle and cadence: the goal that earned it, while it exists (for words like "7 days in a row: Code 30 min"). */
+    public record Badge(String kind, UUID clubId, String clubSlug, String clubName, Instant earnedAt, String goalTitle, String cadence) { }
 
     /** shown: whether the person shows them (only told to themselves; others just get an empty list when hidden). */
     public record Badges(Boolean shown, List<Badge> badges) { }
@@ -37,12 +38,15 @@ public class GoalBadges {
         if (!shown && !me) {
             return new Badges(null, List.of());
         }
-        var rows = jdbc.queryForList("select club_id, kind, earned_at from goals.badges where user_id = :p order by earned_at",
+        var rows = jdbc.queryForList("""
+            select b.club_id, b.kind, b.earned_at, g.title as goal_title, g.cadence from goals.badges b
+            left join goals.goals g on g.id = b.goal_id where b.user_id = :p order by b.earned_at""",
             new MapSqlParameterSource("p", person));
         Map<UUID, ClubSnapshot> byId = clubs.findByIds(rows.stream().map(r -> (UUID) r.get("club_id")).collect(Collectors.toSet()));
         List<Badge> badges = rows.stream().filter(r -> byId.containsKey((UUID) r.get("club_id"))).map(r -> {
             ClubSnapshot c = byId.get((UUID) r.get("club_id"));
-            return new Badge((String) r.get("kind"), c.id(), c.slug(), c.name(), ((Timestamp) r.get("earned_at")).toInstant());
+            return new Badge((String) r.get("kind"), c.id(), c.slug(), c.name(), ((Timestamp) r.get("earned_at")).toInstant(),
+                (String) r.get("goal_title"), (String) r.get("cadence"));
         }).toList();
         return new Badges(me ? shown : null, badges);
     }

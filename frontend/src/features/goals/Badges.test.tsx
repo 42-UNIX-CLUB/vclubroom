@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { SystemRow } from "@/shared/ui/SystemRow";
-import { BadgeList, BadgeSettings } from "./BadgeList";
+import { BadgeList, BadgeSettings, describeBadge } from "./BadgeList";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 
@@ -27,6 +27,14 @@ describe("Badges and system rows (E36-S03)", () => {
     expect(await screen.findByText("Finished 5 goals in Chess Club")).toBeTruthy();
     expect(screen.getByText("Early bird")).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Chess Club" })).toHaveLength(2);
+  });
+
+  it("words follow the design: the goal when known, days or weeks for streaks", () => {
+    expect(describeBadge({ kind: "EARLY_BIRD", clubName: "Chess Club", goalTitle: "Read Dune" }).says).toBe("Finished Read Dune 3 days early");
+    expect(describeBadge({ kind: "STREAK_7", clubName: "Chess Club", goalTitle: "Code 30 min", cadence: "DAILY" }))
+      .toEqual({ name: "7-day streak", says: "7 days in a row: Code 30 min, Chess Club" });
+    expect(describeBadge({ kind: "STREAK_30", clubName: "Chess Club", goalTitle: "Run", cadence: "WEEKLY" }).name).toBe("30-week streak");
+    expect(describeBadge({ kind: "FIRST_FINISH", clubName: "Chess Club" }).says).toBe("Finished a first goal in Chess Club");
   });
 
   it("shows nothing without badges, and the setting saves", async () => {
