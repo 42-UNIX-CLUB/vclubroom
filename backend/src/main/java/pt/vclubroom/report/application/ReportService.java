@@ -52,11 +52,14 @@ public class ReportService {
     private final ClubAuthorization authorization;
     private final SpaceAccessPolicy access;
     private final ApplicationEventPublisher events;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
 
     ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations,
                   pt.vclubroom.community.api.CommunityContent community, UserDirectory users,
-                  ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events, Clock clock) {
+                  ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events,
+                  pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
+        this.audit = audit;
         this.community = community;
         this.jdbc = jdbc;
         this.forum = forum;
@@ -148,6 +151,10 @@ public class ReportService {
         jdbc.update("update report.reports set status = ?, decided_by = ?, decided_at = ? where id = ?",
             outcome, actor.userId(), Timestamp.from(clock.instant()), reportId);
         events.publishEvent(new ReportHandled(reportId, (UUID) row.get("reporter_id")));
+        if (clubId == null) {                                    // E35: platform-level reports (people, community)
+            audit.record(actor.userId(), "REPORT_" + outcome, "REPORT", reportId.toString(), (String) row.get("target_type"),
+                java.util.Map.of("targetId", String.valueOf(row.get("target_id")), "reason", String.valueOf(row.get("reason"))));
+        }
     }
 
     private Optional<Target> resolve(String type, String id) {

@@ -33,7 +33,13 @@ class AdminUserController {
     private final AccessTokenService tokens;
     private final TwoFactorService twoFactor;
 
-    AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor) {
+    private final pt.vclubroom.audit.api.AuditTrail audit;
+    private final pt.vclubroom.identity.api.UserDirectory users;
+
+    AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor,
+                        pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users) {
+        this.audit = audit;
+        this.users = users;
         this.accounts = accounts;
         this.tokens = tokens;
         this.twoFactor = twoFactor;
@@ -48,33 +54,51 @@ class AdminUserController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    AdminUserView create(@Valid @RequestBody CreateLocalAccountRequest request) {
-        return accounts.create(request.toAccount());
+    @org.springframework.transaction.annotation.Transactional
+    AdminUserView create(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody CreateLocalAccountRequest request) {
+        AdminUserView created = accounts.create(request.toAccount());
+        audit.record(me.userId(), "USER_CREATED", "USER", created.id(), created.login());              // E35
+        return created;
+    }
+
+    private String login(UUID userId) {
+        return users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::login).orElse(null);
     }
 
     @PatchMapping("/{userId}")
+    @org.springframework.transaction.annotation.Transactional
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
-        return accounts.update(me.actor(), userId, request.platformRole(), request.status());
+        AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status());
+        audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), java.util.Map.of(
+            "role", String.valueOf(updated.role()), "status", String.valueOf(updated.status())));
+        return updated;
     }
 
     @PostMapping("/{userId}/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void resetPassword(@PathVariable("userId") UUID userId, @Valid @RequestBody PasswordRequest request) {
+    @org.springframework.transaction.annotation.Transactional
+    void resetPassword(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                       @Valid @RequestBody PasswordRequest request) {
         accounts.resetPassword(userId, request.temporaryPassword());
+        audit.record(me.userId(), "USER_PASSWORD_RESET", "USER", userId, login(userId));
     }
 
     /** Every personal access token of this person stops working (E20-S02). */
     @DeleteMapping("/{userId}/tokens")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void revokeTokens(@PathVariable("userId") UUID userId) {
+    @org.springframework.transaction.annotation.Transactional
+    void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
         tokens.revokeAll(userId);
+        audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId, login(userId));
     }
 
     /** For a lost phone (E23-S03): never your own. The person is told in the app and by email. */
     @DeleteMapping("/{userId}/two-factor")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @org.springframework.transaction.annotation.Transactional
     void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
         twoFactor.resetByAdmin(me.actor(), userId);
+        audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId, login(userId));
     }
 }

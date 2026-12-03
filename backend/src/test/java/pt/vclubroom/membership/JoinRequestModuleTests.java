@@ -41,6 +41,9 @@ class JoinRequestModuleTests {
     @MockitoBean
     UserDirectory userDirectory;
 
+    @MockitoBean
+    pt.vclubroom.audit.api.AuditTrail audit;
+
     @Autowired
     JoinService joins;
 

@@ -30,7 +30,10 @@ class ClubAdminController {
     private final ClubQueryService queries;
     private final RevivalService revivals;
 
-    ClubAdminController(ClubService clubs, ClubQueryService queries, RevivalService revivals) {
+    private final pt.vclubroom.audit.api.AuditTrail audit;
+
+    ClubAdminController(ClubService clubs, ClubQueryService queries, RevivalService revivals, pt.vclubroom.audit.api.AuditTrail audit) {
+        this.audit = audit;
         this.clubs = clubs;
         this.queries = queries;
         this.revivals = revivals;
@@ -46,20 +49,29 @@ class ClubAdminController {
     }
 
     @PostMapping("/clubs/{clubId}/approve")
+    @org.springframework.transaction.annotation.Transactional
     ClubResponse approve(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
-        return ClubResponse.from(clubs.approve(me.actor(), clubId));
+        ClubResponse club = ClubResponse.from(clubs.approve(me.actor(), clubId));
+        audit.record(me.userId(), "CLUB_APPROVED", "CLUB", clubId, club.name());                                   // E35
+        return club;
     }
 
     @PostMapping("/clubs/{clubId}/reject")
+    @org.springframework.transaction.annotation.Transactional
     ClubResponse reject(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                         @Valid @RequestBody ReasonRequest body) {
-        return ClubResponse.from(clubs.reject(me.actor(), clubId, body.reason()));
+        ClubResponse club = ClubResponse.from(clubs.reject(me.actor(), clubId, body.reason()));
+        audit.record(me.userId(), "CLUB_REJECTED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("reason", body.reason()));
+        return club;
     }
 
     @PostMapping("/clubs/{clubId}/archive")
+    @org.springframework.transaction.annotation.Transactional
     ClubResponse archive(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                          @Valid @RequestBody ReasonRequest body) {
-        return ClubResponse.from(clubs.archive(me.actor(), clubId, body.reason()));
+        ClubResponse club = ClubResponse.from(clubs.archive(me.actor(), clubId, body.reason()));
+        audit.record(me.userId(), "CLUB_ARCHIVED", "CLUB", clubId.toString(), club.name(), java.util.Map.of("reason", body.reason()));
+        return club;
     }
 
     @GetMapping("/revival-requests")
@@ -73,13 +85,20 @@ class ClubAdminController {
     }
 
     @PostMapping("/revival-requests/{requestId}/approve")
+    @org.springframework.transaction.annotation.Transactional
     ClubResponse approveRevival(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("requestId") UUID requestId) {
-        return ClubResponse.from(revivals.approve(me.actor(), requestId));
+        ClubResponse club = ClubResponse.from(revivals.approve(me.actor(), requestId));
+        audit.record(me.userId(), "CLUB_REVIVED", "CLUB", club.id().toString(), club.name(), java.util.Map.of("requestId", requestId.toString()));
+        return club;
     }
 
     @PostMapping("/revival-requests/{requestId}/reject")
+    @org.springframework.transaction.annotation.Transactional
     RevivalRequestResponse rejectRevival(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("requestId") UUID requestId,
                                          @Valid @RequestBody ReasonRequest body) {
-        return RevivalRequestResponse.from(revivals.reject(me.actor(), requestId, body.reason()));
+        RevivalRequestResponse request = RevivalRequestResponse.from(revivals.reject(me.actor(), requestId, body.reason()));
+        audit.record(me.userId(), "CLUB_REVIVAL_REJECTED", "CLUB", request.clubId().toString(), request.clubName(),
+            java.util.Map.of("requestId", requestId.toString(), "reason", body.reason()));
+        return request;
     }
 }
