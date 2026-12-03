@@ -13,8 +13,11 @@ import {
 
 type Type = NonNullable<Preference["type"]>;
 
-/** What each type is about, in the words of the person receiving it. Types not listed read as their own name. */
-const LABELS: Partial<Record<Type, { label: string; adminOnly?: boolean }>> = {
+/**
+ * What each type is about, in the words of the person receiving it. Types not listed read as their own name. Keyed by
+ * name, so a label can land before its type does (GOAL_DUE_SOON comes with E36-S02).
+ */
+const LABELS: Record<string, { label: string; adminOnly?: boolean } | undefined> = {
   CLUB_APPROVED: { label: "A club I asked for is approved" },
   CLUB_REJECTED: { label: "A club I asked for is not approved" },
   CLUB_ARCHIVED: { label: "A club I'm in is archived" },
@@ -38,6 +41,7 @@ const LABELS: Partial<Record<Type, { label: string; adminOnly?: boolean }>> = {
   FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
   FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
   COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
+  GOAL_DUE_SOON: { label: "Something in a goal I joined is due tomorrow" },
   SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
   SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
   SUPPORT_TICKET_UPDATED: { label: "One of my tickets changes status" },
