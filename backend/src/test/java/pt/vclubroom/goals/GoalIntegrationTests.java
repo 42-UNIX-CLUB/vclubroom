@@ -260,6 +260,28 @@ class GoalIntegrationTests {
         as(owner, patch("/api/goals/{id}", shared), "{\"leaderboard\":true}").andExpect(jsonPath("$.code").value("GOAL_LEADERBOARD_CHALLENGES_ONLY"));
     }
 
+    @Test
+    void someoneRemovedFromTheClubNoLongerSeesItsGoals() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        UUID clubId = club(owner, ana);
+        String due = LocalDate.now().plusDays(3).toString();
+        String goalId = JsonPath.read(goal(owner, clubId, "PERSONAL", due), "$.id");
+        as(ana, put("/api/goals/{id}/join", goalId), "").andExpect(status().isOk());
+        String from = LocalDate.now().toString();
+        String to = LocalDate.now().plusDays(30).toString();
+        mvc.perform(get("/api/me/goal-deadlines").param("from", from).param("to", to).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$", hasSize(1)));
+        as(owner, delete("/api/clubs/{c}/members/{u}", clubId, ana.id()), "").andExpect(status().is2xxSuccessful());
+        mvc.perform(get("/api/goals/{id}", goalId).with(user(ana.id(), false))).andExpect(status().isForbidden());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/goals/{id}", goalId).with(user(owner.id(), false)))
+            .andExpect(jsonPath("$.joiners").value(0)));
+        mvc.perform(get("/api/me/goal-deadlines").param("from", from).param("to", to).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(get("/api/me/goals/today").with(user(ana.id(), false))).andExpect(jsonPath("$", hasSize(0)));
+        mvc.perform(get("/api/goals/{id}", goalId).with(user(owner.id(), false))).andExpect(jsonPath("$.joiners").value(0));
+    }
+
     /**
      * E36-S03: finishing marks each milestone in the goal's thread and announces the finished goal in the club's chat,
      * once even after an undo and redo, and earns badges, which their owner can hide.

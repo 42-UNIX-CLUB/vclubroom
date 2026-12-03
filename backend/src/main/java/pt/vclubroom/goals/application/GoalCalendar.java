@@ -61,7 +61,12 @@ public class GoalCalendar {
     /** Dated items of the goals I joined, across my clubs, for my personal calendar. */
     @Transactional(readOnly = true)
     public List<Deadline> mine(UUID me, LocalDate from, LocalDate to) {
-        return deadlines("exists (select 1 from goals.joins j where j.goal_id = g.id and j.user_id = :me)", new MapSqlParameterSource("me", me), from, to);
+        Set<UUID> myClubs = members.clubIdsOf(me);                      // only clubs I'm still in, even before cleanup
+        if (myClubs.isEmpty()) {
+            return List.of();
+        }
+        return deadlines("g.club_id in (:clubs) and exists (select 1 from goals.joins j where j.goal_id = g.id and j.user_id = :me)",
+            new MapSqlParameterSource("me", me).addValue("clubs", myClubs), from, to);
     }
 
     private List<Deadline> deadlines(String where, MapSqlParameterSource params, LocalDate from, LocalDate to) {
@@ -83,6 +88,8 @@ public class GoalCalendar {
         var joined = jdbc.queryForList("""
             select g.id, g.title, g.club_id, g.kind, g.cadence from goals.goals g join goals.joins j on j.goal_id = g.id
             where j.user_id = :me and g.archived_at is null""", new MapSqlParameterSource("me", me));
+        Set<UUID> myClubs = members.clubIdsOf(me);                      // only clubs I'm still in, even before cleanup
+        joined = joined.stream().filter(r -> myClubs.contains((UUID) r.get("club_id"))).toList();
         Map<UUID, ClubSnapshot> clubById = clubs.findByIds(joined.stream().map(r -> (UUID) r.get("club_id")).collect(Collectors.toSet()));
         List<TodayEntry> entries = new java.util.ArrayList<>();
         for (var g : joined) {
@@ -135,10 +142,12 @@ public class GoalCalendar {
             if (club == null || !club.isActive()) {
                 continue;
             }
+            Set<UUID> stillMembers = members.activeMemberIds(club.id());
             Set<UUID> pending = Set.copyOf(jdbc.queryForList("""
                 select j.user_id from goals.joins j where j.goal_id = :g
                   and not exists (select 1 from goals.progress p where p.item_id = :item and p.user_id = j.user_id)""",
                 new MapSqlParameterSource("g", i.get("goal_id")).addValue("item", i.get("id")), UUID.class));
+            pending = pending.stream().filter(stillMembers::contains).collect(Collectors.toSet());
             if (!pending.isEmpty()) {
                 events.publishEvent(new GoalItemDueSoon(club.id(), club.slug(), (UUID) i.get("goal_id"), (String) i.get("goal_title"),
                     (UUID) i.get("id"), (String) i.get("title"), due, pending));
