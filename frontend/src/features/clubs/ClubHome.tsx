@@ -1,13 +1,17 @@
+import { FileTextIcon, HashIcon } from "lucide-react";
 import { Link } from "react-router";
+import { UpcomingEvents } from "@/features/calendar";
 import { ClubFeed } from "@/features/forum";
 import { FeaturedGoalStrip } from "@/features/goals";
-import { useClubSpaces } from "@/features/spaces";
-import { Badge } from "@/shared/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { useMyMembership } from "@/features/membership";
+import { useBusyChannels, useClubSpaces } from "@/features/spaces";
 import { Markdown } from "@/shared/ui/Markdown";
 import { useCurrentClub } from "./currentClub";
 
-/** /c/:slug: what the club is about, then its feed: the latest posts of every channel you can read (E09-S05). */
+/**
+ * /c/:slug, the club Home (E34-S04, U-08): the featured goal, where people are talking now, the next events, then
+ * the latest posts of every channel you can read (E09-S05).
+ */
 export function ClubHome() {
   const club = useCurrentClub();
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
@@ -23,30 +27,71 @@ export function ClubHome() {
     );
   }
 
+  const { data: membership } = useMyMembership(club.id ?? "", !!club.id);
+  const member = !!membership?.member;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {open && club.id && club.slug && <FeaturedGoalStrip clubId={club.id} slug={club.slug} />}
-      <Card>
-        <CardHeader>
-          <CardTitle>About this club</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      {/* Newcomers first meet what the club is about; members already know, and find it under About. */}
+      {!member && (
+        <section aria-labelledby="intro-heading" className="space-y-3 rounded-xl border bg-card p-4">
+          <h2 id="intro-heading" className="font-bold">About this club</h2>
           {club.description
-            ? <Markdown>{club.description}</Markdown>
+            ? <div className="line-clamp-6"><Markdown>{club.description}</Markdown></div>
             : <p className="text-sm text-muted-foreground">No description yet.</p>}
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="secondary">{club.category}</Badge>
-            {club.tags?.map((tag) => <Badge key={tag} variant="outline">#{tag}</Badge>)}
+          <Link to={`/c/${club.slug}/about`} className="text-sm font-semibold text-link hover:underline">More about the club</Link>
+        </section>
+      )}
+      {open && club.id && <BusyNow clubId={club.id} slug={club.slug ?? ""} />}
+      {open && club.id && (
+        <section aria-labelledby="next-heading">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="next-heading" className="font-display text-[26px] leading-none font-normal">Next events</h2>
+            <Link to={`/c/${club.slug}/events`} className="text-sm font-semibold text-link hover:underline">All events</Link>
           </div>
-        </CardContent>
-      </Card>
+          <UpcomingEvents clubId={club.id} />
+        </section>
+      )}
       {open && club.id && (
         <section aria-labelledby="feed-heading" className="space-y-3">
-          <h2 id="feed-heading" className="text-lg font-semibold">Latest posts</h2>
+          <h2 id="feed-heading" className="font-display text-[26px] leading-none font-normal">Latest posts</h2>
           <ClubFeed clubId={club.id} era={null} channelLabel={channelLabel}
             empty={{ title: "No posts yet", description: "Posts from the club's channels show up here." }} />
         </section>
       )}
     </div>
+  );
+}
+
+/** The channels with the most people writing in the last hour (E34-S04): where to jump in. Hidden when it's quiet. */
+function BusyNow({ clubId, slug }: { clubId: string; slug: string }) {
+  const { data: busy } = useBusyChannels(clubId);
+  const rows = (busy ?? []).slice(0, 3);
+  if (rows.length === 0) return null;
+  return (
+    <section aria-labelledby="busy-heading">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h2 id="busy-heading" className="font-display text-[26px] leading-none font-normal">Busy now</h2>
+        <Link to={`/c/${slug}/channels`} className="text-sm font-semibold text-link hover:underline">All channels</Link>
+      </div>
+      <ul className="divide-y">
+        {rows.map((row) => {
+          const Icon = row.kind === "CHAT" ? HashIcon : FileTextIcon;
+          const people = row.peopleLastHour ?? 0;
+          return (
+            <li key={row.channelId}>
+              <Link to={`/c/${slug}/s/${row.spaceSlug}/${row.channelSlug}`} className="flex min-h-12 items-center gap-3 py-1.5 hover:bg-muted/50">
+                <Icon aria-hidden="true" className="size-[18px] shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate font-semibold">{row.name}</span>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground">
+                  {people} {people === 1 ? "person" : "people"} · last hour
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
