@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
+import { ClubAboutPage } from "./ClubAboutPage";
+import { ClubChannelsPage } from "./ClubChannelsPage";
 import { ClubHome } from "./ClubHome";
 import { ClubLayout } from "./ClubLayout";
 
@@ -40,10 +42,15 @@ function backend(club: object | ApiError, membership: object = visitor) {
   }) as never);
 }
 
-function renderClubPage() {
+function renderClubPage(path = "/c/chess-club") {
   const router = createMemoryRouter(
-    [{ path: "/c/:slug", element: <ClubLayout />, children: [{ index: true, element: <ClubHome /> }] }],
-    { initialEntries: ["/c/chess-club"] },
+    [{ path: "/c/:slug", element: <ClubLayout />, children: [
+      { index: true, element: <ClubHome /> },
+      { path: "channels", element: <ClubChannelsPage /> },
+      { path: "about", element: <ClubAboutPage /> },
+      { path: "s/:spaceSlug/:channelSlug", element: <p>the channel</p> },
+    ] }],
+    { initialEntries: [path] },
   );
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -58,59 +65,64 @@ afterEach(() => {
 });
 
 describe("club page", () => {
-  it("shows the header, the description, the member count and the owners", async () => {
+  it("shows the header, the member count, a newcomer's introduction and the latest posts", async () => {
     backend(chess);
     renderClubPage();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Chess Club" })).toBeTruthy();
-    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.queryByText("Active")).toBeNull();   // only a club that isn't open shows its status
     expect(screen.getByText("Blitz on Fridays")).toBeTruthy();
-    expect(screen.getByText("Welcome").tagName).toBe("STRONG");
-    expect(screen.getByText("#chess")).toBeTruthy();
+    expect((await screen.findByRole("link", { name: "3 members" })).getAttribute("href")).toBe("/c/chess-club/members");
+    expect((await screen.findByText("Welcome")).tagName).toBe("STRONG");                     // visitors meet the description
 
-    const about = screen.getByRole("complementary", { name: "About the club" });
-    expect(await within(about).findByText("3 members")).toBeTruthy();
-    expect(within(about).getByText("Ada Founder")).toBeTruthy();
-    expect(within(about).getByText("@bob")).toBeTruthy();
-
-    expect(await screen.findByRole("heading", { name: "Friday blitz" })).toBeTruthy();       // the latest posts
-    expect(screen.getByRole("link", { name: "in #Posts · General" }).getAttribute("href")).toBe("/c/chess-club/s/general/posts");
+    const post = (await screen.findByRole("heading", { name: "Friday blitz" })).closest("li")!;   // the latest posts
+    expect(within(post).getByRole("link", { name: "Posts" }).getAttribute("href")).toBe("/c/chess-club/s/general/posts");   // just the channel
   });
 
-  it("shows a visitor the join button and only the public sections", async () => {
+  it("shows a visitor the join button and the public tabs (E34-S04)", async () => {
     backend(chess);
     renderClubPage();
 
     expect(await screen.findByRole("button", { name: "Join club" })).toBeTruthy();
-    const sections = screen.getByRole("complementary", { name: "Club sections" });
-    expect(within(sections).getByRole("link", { name: "History" })).toBeTruthy();
-    expect(within(sections).queryByRole("link", { name: "Members" })).toBeNull();
-    expect(within(sections).queryByRole("link", { name: "Settings" })).toBeNull();
-    const channels = await screen.findByRole("navigation", { name: "Spaces" });           // the General space (E05-S01)
+    const tabs = screen.getByRole("navigation", { name: "Club" });
+    expect(within(tabs).getAllByRole("link").map((a) => a.textContent)).toEqual(["Home", "Channels", "Events", "About"]);
+    expect(within(tabs).getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("link", { name: "Club settings" })).toBeNull();
+    const channels = await screen.findByRole("navigation", { name: "Spaces" });           // the laptop rail (E05-S01)
     expect(within(channels).getByRole("link", { name: "Posts" }).getAttribute("href")).toBe("/c/chess-club/s/general/posts");
   });
 
-  it("shows an owner the member menu, the members and the settings", async () => {
+  it("shows an owner the member menu, the Goals tab and the settings gear", async () => {
     backend(chess, owner);
     renderClubPage();
 
     expect(await screen.findByRole("button", { name: /Member/ })).toBeTruthy();
-    const sections = screen.getByRole("complementary", { name: "Club sections" });
-    expect((await within(sections).findByRole("link", { name: "Members" })).getAttribute("href")).toBe("/c/chess-club/members");
-    expect(within(sections).getByRole("link", { name: "Settings" })).toBeTruthy();
+    const tabs = screen.getByRole("navigation", { name: "Club" });
+    expect((await within(tabs).findByRole("link", { name: "Goals" })).getAttribute("href")).toBe("/c/chess-club/goals");
+    expect(screen.getByRole("link", { name: "Club settings" }).getAttribute("href")).toBe("/c/chess-club/settings");
   });
 
-  it("folds the channels behind a button on phones", async () => {
+  it("lists the channels in their tab, and gives a channel a way back on phones", async () => {
     backend(chess);
-    renderClubPage();
+    renderClubPage("/c/chess-club/channels");
+    const list = await screen.findByRole("navigation", { name: "Spaces" });
+    expect(within(list).getByRole("link", { name: "Lounge" }).getAttribute("href")).toBe("/c/chess-club/s/general/lounge");
+    expect(within(screen.getByRole("navigation", { name: "Club" })).getByRole("link", { name: "Channels" }).getAttribute("aria-current")).toBe("page");
+    cleanup();
 
-    const toggle = await screen.findByRole("button", { name: "Channels" });
-    const channels = document.getElementById("club-channels")!;
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(channels.className).toContain("hidden md:block");                   // hidden below md, always shown above
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(channels.className).not.toContain("hidden");
+    backend(chess);
+    renderClubPage("/c/chess-club/s/general/lounge");
+    expect((await screen.findByRole("link", { name: /Chess Club · channels/ })).getAttribute("href")).toBe("/c/chess-club/channels");
+  });
+
+  it("tells what the club is and who runs it under About", async () => {
+    backend(chess);
+    renderClubPage("/c/chess-club/about");
+    expect((await screen.findByText("Welcome")).tagName).toBe("STRONG");
+    expect(screen.getByText("#chess")).toBeTruthy();
+    expect(await screen.findByText("Ada Founder")).toBeTruthy();
+    expect(screen.getByText("@bob")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^History/ }).getAttribute("href")).toBe("/c/chess-club/history");
   });
 
   it("tells the founder that a new club is waiting for approval", async () => {
@@ -119,7 +131,7 @@ describe("club page", () => {
 
     expect(await screen.findByText("Waiting for approval")).toBeTruthy();
     expect(screen.getByText("Pending approval")).toBeTruthy();
-    expect(screen.queryByRole("complementary", { name: "About the club" })).toBeNull();   // no members yet
+    expect(screen.queryByRole("navigation", { name: "Club" })).toBeNull();   // nothing to browse yet
     expect(screen.queryByText("No posts yet")).toBeNull();
   });
 
@@ -142,9 +154,8 @@ describe("club page", () => {
     expect(screen.getByText("Inactive for a year.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Request a revival" })).toBeTruthy();
     expect(screen.getByText("Archived")).toBeTruthy();
-    const sections = screen.getByRole("complementary", { name: "Club sections" });
-    expect(await within(sections).findByRole("link", { name: "Members" })).toBeTruthy();
-    expect(within(sections).queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(await within(screen.getByRole("navigation", { name: "Club" })).findByRole("link", { name: "Goals" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Club settings" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Member|Join/ })).toBeNull();
   });
 
