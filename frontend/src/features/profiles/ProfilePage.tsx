@@ -66,7 +66,7 @@ export function ProfilePage() {
           </p>
           {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>
-        {isMe && <Link to="/settings#profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
+        {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
         {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}

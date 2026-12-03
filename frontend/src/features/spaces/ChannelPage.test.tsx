@@ -52,7 +52,7 @@ describe("ChannelPage", () => {
     backend();
     renderChannel("/c/chess/s/general/lounge");
 
-    expect(await screen.findByText("No messages yet. Say hi!")).toBeTruthy();
+    expect(await screen.findByText("No messages yet. Say hi.")).toBeTruthy();
     expect(await screen.findByText("Read-only")).toBeTruthy();
     expect(screen.queryByRole("textbox", { name: "Write a message" })).toBeNull();
   });
