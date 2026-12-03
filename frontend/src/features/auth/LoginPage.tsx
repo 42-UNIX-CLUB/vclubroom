@@ -2,7 +2,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { z } from "zod";
 import { api } from "@/shared/api/client";
 import { ApiError } from "@/shared/api/errors";
@@ -133,6 +133,7 @@ function LocalLoginForm({ returnTo }: { returnTo: string }) {
         <Button type="submit" variant="outline" disabled={isSubmitting}>
           {isSubmitting ? "Logging in…" : "Log in with password"}
         </Button>
+        <Link to="/forgot-password" className="text-center text-sm text-muted-foreground underline">Forgot password?</Link>
       </FieldGroup>
     </form>
   );

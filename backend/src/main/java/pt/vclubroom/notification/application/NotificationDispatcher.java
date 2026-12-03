@@ -73,7 +73,9 @@ public class NotificationDispatcher {
         List<UUID> viewRecipients = new ArrayList<>();
         java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile
         preferences.effective(recipients, draft.type()).forEach((userId, preference) -> {
-            var p = busy.contains(userId) && !draft.type().support() ? new PreferenceService.Effective(preference.inApp(), false) : preference;
+            // Busy holds back email, but never support emails or locked ones (security alerts, reset links: E37-S03).
+            var p = busy.contains(userId) && !draft.type().support() && !draft.type().locked()
+                ? new PreferenceService.Effective(preference.inApp(), false) : preference;
             if (!p.inApp() && !p.email()) {
                 return;                                                   // this person muted the type
             }

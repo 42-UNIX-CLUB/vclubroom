@@ -52,6 +52,16 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** E37-S03: the reset link, by email only; never shown in the app. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.PasswordResetRequested e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.PASSWORD_RESET_LINK, "Reset your Virtual Clubroom password",
+            "Someone asked to reset the password of your account. If it was you, open the link within 30 minutes. "
+                + "If it wasn't, you can ignore this email: your password stays as it is.",
+            "/reset-password?token=" + e.token(), Map.of(), "PASSWORD_RESET_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
     /** E37-S01: any change to how someone signs in, so a stranger's change never goes unnoticed. */
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.SignInMethodChanged e) {

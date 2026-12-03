@@ -1,6 +1,6 @@
 import type { RouteObject } from "react-router";
 import { createBrowserRouter, Navigate, Outlet, useSearchParams } from "react-router";
-import { LoginPage, RequireAdmin, RequireAuth, SecondFactorPage } from "@/features/auth";
+import { ForgotPasswordPage, LoginPage, RequireAdmin, RequireAuth, ResetPasswordPage, SecondFactorPage } from "@/features/auth";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { ErrorPage } from "./ErrorPage";
 import { AppLayout } from "./layouts/AppLayout";
@@ -26,6 +26,8 @@ export const routes: RouteObject[] = [
           { path: "clubs/:slug/about", lazy: () => import("@/features/discovery").then((m) => ({ Component: m.PublicClubProfilePage })) },
           { path: "login", element: <LoginPage /> },
           { path: "login/two-factor", element: <SecondFactorPage /> },
+          { path: "forgot-password", element: <ForgotPasswordPage /> },
+          { path: "reset-password", element: <ResetPasswordPage /> },
           { path: "status", lazy: () => import("@/features/platform").then((m) => ({ Component: m.StatusPage })) },
           { path: "changelog", lazy: () => import("@/features/platform").then((m) => ({ Component: m.ChangelogPage })) },
 
