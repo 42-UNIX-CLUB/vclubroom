@@ -1,0 +1,166 @@
+package pt.vclubroom.goals;
+
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasSize;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import com.jayway.jsonpath.JsonPath;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.api.JoinPolicy;
+import pt.vclubroom.club.application.ClubService;
+import pt.vclubroom.club.application.CreateClubCommand;
+import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.shared.security.Actor;
+
+/** Club goals (E36-S01): managing, joining, personal and shared progress, faces of finishers only, featuring, ending. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class GoalIntegrationTests {
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    ClubService clubs;
+
+    @Autowired
+    ClubRepository clubRepository;
+
+    @Autowired
+    ClubAuthorization authorization;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    private User person(String name) {
+        String login = "go-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+    }
+
+    private ResultActions as(User who, MockHttpServletRequestBuilder request, String json) throws Exception {
+        return mvc.perform(request.with(user(who.id(), false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    /** An open club founded (and so owned and managed) by founder, joined by the members. */
+    private UUID club(User founder, User... members) throws Exception {
+        UUID id = clubs.requestCreation(new Actor(founder.id(), false),
+            new CreateClubCommand("Goals " + TestRequests.suffix(), null, null, "Culture", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), id);
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
+        tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        for (User m : members) {
+            as(m, post("/api/clubs/{id}/join", id), "{}").andExpect(status().isCreated());
+        }
+        return id;
+    }
+
+    private String goal(User manager, UUID clubId, String progress, String... dueDates) throws Exception {
+        StringBuilder items = new StringBuilder();
+        for (int i = 0; i < dueDates.length; i++) {
+            items.append(i == 0 ? "" : ",").append("{\"title\":\"Part ").append(i + 1).append("\"")
+                .append(dueDates[i] == null ? "" : ",\"dueOn\":\"" + dueDates[i] + "\"").append("}");
+        }
+        return as(manager, post("/api/clubs/{id}/goals", clubId), "{\"title\":\"Read Dune\",\"kind\":\"MILESTONES\",\"progress\":\""
+            + progress + "\",\"items\":[" + items + "]}").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+    }
+
+    @Test
+    void personalGoalsCountJoinersAndShowOnlyFinishers() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        User rui = person("Rui");
+        User outsider = person("Out");
+        UUID clubId = club(owner, ana, rui);
+        as(ana, post("/api/clubs/{id}/goals", clubId), "{\"title\":\"Nope\",\"items\":[{\"title\":\"x\"}]}").andExpect(status().isForbidden());
+        String created = goal(owner, clubId, "PERSONAL", LocalDate.now().plusDays(5).toString(), LocalDate.now().plusDays(10).toString());
+        String goalId = JsonPath.read(created, "$.id");
+        String first = JsonPath.read(created, "$.items[0].id");
+        mvc.perform(get("/api/clubs/{id}/goals", clubId).with(user(outsider.id(), false))).andExpect(status().isForbidden());
+
+        as(ana, put("/api/goal-items/{id}/done", first), "").andExpect(jsonPath("$.joined").value(true))       // ticking joins
+            .andExpect(jsonPath("$.myDone").value(1));
+        as(rui, put("/api/goals/{id}/join", goalId), "").andExpect(jsonPath("$.joiners").value(2));
+        mvc.perform(get("/api/goals/{id}", goalId).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.items[0].doneCount").value(1))
+            .andExpect(jsonPath("$.items[0].finishers", hasSize(1)))
+            .andExpect(jsonPath("$.items[0].finishers[0].id").value(ana.id().toString()))       // finishers only
+            .andExpect(jsonPath("$.items[0].doneByMe").value(false))
+            .andExpect(jsonPath("$.canManage").value(false));
+        as(ana, delete("/api/goals/{id}/join", goalId), "").andExpect(jsonPath("$.joined").value(false))
+            .andExpect(jsonPath("$.joiners").value(1)).andExpect(jsonPath("$.items[0].doneCount").value(0));   // my ticks go with me
+    }
+
+    @Test
+    void sharedGoalsAreTickedByJoinersOrManagersWithWhoAndWhen() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        UUID clubId = club(owner, ana);
+        String created = goal(owner, clubId, "SHARED", null, null);
+        String goalId = JsonPath.read(created, "$.id");
+        String first = JsonPath.read(created, "$.items[0].id");
+        String second = JsonPath.read(created, "$.items[1].id");
+        as(ana, put("/api/goal-items/{id}/done", first), "").andExpect(jsonPath("$.code").value("GOAL_JOIN_FIRST"));
+        as(ana, put("/api/goals/{id}/join", goalId), "").andExpect(status().isOk());
+        as(ana, put("/api/goal-items/{id}/done", first), "")
+            .andExpect(jsonPath("$.items[0].doneByMe").value(true))
+            .andExpect(jsonPath("$.items[0].tickedBy.id").value(ana.id().toString()))
+            .andExpect(jsonPath("$.items[0].tickedAt").exists());
+        as(owner, put("/api/goal-items/{id}/done", second), "").andExpect(jsonPath("$.myDone").value(2));     // a manager, not joined
+    }
+
+    @Test
+    void oneFeaturedGoalPerClubAndEndedGoalsAreReadOnly() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        UUID clubId = club(owner, ana);
+        String a = JsonPath.read(goal(owner, clubId, "PERSONAL", (String) null), "$.id");
+        String b = JsonPath.read(goal(owner, clubId, "PERSONAL", (String) null), "$.id");
+        as(owner, patch("/api/goals/{id}", a), "{\"featured\":true}").andExpect(jsonPath("$.featured").value(true));
+        as(owner, patch("/api/goals/{id}", b), "{\"featured\":true}").andExpect(status().isOk());
+        mvc.perform(get("/api/clubs/{id}/goals", clubId).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$[0].id").value(b)).andExpect(jsonPath("$[?(@.featured == true)]", hasSize(1)));
+
+        String past = goal(owner, clubId, "PERSONAL", LocalDate.now().minusDays(3).toString());
+        as(ana, put("/api/goal-items/{id}/done", (String) JsonPath.read(past, "$.items[0].id")), "")
+            .andExpect(jsonPath("$.code").value("GOAL_ENDED"));
+        mvc.perform(get("/api/goals/{id}", (String) JsonPath.read(past, "$.id")).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.ended").value(true));
+        as(owner, patch("/api/goals/{id}", a), "{\"archived\":true}").andExpect(jsonPath("$.ended").value(true))
+            .andExpect(jsonPath("$.featured").value(false));
+        as(ana, delete("/api/goals/{id}", b), "").andExpect(status().isForbidden());
+        as(owner, delete("/api/goals/{id}", b), "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/goals/{id}", b).with(user(ana.id(), false))).andExpect(status().isNotFound());
+    }
+}

@@ -40,6 +40,8 @@ export const routes: RouteObject[] = [
                   { index: true, lazy: () => import("@/features/clubs").then((m) => ({ Component: m.ClubHome })) },
                   { path: "s/:spaceSlug/:channelSlug", lazy: () => import("@/features/spaces").then((m) => ({ Component: m.ChannelPage })) },
                   { path: "events", lazy: () => import("@/features/calendar").then((m) => ({ Component: m.ClubEventsPage })) },
+                  { path: "goals", lazy: () => import("@/features/goals").then((m) => ({ Component: m.ClubGoalsPage })) },
+                  { path: "goals/:goalId", lazy: () => import("@/features/goals").then((m) => ({ Component: m.GoalPage })) },
                   { path: "members", lazy: () => import("@/features/membership").then((m) => ({ Component: m.MembersPage })) },
                   { path: "history", lazy: () => import("@/features/history").then((m) => ({ Component: m.ClubHistoryPage })) },
                   {
