@@ -2584,6 +2584,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["auditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/audit/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["auditActions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/clubs": {
         parameters: {
             query?: never;
@@ -3053,6 +3085,26 @@ export interface components {
         CommunityThread: {
             post?: components["schemas"]["CommunityPostView"];
             replies?: components["schemas"]["CommunityPostView"][];
+        };
+        AuditEntry: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            at?: string;
+            /** Format: uuid */
+            actorId?: string;
+            action?: string;
+            targetType?: string;
+            targetId?: string;
+            targetLabel?: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        AuditPage: {
+            items?: components["schemas"]["AuditEntry"][];
+            /** Format: date-time */
+            nextBefore?: string;
         };
         MediaView: {
             /** Format: uuid */
@@ -5041,6 +5093,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["FeedPage"];
+                };
+            };
+        };
+    };
+    auditLog: {
+        parameters: {
+            query?: {
+                action?: string;
+                actor?: string;
+                from?: string;
+                to?: string;
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AuditPage"];
+                };
+            };
+        };
+    };
+    auditActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
                 };
             };
         };

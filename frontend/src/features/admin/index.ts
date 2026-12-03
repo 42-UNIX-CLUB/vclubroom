@@ -1,6 +1,7 @@
 // Public API of the admin feature: other features and src/app import only from here.
 export { AdminClubsPage } from "./AdminClubsPage";
 export { AdminLayout } from "./AdminLayout";
+export { AuditLogPage } from "./AuditLogPage";
 export { ApprovalQueuePage } from "./ApprovalQueuePage";
 export { CampusGroupsPage } from "./CampusGroupsPage";
 export { RevivalQueuePage } from "./RevivalQueuePage";

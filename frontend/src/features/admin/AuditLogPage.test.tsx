@@ -1,0 +1,40 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { AuditLogPage } from "./AuditLogPage";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
+
+const entries = [
+  { id: "e1", at: "2026-12-03T10:00:00Z", actorId: "a1", action: "CLUB_ARCHIVED", targetType: "CLUB", targetId: "c1",
+    targetLabel: "Chess Club", details: { reason: "Inactive" } },
+  { id: "e2", at: "2026-12-03T09:00:00Z", actorId: "a1", action: "COMMUNITY_POST_REMOVED", targetType: "COMMUNITY_POST", targetId: "p1",
+    targetLabel: "Buy cheap…", details: {} },
+];
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("AuditLogPage (E35-S02)", () => {
+  it("lists who did what to what, and filters by action", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/admin/audit/actions" ? ["CLUB_ARCHIVED", "COMMUNITY_POST_REMOVED"]
+      : path === "/api/users/{userId}" ? { id: "a1", login: "omar", displayName: "Omar" }
+      : { items: entries, nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AuditLogPage /></MemoryRouter></QueryClientProvider>);
+
+    const log = await screen.findByRole("list", { name: "Audit log" });
+    expect(within(log).getByText(/Club archived/)).toBeTruthy();
+    expect(within(log).getByText("Chess Club")).toBeTruthy();
+    expect(within(log).getByText("Inactive")).toBeTruthy();
+    expect(within(log).getByRole("link", { name: "Buy cheap…" }).getAttribute("href")).toBe("/community/posts/p1");
+    expect(await within(log).findAllByText("Omar")).toHaveLength(2);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "CLUB_ARCHIVED" } });
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { action: "CLUB_ARCHIVED" } } }));
+  });
+});
