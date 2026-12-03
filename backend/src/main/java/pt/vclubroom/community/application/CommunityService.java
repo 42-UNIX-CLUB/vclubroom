@@ -57,9 +57,10 @@ public class CommunityService {
     }
 
     private record Row(UUID id, UUID topicId, UUID authorId, String body, List<UUID> mediaIds, UUID rootId, UUID replyToId,
-                       int replyCount, Instant createdAt, boolean deleted) { }
+                       int replyCount, Instant createdAt, boolean deleted, boolean hidden) { }
 
-    private static final String COLUMNS = "id, topic_id, author_id, body, media_ids, root_id, reply_to_id, reply_count, created_at, deleted_at";
+    private static final String COLUMNS =
+        "id, topic_id, author_id, body, media_ids, root_id, reply_to_id, reply_count, created_at, deleted_at, hidden_at";
 
     @Transactional(readOnly = true)
     public List<TopicView> topics() {
@@ -72,7 +73,7 @@ public class CommunityService {
     public CommunityPage posts(UUID me, String topic, Instant before) {
         var params = new MapSqlParameterSource("before", Timestamp.from(before == null ? clock.instant() : before))
             .addValue("hidden", array(hiddenFrom(me))).addValue("limit", PAGE);
-        String where = "root_id is null and deleted_at is null and created_at < :before and not (author_id = any(cast(:hidden as uuid[])))";
+        String where = "root_id is null and deleted_at is null and hidden_at is null and created_at < :before and not (author_id = any(cast(:hidden as uuid[])))";
         if (topic != null && !topic.isBlank()) {
             where += " and topic_id = (select id from community.topics where slug = :topic)";
             params.addValue("topic", topic);
@@ -91,7 +92,7 @@ public class CommunityService {
         if (root.rootId() != null) {
             return thread(me, root.rootId());                                 // a reply's link opens its whole thread
         }
-        if (root.deleted() || hidden.contains(root.authorId())) {
+        if (root.deleted() || root.hidden() || hidden.contains(root.authorId())) {
             throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
         }
         List<Row> replies = jdbc.query("select " + COLUMNS + " from community.posts where root_id = :root order by created_at, id",
@@ -121,7 +122,7 @@ public class CommunityService {
         UUID topic = topicId;
         if (replyTo != null) {
             Row parent = find(replyTo);
-            if (parent.deleted() || blocks.eitherBlocked(me, parent.authorId())) {
+            if (parent.deleted() || parent.hidden() || blocks.eitherBlocked(me, parent.authorId())) {
                 throw new NotFoundException("COMMUNITY_POST_NOT_FOUND", "This post doesn't exist any more.");
             }
             root = parent.rootId() == null ? parent.id() : parent.rootId();
@@ -188,14 +189,14 @@ public class CommunityService {
             new MapSqlParameterSource("ids", rows.stream().map(Row::topicId).collect(Collectors.toSet())),
             rs -> { topics.put(rs.getObject("id", UUID.class), topic(rs)); });
         Map<UUID, UserSummary> people = users.findByIds(rows.stream().map(Row::authorId).collect(Collectors.toSet()));
-        Set<UUID> mediaIds = rows.stream().filter(r -> !r.deleted()).flatMap(r -> r.mediaIds().stream()).collect(Collectors.toSet());
+        Set<UUID> mediaIds = rows.stream().filter(r -> !r.deleted() && !r.hidden()).flatMap(r -> r.mediaIds().stream()).collect(Collectors.toSet());
         Map<UUID, MediaView> resolved = mediaIds.isEmpty() ? Map.of() : media.resolve(mediaIds);
-        return rows.stream().map(r -> r.deleted()
+        return rows.stream().map(r -> r.deleted() || r.hidden()
             ? new CommunityPostView(r.id(), topics.get(r.topicId()), null, null, List.of(), r.rootId(), r.replyToId(), r.replyCount(),
-                r.createdAt(), true, false)
+                r.createdAt(), true, false, r.hidden() && !r.deleted())
             : new CommunityPostView(r.id(), topics.get(r.topicId()), people.get(r.authorId()), r.body(),
                 r.mediaIds().stream().map(resolved::get).filter(java.util.Objects::nonNull).toList(), r.rootId(), r.replyToId(),
-                r.replyCount(), r.createdAt(), false, r.authorId().equals(me)))
+                r.replyCount(), r.createdAt(), false, r.authorId().equals(me), false))
             .toList();
     }
 
@@ -208,7 +209,8 @@ public class CommunityService {
         List<UUID> mediaIds = media == null ? List.of() : Arrays.stream((Object[]) media.getArray()).map(o -> (UUID) o).toList();
         return new Row(rs.getObject("id", UUID.class), rs.getObject("topic_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), mediaIds, rs.getObject("root_id", UUID.class), rs.getObject("reply_to_id", UUID.class),
-            rs.getInt("reply_count"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null);
+            rs.getInt("reply_count"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null,
+            rs.getTimestamp("hidden_at") != null);
     }
 
     private static String array(java.util.Collection<UUID> ids) {

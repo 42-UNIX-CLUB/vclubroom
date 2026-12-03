@@ -1,10 +1,11 @@
 import { UsersRoundIcon } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useCommunityPosts, useTopics } from "./api";
+import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
@@ -15,6 +16,7 @@ import { CommunityRoom } from "./CommunityRoom";
  */
 export function CommunityTab() {
   const { data: topics } = useTopics();
+  const { data: moderation } = useCommunityModeration();
   const [topic, setTopic] = useState("");                         // a slug; "" for every topic
   const [view, setView] = useState<"posts" | "chat">("posts");
   const current = topics?.find((t) => t.slug === topic);
@@ -22,6 +24,9 @@ export function CommunityTab() {
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <div className="max-w-2xl space-y-4">
+      {moderation?.moderator && (
+        <p className="text-right text-sm"><Link to="/community/reports" className="underline">Community reports</Link></p>
+      )}
       <div role="group" aria-label="Topics" className="flex flex-wrap gap-1.5">
         {[{ slug: "", name: "Everything" }, ...(topics ?? [])].map((t) => (
           <button key={t.slug} type="button" aria-pressed={topic === t.slug} onClick={() => setTopic(t.slug ?? "")}

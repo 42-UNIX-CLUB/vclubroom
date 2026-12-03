@@ -1,11 +1,12 @@
-import { MessageCircleIcon, Trash2Icon } from "lucide-react";
+import { MessageCircleIcon, ShieldXIcon, Trash2Icon } from "lucide-react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { MediaView } from "@/features/media";
+import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
-import { type CommunityPost, useDeletePost } from "./api";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useRemovePost } from "./api";
 
 /** One community post or reply: who, when, its topic, text, images, and its replies' count linking to the thread. */
 export function CommunityPostCard({ post, linkToThread = true, showTopic = true }: {
@@ -14,8 +15,10 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
   showTopic?: boolean;
 }) {
   const remove = useDeletePost();
+  const moderate = useRemovePost();
+  const { data: moderation } = useCommunityModeration();
   if (post.deleted) {
-    return <li className="p-4 text-sm text-muted-foreground italic">This was deleted.</li>;
+    return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
   }
   const name = post.author?.displayName ?? post.author?.login ?? "Someone";
   return (
@@ -43,10 +46,21 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
             <MessageCircleIcon aria-hidden="true" className="size-3.5" /> {post.replyCount ?? 0}
           </Link>
         )}
-        {post.mine && (
+        {post.mine ? (
           <Button variant="ghost" size="sm" aria-label="Delete" disabled={remove.isPending}
                   onClick={() => remove.mutate(post.id ?? "", { onError: (e) => toast.error(e.message) })}>
             <Trash2Icon aria-hidden="true" className="size-3.5" />
+          </Button>
+        ) : (
+          <ReportButton targetType="COMMUNITY_POST" targetId={post.id ?? ""} variant="icon" />
+        )}
+        {moderation?.moderator && !post.mine && (
+          <Button variant="ghost" size="sm" aria-label="Remove as moderator" disabled={moderate.isPending}
+                  onClick={() => moderate.mutate(post.id ?? "", {
+                    onSuccess: () => toast.success("Removed. The author is told."),
+                    onError: (e) => toast.error(e.message),
+                  })}>
+            <ShieldXIcon aria-hidden="true" className="size-3.5" />
           </Button>
         )}
       </div>

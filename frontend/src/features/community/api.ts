@@ -135,3 +135,54 @@ export function useDeleteRoomMessage() {
     },
   });
 }
+
+/** Whether I moderate the community (E32-S03): Remove buttons and the reports queue. */
+export function useCommunityModeration() {
+  return useQuery({
+    queryKey: ["community", "moderation"],
+    queryFn: async () => ((await api.GET("/api/community/moderation")).data ?? {}) as { moderator?: boolean },
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useRemovePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (postId: string) => {
+      const { error } = await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+export function useRemoveRoomMessage() {
+  return useMutation({
+    mutationFn: async (messageId: number) => {
+      const { error } = await api.POST("/api/community/messages/{messageId}/remove", { params: { path: { messageId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    },
+  });
+}
+
+export type Moderator = components["schemas"]["ModeratorView"];
+
+export function useModerators() {
+  return useQuery({
+    queryKey: ["community", "moderators"],
+    queryFn: async () => (await api.GET("/api/admin/community/moderators")).data ?? [],
+  });
+}
+
+export function useModeratorAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: { appoint: string } | { dismiss: string }) => {
+      const { error } = "appoint" in action
+        ? await api.PUT("/api/admin/community/moderators/{login}", { params: { path: { login: action.appoint } } })
+        : await api.DELETE("/api/admin/community/moderators/{userId}", { params: { path: { userId: action.dismiss } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change the moderators.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community", "moderators"] }),
+  });
+}

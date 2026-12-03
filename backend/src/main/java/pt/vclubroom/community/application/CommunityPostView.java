@@ -8,8 +8,8 @@ import pt.vclubroom.media.api.MediaView;
 
 /**
  * A community post or reply (E32-S01). rootId: the thread's post (null for a post). A deleted one keeps its place in
- * a thread with deleted = true and no body, author or media.
+ * a thread with deleted = true and no body, author or media; hidden: a moderator removed it (E32-S03).
  */
 public record CommunityPostView(UUID id, TopicView topic, UserSummary author, String body, List<MediaView> media, UUID rootId,
-                                UUID replyToId, int replyCount, Instant createdAt, boolean deleted, boolean mine) {
+                                UUID replyToId, int replyCount, Instant createdAt, boolean deleted, boolean mine, boolean hidden) {
 }

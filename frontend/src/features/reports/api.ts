@@ -3,10 +3,14 @@ import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 
 export type Report = components["schemas"]["ReportView"];
-export type ReportTarget = "POST" | "COMMENT" | "MESSAGE" | "USER" | "DIRECT_MESSAGE";
+export type ReportTarget = "POST" | "COMMENT" | "MESSAGE" | "USER" | "DIRECT_MESSAGE" | "COMMUNITY_POST" | "ROOM_MESSAGE";
 export type ReportReason = "SPAM" | "HARASSMENT" | "INAPPROPRIATE" | "OTHER";
 
-const keys = { club: (clubId: string) => ["reports", "club", clubId] as const, admin: ["reports", "admin"] as const };
+const keys = {
+  club: (clubId: string) => ["reports", "club", clubId] as const,
+  admin: ["reports", "admin"] as const,
+  community: ["reports", "community"] as const,
+};
 
 /** E25-S02: anyone signed in reports a post, comment, chat message or person. */
 export function useFileReport() {
@@ -22,6 +26,11 @@ export function useClubReports(clubId: string) {
     queryFn: async () => (await api.GET("/api/clubs/{clubId}/reports", { params: { path: { clubId } } })).data ?? [],
     enabled: !!clubId,
   });
+}
+
+/** E32-S03: reports about community content, for admins and community moderators. */
+export function useCommunityReports() {
+  return useQuery({ queryKey: keys.community, queryFn: async () => (await api.GET("/api/community/reports")).data ?? [] });
 }
 
 export function useAdminReports() {
