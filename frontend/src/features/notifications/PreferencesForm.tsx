@@ -37,6 +37,12 @@ const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: b
     ],
   },
   {
+    title: "Community",
+    types: [
+      { type: "COMMUNITY_CONTENT_REMOVED", label: "A moderator removes my post or message" },
+    ],
+  },
+  {
     title: "Friends",
     types: [
       { type: "FRIEND_REQUEST_RECEIVED", label: "Someone sends me a friend request" },

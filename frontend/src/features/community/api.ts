@@ -97,3 +97,92 @@ export function useSaveTopic() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
   });
 }
+
+export type RoomMessage = components["schemas"]["RoomMessageView"];
+export type RoomPage = components["schemas"]["RoomPage"];
+
+/** Characters a room message may have (backend RoomService). */
+export const MAX_MESSAGE_LENGTH = 1000;
+
+const roomKey = (slug: string) => ["community", "room", slug] as const;
+
+/** A topic's room history, oldest first per page; older pages come with fetchNextPage (E32-S02). */
+export function useRoomHistory(slug: string) {
+  return useInfiniteQuery({
+    queryKey: roomKey(slug),
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => (await api.GET("/api/community/topics/{slug}/messages", {
+      params: { path: { slug }, query: pageParam ? { before: pageParam } : {} },
+    })).data as RoomPage,
+    getNextPageParam: (last) => last?.nextBefore ?? undefined,
+  });
+}
+
+export function useSendRoomMessage(slug: string) {
+  return useMutation({
+    mutationFn: async (body: string) => {
+      const { data, error } = await api.POST("/api/community/topics/{slug}/messages", { params: { path: { slug } }, body: { body } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't send.");
+      return data as RoomMessage;
+    },
+  });
+}
+
+export function useDeleteRoomMessage() {
+  return useMutation({
+    mutationFn: async (messageId: number) => {
+      await api.DELETE("/api/community/messages/{messageId}", { params: { path: { messageId } } });
+    },
+  });
+}
+
+/** Whether I moderate the community (E32-S03): Remove buttons and the reports queue. */
+export function useCommunityModeration() {
+  return useQuery({
+    queryKey: ["community", "moderation"],
+    queryFn: async () => ((await api.GET("/api/community/moderation")).data ?? {}) as { moderator?: boolean },
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useRemovePost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (postId: string) => {
+      const { error } = await api.POST("/api/community/posts/{postId}/remove", { params: { path: { postId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+export function useRemoveRoomMessage() {
+  return useMutation({
+    mutationFn: async (messageId: number) => {
+      const { error } = await api.POST("/api/community/messages/{messageId}/remove", { params: { path: { messageId } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't remove it.");
+    },
+  });
+}
+
+export type Moderator = components["schemas"]["ModeratorView"];
+
+export function useModerators() {
+  return useQuery({
+    queryKey: ["community", "moderators"],
+    queryFn: async () => (await api.GET("/api/admin/community/moderators")).data ?? [],
+  });
+}
+
+export function useModeratorAction() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (action: { appoint: string } | { dismiss: string }) => {
+      const { error } = "appoint" in action
+        ? await api.PUT("/api/admin/community/moderators/{login}", { params: { path: { login: action.appoint } } })
+        : await api.DELETE("/api/admin/community/moderators/{userId}", { params: { path: { userId: action.dismiss } } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change the moderators.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community", "moderators"] }),
+  });
+}

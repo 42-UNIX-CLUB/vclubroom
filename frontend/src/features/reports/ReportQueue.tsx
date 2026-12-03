@@ -9,7 +9,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Report, useDecideReport } from "./api";
 
 const REASON: Record<string, string> = { SPAM: "Spam", HARASSMENT: "Harassment", INAPPROPRIATE: "Inappropriate", OTHER: "Other" };
-const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message" };
+const WHAT: Record<string, string> = { POST: "Post", COMMENT: "Comment", MESSAGE: "Chat message", USER: "Person", DIRECT_MESSAGE: "Direct message",
+  COMMUNITY_POST: "Community post", ROOM_MESSAGE: "Community chat message" };
 
 /** Open reports, newest first: what, by whom it was written, why, and Dismiss / Handled (E25-S02). */
 export function ReportQueue({ reports, isPending }: { reports: Report[] | undefined; isPending: boolean }) {

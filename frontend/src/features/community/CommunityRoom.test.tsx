@@ -1,0 +1,63 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import type { RealtimeEnvelope } from "@/shared/realtime/RealtimeProvider";
+import { CommunityRoom } from "./CommunityRoom";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), DELETE: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
+vi.mock("@/features/profiles", () => ({ useBlocks: () => ({ data: [{ person: { id: "pest" } }] }) }));
+const live: { destination: string | null; handler: ((e: RealtimeEnvelope<unknown>) => void) | null } = { destination: null, handler: null };
+vi.mock("@/shared/realtime/RealtimeProvider", () => ({
+  useTopic: (destination: string | null, handler: (e: RealtimeEnvelope<unknown>) => void) => { live.destination = destination; live.handler = handler; },
+}));
+
+const topic = { id: "t1", slug: "help", name: "Help" };
+const author = (id: string, name: string) => ({ id, login: id, displayName: name });
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function renderRoom() {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><CommunityRoom topic={topic} /></MemoryRouter></QueryClientProvider>);
+}
+
+describe("CommunityRoom (E32-S02)", () => {
+  it("shows the history, adds live messages, hides people I blocked, and sends", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [
+      { id: 1, author: author("ana", "Ana"), body: "Hi all", createdAt: "2026-12-03T10:00:00Z" },
+      { id: 2, author: author("me", "Me"), body: "Hello Ana", createdAt: "2026-12-03T10:01:00Z" },
+    ], nextBefore: null } } as never);
+    vi.mocked(api.POST).mockResolvedValue({ data: { id: 5, author: author("me", "Me"), body: "Anyone?", createdAt: "2026-12-03T10:05:00Z" } } as never);
+    vi.mocked(api.DELETE).mockResolvedValue({} as never);
+    renderRoom();
+
+    const log = await screen.findByRole("log", { name: "Help room" });
+    expect(await within(log).findByText("Hi all")).toBeTruthy();
+    expect(live.destination).toBe("/topic/community/t1/messages");
+
+    act(() => {
+      live.handler?.({ type: "message.created", payload: { id: 3, author: author("rui", "Rui"), body: "Live one" }, sentAt: "" });
+      live.handler?.({ type: "message.created", payload: { id: 4, author: author("pest", "Pest"), body: "Spam" }, sentAt: "" });
+      live.handler?.({ type: "message.deleted", payload: { id: 1, author: author("ana", "Ana"), deleted: true }, sentAt: "" });
+    });
+    expect(within(log).getByText("Live one")).toBeTruthy();
+    expect(within(log).queryByText("Spam")).toBeNull();                                      // I blocked them
+    expect(within(log).queryByText("Hi all")).toBeNull();
+    expect(within(log).getByText("This message was deleted.")).toBeTruthy();
+
+    fireEvent.click(within(log).getByRole("button", { name: "Delete message" }));            // only mine has it
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/messages/{messageId}", { params: { path: { messageId: 2 } } }));
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Message Help" }), { target: { value: "Anyone?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/community/topics/{slug}/messages",
+      { params: { path: { slug: "help" } }, body: { body: "Anyone?" } }));
+    expect(await within(log).findByText("Anyone?")).toBeTruthy();
+  });
+});

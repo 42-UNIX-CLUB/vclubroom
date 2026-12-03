@@ -2,4 +2,5 @@
 export { BioForm } from "./BioForm";
 export { BlockedContent } from "./BlockedContent";
 export { BlockedPeople } from "./BlockedPeople";
+export { useBlocks } from "./api";
 export { ProfilePage } from "./ProfilePage";

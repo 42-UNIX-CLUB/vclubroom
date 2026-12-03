@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useAdminTopics, useSaveTopic } from "./api";
+import { useAdminTopics, useModeratorAction, useModerators, useSaveTopic } from "./api";
 
 /** Admin › Community (E32-S01): the Community tab's topics; add, rename and archive them. */
 export function CommunityTopicsPage() {
@@ -13,6 +13,9 @@ export function CommunityTopicsPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const onError = (e: Error) => toast.error(e.message);
+  const { data: moderators } = useModerators();
+  const moderatorAction = useModeratorAction();
+  const [login, setLogin] = useState("");
   return (
     <>
       <PageHeader title="Community" level={2} description="The topics of the feed's Community tab, where everyone can post." />
@@ -42,6 +45,32 @@ export function CommunityTopicsPage() {
           ))}
         </ul>
       )}
+      <section aria-labelledby="moderators-heading" className="mt-10 max-w-2xl space-y-3">
+        <h3 id="moderators-heading" className="font-semibold">Moderators</h3>
+        <p className="text-sm text-muted-foreground">
+          Besides admins, these people remove posts and messages in the Community and handle its reports.
+        </p>
+        <form className="flex gap-2" onSubmit={(e) => {
+          e.preventDefault();
+          moderatorAction.mutate({ appoint: login.trim() }, { onSuccess: () => setLogin(""), onError });
+        }}>
+          <Input aria-label="Login of the new moderator" placeholder="Their login" value={login} onChange={(e) => setLogin(e.target.value)} className="w-48" />
+          <Button type="submit" disabled={!login.trim() || moderatorAction.isPending}>Appoint</Button>
+        </form>
+        {!!moderators?.length && (
+          <ul aria-label="Moderators" className="divide-y rounded-xl border">
+            {moderators.map((m) => (
+              <li key={m.person?.id} className="flex items-center justify-between gap-2 p-3 text-sm">
+                <span>{m.person?.displayName ?? m.person?.login} <span className="text-muted-foreground">@{m.person?.login}</span></span>
+                <Button variant="outline" size="sm" disabled={moderatorAction.isPending}
+                        onClick={() => moderatorAction.mutate({ dismiss: m.person?.id ?? "" }, { onError })}>
+                  Dismiss
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
     </>
   );
 }

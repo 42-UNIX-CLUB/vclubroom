@@ -42,6 +42,12 @@ class ReportController {
         return reports.clubQueue(me.actor(), clubId);
     }
 
+    /** E32-S03: reports about community content, for admins and community moderators. */
+    @GetMapping("/api/community/reports")
+    List<ReportView> communityReports(@AuthenticationPrincipal AuthenticatedUser me) {
+        return reports.communityQueue(me.actor());
+    }
+
     @GetMapping("/api/admin/reports")
     List<ReportView> adminReports() {
         return reports.adminQueue();

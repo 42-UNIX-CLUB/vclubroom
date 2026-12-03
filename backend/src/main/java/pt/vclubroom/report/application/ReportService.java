@@ -34,7 +34,10 @@ import pt.vclubroom.space.api.SpaceAccessPolicy;
 @Service
 public class ReportService {
 
-    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER", "DIRECT_MESSAGE");
+    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER", "DIRECT_MESSAGE", "COMMUNITY_POST", "ROOM_MESSAGE");
+
+    /** Community content (E32-S03): no club; admins and community moderators handle it. */
+    static final Set<String> COMMUNITY_TYPES = Set.of("COMMUNITY_POST", "ROOM_MESSAGE");
     static final Set<String> REASONS = Set.of("SPAM", "HARASSMENT", "INAPPROPRIATE", "OTHER");
 
     /** conversationId: a direct message's conversation (E27-S04), which only its participants may report from. */
@@ -44,14 +47,17 @@ public class ReportService {
     private final ForumContent forum;
     private final ChatContent chat;
     private final ConversationContent conversations;
+    private final pt.vclubroom.community.api.CommunityContent community;
     private final UserDirectory users;
     private final ClubAuthorization authorization;
     private final SpaceAccessPolicy access;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
-    ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations, UserDirectory users,
+    ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations,
+                  pt.vclubroom.community.api.CommunityContent community, UserDirectory users,
                   ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events, Clock clock) {
+        this.community = community;
         this.jdbc = jdbc;
         this.forum = forum;
         this.chat = chat;
@@ -101,10 +107,23 @@ public class ReportService {
             actor);
     }
 
-    /** Reports about people, for platform admins (SecurityConfig limits /api/admin to them). */
+    /** Reports about people (and direct messages), for platform admins (SecurityConfig limits /api/admin to them). */
     @Transactional(readOnly = true)
     public List<ReportView> adminQueue() {
-        return views(jdbc.queryForList("select * from report.reports where club_id is null and status = 'OPEN' order by created_at desc"), null);
+        return views(jdbc.queryForList("""
+            select * from report.reports where club_id is null and status = 'OPEN'
+              and target_type not in ('COMMUNITY_POST', 'ROOM_MESSAGE') order by created_at desc"""), null);
+    }
+
+    /** Reports about community content (E32-S03), for admins and community moderators. */
+    @Transactional(readOnly = true)
+    public List<ReportView> communityQueue(Actor actor) {
+        if (!community.isModerator(actor.userId(), actor.admin())) {
+            throw new ForbiddenException("NOT_A_COMMUNITY_MODERATOR", "Only community moderators see these reports.");
+        }
+        return views(jdbc.queryForList("""
+            select * from report.reports where target_type in ('COMMUNITY_POST', 'ROOM_MESSAGE') and status = 'OPEN'
+            order by created_at desc"""), null);
     }
 
     /** outcome: DISMISSED (nothing to do) or ACTIONED (handled, e.g. the content was deleted). */
@@ -116,7 +135,8 @@ public class ReportService {
         Map<String, Object> row = jdbc.queryForList("select * from report.reports where id = ? for update", reportId).stream()
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
         UUID clubId = (UUID) row.get("club_id");
-        boolean allowed = clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
+        boolean allowed = COMMUNITY_TYPES.contains((String) row.get("target_type")) ? community.isModerator(actor.userId(), actor.admin())
+            : clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
             && resolve((String) row.get("target_type"), (String) row.get("target_id"))
                 .map(t -> channelGone(t, actor) || canRead(actor, t)).orElse(true);           // gone with its channel: decidable
         if (!allowed) {
@@ -136,6 +156,10 @@ public class ReportService {
                 case "POST" -> forum.post(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted()));
                 case "COMMENT" -> forum.comment(UUID.fromString(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), r.link(), r.deleted()));
                 case "MESSAGE" -> chat.message(Long.parseLong(id)).map(r -> new Target(r.clubId(), r.channelId(), null, r.authorId(), r.excerpt(), null, r.deleted()));
+                case "COMMUNITY_POST" -> community.post(UUID.fromString(id))
+                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), r.link(), r.gone()));
+                case "ROOM_MESSAGE" -> community.roomMessage(Long.parseLong(id))
+                    .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), null, r.gone()));
                 case "DIRECT_MESSAGE" -> conversations.message(Long.parseLong(id))
                     .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted()));
                 default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, "/u/" + u.login(), false));

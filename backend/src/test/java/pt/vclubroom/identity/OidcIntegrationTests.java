@@ -24,6 +24,7 @@ import java.util.Base64;
 import java.util.Date;
 import jakarta.servlet.http.Cookie;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -253,6 +254,122 @@ class OidcIntegrationTests {
                 .param("state", query(consentPage, "state")).accept(MediaType.APPLICATION_JSON).with(user(ada.id(), false)))
             .andReturn().getResponse().getContentAsString(), "$.redirectUri");
         assertThat(back).contains("error=access_denied").doesNotContain("code=");
+    }
+
+    @Autowired
+    pt.vclubroom.club.application.ClubService clubService;
+
+    @Autowired
+    pt.vclubroom.club.persistence.ClubRepository clubRepository;
+
+    @Autowired
+    pt.vclubroom.membership.api.ClubAuthorization clubAuthorization;
+
+    @Autowired
+    org.springframework.transaction.support.TransactionTemplate tx;
+
+    private User person(String name) {
+        return users.save(User.createLocal("oidc-" + UUID.randomUUID().toString().substring(0, 8), name,
+            UUID.randomUUID() + "@example.test", "{noop}x", PlatformRole.USER, Instant.now()));
+    }
+
+    /** An active, open club founded by founder: its id and slug. */
+    private String[] club(User founder, String name) {
+        var actor = new pt.vclubroom.shared.security.Actor(founder.id(), false);
+        UUID id = clubService.requestCreation(actor, new pt.vclubroom.club.application.CreateClubCommand(
+            name + " " + UUID.randomUUID().toString().substring(0, 6), null, null, "Tech", List.of())).id();
+        clubService.approve(new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true), id);
+        org.awaitility.Awaitility.await().atMost(java.time.Duration.ofSeconds(10)).until(() -> clubAuthorization.isOwner(id, founder.id()));
+        tx.executeWithoutResult(t -> clubRepository.findById(id).orElseThrow()
+            .changeJoinPolicy(pt.vclubroom.club.api.JoinPolicy.OPEN, Instant.now()));
+        return new String[] {id.toString(), clubRepository.findById(id).orElseThrow().slug()};
+    }
+
+    private org.springframework.test.web.servlet.ResultActions as(User who, org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+                                                                  String json) throws Exception {
+        return mvc.perform(request.with(user(who.id(), false)).with(pt.vclubroom.TestRequests.xsrf(mvc))
+            .contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    /** Signs who in to app asking for scope and consenting to consented; the ID token's claims. */
+    private JWTClaimsSet appIdToken(pt.vclubroom.identity.application.RegisteredApp app, User who, String scope, String... consented) throws Exception {
+        String clientId = app.app().clientId();
+        String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
+        String consentPage = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+                .queryParam("redirect_uri", CALLBACK).queryParam("scope", scope).queryParam("state", "st").queryParam("nonce", "n")
+                .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
+                .cookie(signedIn("pwd")).with(user(who.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        String back = consentPage;                                                 // allowed before: straight back with a code
+        if (!consentPage.startsWith(CALLBACK)) {
+            var answer = post("/oauth2/authorize").param("client_id", clientId).param("state", query(consentPage, "state"))
+                .accept(MediaType.APPLICATION_JSON).with(user(who.id(), false));
+            for (String c : consented) {
+                answer.param("scope", c);
+            }
+            back = JsonPath.read(mvc.perform(answer).andReturn().getResponse().getContentAsString(), "$.redirectUri");
+        }
+        String basic = "Basic " + Base64.getEncoder().encodeToString((clientId + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
+        String tokens = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic).param("grant_type", "authorization_code")
+                .param("code", query(back, "code")).param("redirect_uri", CALLBACK).param("code_verifier", verifier))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        lastRefresh = JsonPath.read(tokens, "$.refresh_token");
+        return SignedJWT.parse(JsonPath.read(tokens, "$.id_token")).getJWTClaimsSet();
+    }
+
+    private String lastRefresh;
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> entry(JWTClaimsSet claims, String slug) {
+        return ((List<Map<String, Object>>) claims.getClaim("clubs")).stream().filter(e -> slug.equals(e.get("slug"))).findFirst().orElse(null);
+    }
+
+    /** E31-S02: with "clubs:roles", the ID token lists my active clubs: owner, role-granted permissions, role names. */
+    @Test
+    void clubsAndRolesComeWithConsentToClubsRoles() throws Exception {
+        User olga = person("Olga Owner");
+        User mo = person("Mo Moderator");
+        User mel = person("Mel Member");
+        String[] club = club(olga, "Unix");
+        String[] gone = club(olga, "Gone");
+        as(mo, post("/api/clubs/{id}/join", club[0]), "{}").andExpect(status().isCreated());
+        as(mel, post("/api/clubs/{id}/join", club[0]), "{}").andExpect(status().isCreated());
+        String roleId = JsonPath.read(as(olga, post("/api/clubs/{id}/roles", club[0]),
+            "{\"name\":\"Moderators\",\"permissions\":[\"CONTENT_MODERATE\"]}").andReturn().getResponse().getContentAsString(), "$.id");
+        as(olga, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/clubs/{id}/members/{userId}/roles", club[0], mo.id()),
+            "{\"roleIds\":[\"" + roleId + "\"]}").andExpect(status().is2xxSuccessful());
+        clubService.archive(new pt.vclubroom.shared.security.Actor(UUID.randomUUID(), true), UUID.fromString(gone[0]), "Done");
+        var app = apps.register(person("Dev").id(), new pt.vclubroom.identity.application.AppDetails("Unix blog", null, null, List.of(CALLBACK)), true);
+
+        var owner = entry(appIdToken(app, olga, "openid clubs:roles", "openid", "clubs:roles"), club[1]);
+        assertThat(owner).containsEntry("owner", true).containsEntry("permissions", List.of()).containsEntry("roles", List.of());
+        JWTClaimsSet moClaims = appIdToken(app, mo, "openid clubs:roles", "openid", "clubs:roles");
+        assertThat(entry(moClaims, club[1])).containsEntry("owner", false)
+            .containsEntry("permissions", List.of("CONTENT_MODERATE")).containsEntry("roles", List.of("Moderators"));
+        assertThat(entry(appIdToken(app, mel, "openid clubs:roles", "openid", "clubs:roles"), club[1]))
+            .containsEntry("owner", false).containsEntry("permissions", List.of()).containsEntry("roles", List.of());
+        assertThat(entry(appIdToken(app, olga, "openid clubs:roles", "openid", "clubs:roles"), gone[1])).as("archived").isNull();
+
+        // A refresh brings fresh claims: Mo loses the role.
+        as(olga, org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/clubs/{id}/members/{userId}/roles", club[0], mo.id()),
+            "{\"roleIds\":[]}").andExpect(status().is2xxSuccessful());
+        appIdToken(app, mo, "openid clubs:roles", "openid", "clubs:roles");
+        String basic = "Basic " + Base64.getEncoder().encodeToString((app.app().clientId() + ":" + app.clientSecret()).getBytes(StandardCharsets.UTF_8));
+        String refreshed = mvc.perform(post("/oauth2/token").header(HttpHeaders.AUTHORIZATION, basic)
+                .param("grant_type", "refresh_token").param("refresh_token", lastRefresh))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(entry(SignedJWT.parse(JsonPath.read(refreshed, "$.id_token")).getJWTClaimsSet(), club[1]))
+            .containsEntry("permissions", List.of()).containsEntry("roles", List.of());
+    }
+
+    @Test
+    void noClubsWithoutConsentToClubsRoles() throws Exception {
+        User olga = person("Olga Owner");
+        club(olga, "Quiet");
+        var app = apps.register(person("Dev").id(), new pt.vclubroom.identity.application.AppDetails("Blog", null, null, List.of(CALLBACK)), true);
+        assertThat(appIdToken(app, olga, "openid clubs:roles", "openid").getClaims()).doesNotContainKey("clubs");   // declined
+        User other = person("Otto");
+        assertThat(appIdToken(app, other, "openid", "openid").getClaims()).doesNotContainKey("clubs");                // not asked
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder appAuthorize(String clientId, String verifier) throws Exception {

@@ -30,7 +30,8 @@ public enum NotificationType {
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
     FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
-    NEW_DIRECT_MESSAGE(true, false);            // E27: once per conversation until read; never quotes the message
+    NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
+    COMMUNITY_CONTENT_REMOVED(true, false);     // E32-S03: a moderator removed your community post or message
 
     private final boolean defaultInApp;
     private final boolean defaultEmail;

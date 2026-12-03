@@ -25,4 +25,9 @@ describe("token scopes and expiry", () => {
     expect(describeScopes(["openid", "forum:read"])).toBe("Forum: read · Sign-in: know who you are");
     expect(describeScopes(["openid", "uc-os:connect"])).toBe("Sign-in: know who you are");
   });
+
+  it("describes the clubs and roles scope (E31-S02)", () => {
+    expect(describeScope("clubs:roles")?.area).toBe("Your clubs");
+    expect(describeScopes(["openid", "clubs:roles"])).toBe("Sign-in: know who you are · Your clubs: know your roles");
+  });
 });
