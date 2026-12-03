@@ -2,7 +2,6 @@ import { CalendarIcon, MessageSquareTextIcon, NewspaperIcon, SparklesIcon, UserP
 import ReactMarkdown from "react-markdown";
 import { Link, useSearchParams } from "react-router";
 import { CommunityTab } from "@/features/community";
-import { TodayStrip } from "@/features/goals";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -84,7 +83,6 @@ export function ForYou() {
   const items = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <>
-      <div className="mb-4"><TodayStrip /></div>
       {isPending ? <Skeleton className="h-40 max-w-2xl" /> : items.length === 0 ? (
         <EmptyState icon={NewspaperIcon} title="Nothing here yet"
                     description={<>Join some clubs or add friends, and what they do shows up here. <Link to="/clubs" className="underline">Browse clubs</Link></>} />
