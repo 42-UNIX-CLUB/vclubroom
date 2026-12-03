@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { ClubFeed } from "@/features/forum";
+import { FeaturedGoalStrip } from "@/features/goals";
 import { useClubSpaces } from "@/features/spaces";
 import { Badge } from "@/shared/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
@@ -24,6 +25,7 @@ export function ClubHome() {
 
   return (
     <div className="space-y-6">
+      {open && club.id && club.slug && <FeaturedGoalStrip clubId={club.id} slug={club.slug} />}
       <Card>
         <CardHeader>
           <CardTitle>About this club</CardTitle>
