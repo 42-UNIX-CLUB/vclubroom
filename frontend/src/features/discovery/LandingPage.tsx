@@ -51,7 +51,7 @@ function Hero({ loggedIn }: { loggedIn: boolean }) {
           : (
             // Full-page navigation: the 42 login leaves the SPA and comes back to "/".
             <a href="/oauth2/authorization/fortytwo" className={buttonVariants({ variant: "outline", size: "lg", className: "px-4" })}>
-              Login with 42
+              Log in with 42
             </a>
           )}
       </div>

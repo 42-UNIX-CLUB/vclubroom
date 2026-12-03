@@ -72,7 +72,7 @@ describe("LoginPage", () => {
 
   it("tells the user when Login with 42 failed", () => {
     renderLogin("/login?error");
-    expect(screen.getByRole("alert").textContent).toContain("Login with 42 did not complete");
+    expect(screen.getByRole("alert").textContent).toContain("Logging in with 42 did not complete");
   });
 
   it("goes to the code page when the account has a second factor (E23-S02)", async () => {

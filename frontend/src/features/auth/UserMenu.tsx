@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon } from "lucide-react";
+import { LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -12,7 +12,7 @@ import {
 import { logout } from "./logout";
 import type { Me } from "./useMe";
 
-/** Avatar in the top bar: Settings, Help & feedback, Admin console (admins only), Log out. */
+/** Avatar in the top bar: My profile, Settings, Help & feedback, Admin console (admins only), Log out. */
 export function UserMenu({ me }: { me: Me }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -51,6 +51,11 @@ export function UserMenu({ me }: { me: Me }) {
         <DropdownMenuSeparator />
         <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} />
         <DropdownMenuSeparator />
+        {me.login && (
+          <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
+            <UserIcon /> My profile
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => navigate("/settings")}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
