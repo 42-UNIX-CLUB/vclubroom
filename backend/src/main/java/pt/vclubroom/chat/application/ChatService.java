@@ -32,9 +32,11 @@ public class ChatService {
     private final ChatMessageAssembler assembler;
     private final RealtimePublisher realtime;
     private final Clock clock;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
     ChatService(ChatMessageRepository messages, SpaceAccessPolicy spaceAccess, MediaCatalog mediaCatalog,
-                ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock) {
+                ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock, pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.clubs = clubs;
         this.messages = messages;
         this.spaceAccess = spaceAccess;
         this.mediaCatalog = mediaCatalog;
@@ -62,6 +64,22 @@ public class ChatService {
         ChatMessageView view = assembler.toView(message);
         realtime.toTopic(topic(channelId), "message.created", view);
         return view;
+    }
+
+    /**
+     * E36-S03: a system row in the club's default chat channel, about someone. Idempotent through its nonce (events come
+     * at least once); does nothing when the club has no such channel.
+     */
+    @Transactional
+    public void announce(UUID clubId, UUID aboutId, String kind, String body, UUID nonce) {
+        var channel = spaceAccess.defaultChannel(clubId, ChannelType.CHAT).orElse(null);
+        if (channel == null || messages.findByChannelIdAndAuthorIdAndClientNonce(channel.channelId(), aboutId, nonce).isPresent()) {
+            return;
+        }
+        ChatMessage message = ChatMessage.system(channel.channelId(), channel.spaceId(), clubId, clubs.require(clubId).currentEra(),
+            aboutId, kind, body, nonce, clock.instant());
+        messages.save(message);
+        realtime.toTopic(topic(channel.channelId()), "message.created", assembler.toView(message));
     }
 
     /** Oldest first for display; era = null for every era. */
@@ -95,7 +113,7 @@ public class ChatService {
     public ChatMessageView delete(Actor actor, long messageId) {
         ChatMessage message = load(messageId);
         ChannelAccess access = spaceAccess.forChannel(message.channelId(), actor).requireRead();
-        boolean author = message.authorId().equals(actor.userId()) && access.canWrite();
+        boolean author = message.authorId().equals(actor.userId()) && access.canWrite() && message.systemKind() == null;
         if (!author && !access.canModerate()) {
             throw new ForbiddenException("CANNOT_DELETE", "You cannot delete this message.");
         }

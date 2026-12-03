@@ -50,7 +50,11 @@ public class GoalService {
     private final UserDirectory users;
     private final Clock clock;
 
-    GoalService(NamedParameterJdbcTemplate jdbc, ClubAuthorization members, ClubCatalog clubs, UserDirectory users, Clock clock) {
+    private final GoalAchievements achievements;
+
+    GoalService(NamedParameterJdbcTemplate jdbc, ClubAuthorization members, ClubCatalog clubs, UserDirectory users, Clock clock,
+                GoalAchievements achievements) {
+        this.achievements = achievements;
         this.jdbc = jdbc;
         this.members = members;
         this.clubs = clubs;
@@ -166,6 +170,10 @@ public class GoalService {
         if (done) {
             jdbc.update("insert into goals.joins (goal_id, user_id, joined_at) values (:goal, :me, :at) on conflict do nothing", params);
             jdbc.update("insert into goals.checkins (goal_id, user_id, period, at) values (:goal, :me, :period, :at) on conflict do nothing", params);
+            Set<LocalDate> mine = Set.copyOf(jdbc.queryForList("select period from goals.checkins where goal_id = :goal and user_id = :me",
+                params, Date.class).stream().map(Date::toLocalDate).toList());
+            achievements.checkedIn(goal.clubId(), actor.userId(),
+                Streaks.summarize(mine, ClubDay.today(clock), goal.cadence(), 1).current(), clock.instant());     // E36-S03
         } else {
             jdbc.update("delete from goals.checkins where goal_id = :goal and user_id = :me and period = :period", params);
         }
@@ -220,6 +228,10 @@ public class GoalService {
             jdbc.update("insert into goals.progress (item_id, user_id, done_at) values (:item, :me, :at) on conflict do nothing", params);
         } else {
             jdbc.update("delete from goals.progress where item_id = :item and user_id = :me", params);
+        }
+        if (done) {                                                                       // E36-S03: markers, finishes, badges
+            achievements.itemDone(goal.clubId(), goal.id(), goal.title(), goal.kind(), goal.progress(), goal.threadPostId(),
+                goal.announceFinish(), item.id(), item.title(), actor.userId(), clock.instant(), ClubDay.today(clock));
         }
         return get(actor, goal.id());
     }

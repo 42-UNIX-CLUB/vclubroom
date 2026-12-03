@@ -13,5 +13,5 @@ import pt.vclubroom.identity.api.UserSummary;
 public record CommentView(UUID id, UUID postId, UUID parentId, UserSummary author, String body,
                           Map<String, Long> reactionCounts, Set<String> myReactions, boolean deleted,
                           boolean deletedByModerator, boolean canEdit, boolean canDelete, Instant createdAt,
-                          Instant editedAt) {
+                          Instant editedAt, String systemKind) {
 }

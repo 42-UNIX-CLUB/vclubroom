@@ -8,6 +8,7 @@ import { FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
 import { BioForm, BlockedPeople, ProfileLookForm } from "@/features/profiles";
 import { PageHeader } from "@/shared/ui/PageHeader";
+import { BadgeSettings } from "@/features/goals";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 
 /** One part of a Settings page; `id` keeps deep links (/settings/privacy#blocked) working. */
@@ -29,6 +30,7 @@ export function ProfileSettings() {
         <div className="space-y-8">
           <BioForm login={me.login} />
           {me.id && <ProfileLookForm userId={me.id} />}
+          {me.id && <BadgeSettings userId={me.id} />}
         </div>
       )}
     </>

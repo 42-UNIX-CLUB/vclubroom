@@ -19,6 +19,7 @@ import {
   type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useMarkChatRead, useSendMessage,
 } from "./api";
 import { MessageComposer } from "./MessageComposer";
+import { SystemRow } from "@/shared/ui/SystemRow";
 import { newNonce } from "./nonce";
 
 /** What the chat needs from the channel the space module found (ChannelView). */
@@ -178,8 +179,12 @@ export function ChatRoom({ channel, readFrom }: {
                       <span className="h-px flex-1 bg-destructive/40" /> New <span className="h-px flex-1 bg-destructive/40" />
                     </div>
                   )}
+                  {message.systemKind && !message.deleted ? (
+                    <SystemRow kind={message.systemKind} person={message.author} body={message.body} at={message.createdAt} />
+                  ) : (
                   <MessageItem message={message} channelId={channelId} canEdit={current && mine} canDelete={current && (mine || !!channel.canModerate)}
                                canReport={!message.deleted && !!me?.id && message.author?.id !== me.id} />
+                  )}
                 </li>
               );
             })}
