@@ -21,7 +21,8 @@ public final class ApiScopes {
         "/api/admin/**", "/api/auth/**", "/api/me/password", "/api/me/two-factor/**", "/api/me/blocks/**", "/api/me/friends/**",
         "/api/me/friend-requests/**", "/api/users/{userId}/friendship", "/api/me/activity-sharing", "/api/me/feed", "/api/conversations/**",
         "/api/conversation-messages/**", "/api/me/messaging", "/api/users/{userId}/can-message", "/api/me/tokens/**",
-        "/api/me/apps/**", "/api/me/authorized-apps/**", "/api/oauth/**", "/api/community/**");
+        "/api/me/apps/**", "/api/me/authorized-apps/**", "/api/oauth/**", "/api/community/**",
+        "/api/me/presence", "/api/me/status", "/api/presence");
 
     /** The first match wins: specific paths before the general ones. */
     private static final List<Map.Entry<PathPattern, ApiArea>> AREAS = Stream.of(

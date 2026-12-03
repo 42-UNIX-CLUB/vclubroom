@@ -332,6 +332,56 @@ export interface paths {
         patch: operations["updateCommunityTopic"];
         trace?: never;
     };
+    "/api/me/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["presenceHeartbeat"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myStatus"];
+        put: operations["changeMyStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/presence": {
+        parameters: {
+            query: {
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["presenceOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/activity-sharing": {
         parameters: {
             query?: never;
@@ -2849,6 +2899,27 @@ export interface components {
             /** Format: date-time */
             appointedAt?: string;
         };
+        Heartbeat: {
+            active?: boolean;
+        };
+        MyStatus: {
+            /** @enum {string} */
+            mode?: "AUTO" | "BUSY" | "INVISIBLE";
+            text?: string;
+            emoji?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        PresenceView: {
+            /** Format: uuid */
+            userId?: string;
+            /** @enum {string} */
+            state?: "ONLINE" | "AWAY" | "BUSY" | "OFFLINE";
+            text?: string;
+            emoji?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
         TopicView: {
             /** Format: uuid */
             id?: string;
@@ -4615,6 +4686,94 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AdminTopicView"];
+                };
+            };
+        };
+    };
+    presenceHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Heartbeat"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    myStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    changeMyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyStatus"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    presenceOf: {
+        parameters: {
+            query: {
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PresenceView"][];
                 };
             };
         };

@@ -72,6 +72,9 @@ class EmailDispatchJobTests {
     @MockitoBean
     pt.vclubroom.community.api.CommunityContent community;
 
+    @MockitoBean
+    pt.vclubroom.social.api.Presence presence;
+
     @Autowired
     EmailDispatchJob job;
 

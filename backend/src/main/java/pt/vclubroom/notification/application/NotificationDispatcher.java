@@ -34,12 +34,14 @@ public class NotificationDispatcher {
     private final JdbcTemplate jdbc;
     private final Blocks blocks;
     private final PreferenceService preferences;
+    private final pt.vclubroom.social.api.Presence presence;
     private final RealtimePublisher realtime;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
-    NotificationDispatcher(JdbcTemplate jdbc, Blocks blocks, PreferenceService preferences, RealtimePublisher realtime,
-                           ObjectMapper objectMapper, Clock clock) {
+    NotificationDispatcher(JdbcTemplate jdbc, Blocks blocks, PreferenceService preferences, pt.vclubroom.social.api.Presence presence,
+                           RealtimePublisher realtime, ObjectMapper objectMapper, Clock clock) {
+        this.presence = presence;
         this.jdbc = jdbc;
         this.blocks = blocks;
         this.preferences = preferences;
@@ -69,7 +71,9 @@ public class NotificationDispatcher {
         List<Object[]> rows = new ArrayList<>();
         List<NotificationView> views = new ArrayList<>();
         List<UUID> viewRecipients = new ArrayList<>();
-        preferences.effective(recipients, draft.type()).forEach((userId, p) -> {
+        java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile
+        preferences.effective(recipients, draft.type()).forEach((userId, preference) -> {
+            var p = busy.contains(userId) && !draft.type().support() ? new PreferenceService.Effective(preference.inApp(), false) : preference;
             if (!p.inApp() && !p.email()) {
                 return;                                                   // this person muted the type
             }
