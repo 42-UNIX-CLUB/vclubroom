@@ -6,7 +6,8 @@ import { ReportButton } from "@/features/reports";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useRemovePost } from "./api";
+import { ReactionBar } from "@/shared/ui/ReactionBar";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost } from "./api";
 
 /** One community post or reply: who, when, its topic, text, images, and its replies' count linking to the thread. */
 export function CommunityPostCard({ post, linkToThread = true, showTopic = true }: {
@@ -16,6 +17,7 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
 }) {
   const remove = useDeletePost();
   const moderate = useRemovePost();
+  const react = useReactToPost();
   const { data: moderation } = useCommunityModeration();
   if (post.deleted) {
     return <li className="p-4 text-sm text-muted-foreground italic">{post.hidden ? "Removed by a moderator." : "This was deleted."}</li>;
@@ -39,7 +41,9 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
           {post.media.map((m) => <MediaView key={m.id} media={m} />)}
         </div>
       )}
-      <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-1">
+        <ReactionBar counts={post.reactionCounts} mine={post.myReactions}
+                     onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toast.error(e.message) })} />
         {linkToThread && !post.rootId && (
           <Link to={`/community/posts/${post.id}`} aria-label={`Replies: ${post.replyCount ?? 0}`}
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">

@@ -229,6 +229,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/posts/{postId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToCommunityPost"];
+        post?: never;
+        delete: operations["unreactToCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community/topics": {
         parameters: {
             query?: never;
@@ -311,6 +330,56 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["updateCommunityTopic"];
+        trace?: never;
+    };
+    "/api/me/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["presenceHeartbeat"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myStatus"];
+        put: operations["changeMyStatus"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/presence": {
+        parameters: {
+            query: {
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["presenceOf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/me/activity-sharing": {
@@ -2830,6 +2899,27 @@ export interface components {
             /** Format: date-time */
             appointedAt?: string;
         };
+        Heartbeat: {
+            active?: boolean;
+        };
+        MyStatus: {
+            /** @enum {string} */
+            mode?: "AUTO" | "BUSY" | "INVISIBLE";
+            text?: string;
+            emoji?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
+        PresenceView: {
+            /** Format: uuid */
+            userId?: string;
+            /** @enum {string} */
+            state?: "ONLINE" | "AWAY" | "BUSY" | "OFFLINE";
+            text?: string;
+            emoji?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+        };
         TopicView: {
             /** Format: uuid */
             id?: string;
@@ -2880,6 +2970,10 @@ export interface components {
             deleted?: boolean;
             mine?: boolean;
             hidden?: boolean;
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
@@ -4371,6 +4465,52 @@ export interface operations {
             };
         };
     };
+    reactToCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    unreactToCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
     communityTopics: {
         parameters: {
             query?: never;
@@ -4546,6 +4686,94 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AdminTopicView"];
+                };
+            };
+        };
+    };
+    presenceHeartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Heartbeat"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    myStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    changeMyStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyStatus"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    presenceOf: {
+        parameters: {
+            query: {
+                userIds: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PresenceView"][];
                 };
             };
         };

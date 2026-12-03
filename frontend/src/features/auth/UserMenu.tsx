@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
+import { CustomStatusDialog, StatusMenuItems } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
@@ -16,6 +18,7 @@ export function UserMenu({ me }: { me: Me }) {
   const location = useLocation();
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
+  const [editingStatus, setEditingStatus] = useState(false);
 
   async function onLogout() {
     try {
@@ -30,6 +33,7 @@ export function UserMenu({ me }: { me: Me }) {
   }
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Account menu"
@@ -44,6 +48,8 @@ export function UserMenu({ me }: { me: Me }) {
             <span className="block">{me.login}</span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} />
         <DropdownMenuSeparator />
         {me.login && (
           <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
@@ -67,5 +73,7 @@ export function UserMenu({ me }: { me: Me }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <CustomStatusDialog open={editingStatus} onClose={() => setEditingStatus(false)} />
+    </>
   );
 }

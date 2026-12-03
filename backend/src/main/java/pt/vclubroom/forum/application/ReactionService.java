@@ -52,8 +52,9 @@ public class ReactionService {
 
     @Transactional
     public ReactionState react(Actor actor, ReactionTarget target, UUID targetId, String code, boolean add) {
-        if (!properties.isAllowedReaction(code)) {                                          // BR-18
-            throw new InvalidRequestException("UNKNOWN_REACTION", "Unknown reaction " + code);
+        String emoji = properties.toEmoji(code);                                              // E32-S04: any one emoji
+        if (emoji == null) {
+            throw new InvalidRequestException("UNKNOWN_REACTION", "A reaction is one emoji.");
         }
         Post post = postOf(target, targetId);
         ChannelAccess access = spaceAccess.forChannel(post.channelId(), actor).requireWrite();   // CHANNEL_WRITE_DENIED
@@ -61,9 +62,9 @@ public class ReactionService {
             throw new BusinessRuleException("HISTORY_READ_ONLY", "Posts from previous eras are read-only.");
         }
         if (add) {
-            reactions.addIfAbsent(target, targetId, actor.userId(), code);
+            reactions.addIfAbsent(target, targetId, actor.userId(), emoji);
         } else {
-            reactions.remove(target, targetId, actor.userId(), code);
+            reactions.remove(target, targetId, actor.userId(), emoji);
         }
         ReactionSummary.Reactions now = summary.of(target, targetId, actor.userId());
         realtime.toTopic(target == ReactionTarget.POST ? ForumTopics.channelPosts(post.channelId()) : ForumTopics.post(post.id()),

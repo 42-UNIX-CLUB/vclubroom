@@ -1,0 +1,77 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/shared/ui/dropdown-menu";
+import { CustomStatus, PresenceDot } from "./PresenceDot";
+import { IDLE_AFTER_MS, PresenceHeartbeat } from "./PresenceHeartbeat";
+import { CustomStatusDialog, StatusMenuItems } from "./StatusMenuItems";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.useRealTimers();
+});
+
+describe("PresenceHeartbeat (E32-S06)", () => {
+  beforeEach(() => vi.mocked(api.PUT).mockResolvedValue({} as never));
+
+  it("beats at once and every minute, idle after 10 minutes, active again on input", () => {
+    vi.useFakeTimers();
+    render(<PresenceHeartbeat />);
+    expect(api.PUT).toHaveBeenLastCalledWith("/api/me/presence", { body: { active: true } });
+    act(() => { vi.advanceTimersByTime(60_000); });
+    expect(api.PUT).toHaveBeenCalledTimes(2);
+    act(() => { vi.advanceTimersByTime(IDLE_AFTER_MS); });
+    expect(api.PUT).toHaveBeenLastCalledWith("/api/me/presence", { body: { active: false } });
+    const before = vi.mocked(api.PUT).mock.calls.length;
+    fireEvent.keyDown(window, { key: "a" });
+    expect(api.PUT).toHaveBeenCalledTimes(before + 1);                                  // back: told at once
+    expect(api.PUT).toHaveBeenLastCalledWith("/api/me/presence", { body: { active: true } });
+  });
+});
+
+describe("PresenceDot and CustomStatus", () => {
+  it("names the state and shows a custom status", () => {
+    render(<><PresenceDot presence={{ state: "BUSY" }} /><CustomStatus presence={{ state: "BUSY", emoji: "📚", text: "Exams" }} /></>);
+    expect(screen.getByRole("img", { name: "Busy" })).toBeTruthy();
+    expect(screen.getByText("📚 Exams")).toBeTruthy();
+  });
+
+  it("shows offline when unknown", () => {
+    render(<PresenceDot />);
+    expect(screen.getByRole("img", { name: "Offline" })).toBeTruthy();
+  });
+});
+
+describe("StatusMenuItems", () => {
+  it("switches to Busy, and asks for the custom status dialog", async () => {
+    const onEdit = vi.fn();
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "AUTO" } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { mode: "BUSY" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}>
+      <DropdownMenu open><DropdownMenuTrigger>menu</DropdownMenuTrigger><DropdownMenuContent><StatusMenuItems onEditCustomStatus={onEdit} /></DropdownMenuContent></DropdownMenu>
+    </QueryClientProvider>);
+
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: /Busy/ }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/status", { body: { mode: "BUSY" } }));
+
+    fireEvent.click(screen.getByRole("menuitem", { name: /Set a custom status/ }));
+    expect(onEdit).toHaveBeenCalled();
+  });
+
+  it("saves a custom status that clears later", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { mode: "AUTO" } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { mode: "AUTO" } } as never);
+    render(<QueryClientProvider client={new QueryClient()}><CustomStatusDialog open onClose={() => {}} /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("button", { name: "📚" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Status text" }), { target: { value: "Exams" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Clear after" }), { target: { value: "1h" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenLastCalledWith("/api/me/status",
+      { body: expect.objectContaining({ text: "Exams", emoji: "📚", expiresAt: expect.any(String) }) }));
+  });
+});
