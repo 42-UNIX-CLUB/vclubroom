@@ -1,95 +1,75 @@
+import { ChevronDownIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
+import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { type Preference, type PreferenceChoice, usePreferences, useSavePreferences } from "./api";
+import {
+  type Preference, type PreferenceChoice, type PreferenceGroup, usePreferences, useSavePreferenceGroup, useSavePreferences,
+} from "./api";
 
 type Type = NonNullable<Preference["type"]>;
 
-/** What each type is about, in the words of the person receiving it, grouped as the form shows them. */
-const GROUPS: { title: string; types: { type: Type; label: string; adminOnly?: boolean }[] }[] = [
-  {
-    title: "Clubs",
-    types: [
-      { type: "CLUB_APPROVED", label: "A club I asked for is approved" },
-      { type: "CLUB_REJECTED", label: "A club I asked for is not approved" },
-      { type: "CLUB_ARCHIVED", label: "A club I'm in is archived" },
-      { type: "CLUB_REVIVED", label: "A club I was in is revived" },
-      { type: "CLUB_CREATION_SUBMITTED", label: "Someone asks for a new club", adminOnly: true },
-      { type: "CLUB_REVIVAL_REQUESTED", label: "Someone asks to revive a club", adminOnly: true },
-    ],
-  },
-  {
-    title: "Membership",
-    types: [
-      { type: "JOIN_REQUEST_RECEIVED", label: "Someone asks to join a club I approve requests for" },
-      { type: "JOIN_REQUEST_DECIDED", label: "My request to join is answered" },
-      { type: "OWNERSHIP_INVITATION_RECEIVED", label: "I'm invited to co-own a club" },
-      { type: "OWNERSHIP_CHANGED", label: "I become, or stop being, an owner" },
-    ],
-  },
-  {
-    title: "Messages",
-    types: [
-      { type: "NEW_DIRECT_MESSAGE", label: "Someone sends me a direct message" },
-    ],
-  },
-  {
-    title: "Community",
-    types: [
-      { type: "COMMUNITY_CONTENT_REMOVED", label: "A moderator removes my post or message" },
-    ],
-  },
-  {
-    title: "Friends",
-    types: [
-      { type: "FRIEND_REQUEST_RECEIVED", label: "Someone sends me a friend request" },
-      { type: "FRIEND_REQUEST_ACCEPTED", label: "Someone accepts my friend request" },
-    ],
-  },
-  {
-    title: "Forum",
-    types: [
-      { type: "NEW_POST", label: "New posts in my clubs" },
-      { type: "NEW_COMMENT", label: "Comments on my posts" },
-      { type: "NEW_REPLY", label: "Replies to my comments" },
-    ],
-  },
-  {
-    title: "Events",
-    types: [
-      { type: "EVENT_SCHEDULED", label: "New events in my clubs" },
-      { type: "EVENT_UPDATED", label: "An event I answered changes" },
-      { type: "EVENT_CANCELLED", label: "An event I answered is cancelled" },
-      { type: "EVENT_REMINDER", label: "Reminders before events I'm going to" },
-    ],
-  },
-  {
-    title: "Support",
-    types: [
-      { type: "SUPPORT_TICKET_RECEIVED", label: "A ticket I sent is received" },
-      { type: "SUPPORT_TICKET_REPLIED", label: "The team answers one of my tickets" },
-      { type: "SUPPORT_TICKET_UPDATED", label: "One of my tickets changes status" },
-      { type: "SUPPORT_TICKET_CLOSED", label: "One of my tickets is closed" },
-    ],
-  },
-  {
-    title: "Developer",
-    types: [
-      { type: "ACCESS_TOKEN_EXPIRING", label: "One of my tokens expires within a week" },
-    ],
-  },
-  {
-    title: "Reports",
-    types: [
-      { type: "REPORT_RECEIVED", label: "A report comes in for a club I moderate (or for admins)" },
-      { type: "REPORT_HANDLED", label: "A report I made is dealt with" },
-      { type: "TWO_FACTOR_LOCKOUTS", label: "An account's two-factor codes keep failing", adminOnly: true },
-    ],
-  },
+/** What each type is about, in the words of the person receiving it. Types not listed read as their own name. */
+const LABELS: Partial<Record<Type, { label: string; adminOnly?: boolean }>> = {
+  CLUB_APPROVED: { label: "A club I asked for is approved" },
+  CLUB_REJECTED: { label: "A club I asked for is not approved" },
+  CLUB_ARCHIVED: { label: "A club I'm in is archived" },
+  CLUB_REVIVED: { label: "A club I was in is revived" },
+  CLUB_CREATION_SUBMITTED: { label: "Someone asks for a new club", adminOnly: true },
+  CLUB_REVIVAL_REQUESTED: { label: "Someone asks to revive a club", adminOnly: true },
+  JOIN_REQUEST_RECEIVED: { label: "Someone asks to join a club I approve requests for" },
+  JOIN_REQUEST_DECIDED: { label: "My request to join is answered" },
+  OWNERSHIP_INVITATION_RECEIVED: { label: "I'm invited to co-own a club" },
+  OWNERSHIP_CHANGED: { label: "I become, or stop being, an owner" },
+  NEW_POST: { label: "New posts in my clubs" },
+  NEW_COMMENT: { label: "Comments on my posts" },
+  NEW_REPLY: { label: "Replies to my comments" },
+  REPORT_RECEIVED: { label: "A report comes in for a club I moderate (or for admins)" },
+  REPORT_HANDLED: { label: "A report I made is dealt with" },
+  EVENT_SCHEDULED: { label: "New events in my clubs" },
+  EVENT_UPDATED: { label: "An event I answered changes" },
+  EVENT_CANCELLED: { label: "An event I answered is cancelled" },
+  EVENT_REMINDER: { label: "Reminders before events I'm going to" },
+  NEW_DIRECT_MESSAGE: { label: "Someone sends me a direct message" },
+  FRIEND_REQUEST_RECEIVED: { label: "Someone sends me a friend request" },
+  FRIEND_REQUEST_ACCEPTED: { label: "Someone accepts my friend request" },
+  COMMUNITY_CONTENT_REMOVED: { label: "A moderator removes my post or message" },
+  SUPPORT_TICKET_RECEIVED: { label: "A ticket I sent is received" },
+  SUPPORT_TICKET_REPLIED: { label: "The team answers one of my tickets" },
+  SUPPORT_TICKET_UPDATED: { label: "One of my tickets changes status" },
+  SUPPORT_TICKET_CLOSED: { label: "One of my tickets is closed" },
+  ACCESS_TOKEN_EXPIRING: { label: "One of my tokens expires within a week" },
+  TWO_FACTOR_LOCKOUTS: { label: "An account's two-factor codes keep failing", adminOnly: true },
+};
+
+/** The six areas (E34-S05, U-09), in the order the page shows them, with what each covers. */
+const AREAS: { group: PreferenceGroup; title: string; about: string }[] = [
+  { group: "CLUBS", title: "Clubs", about: "Posts, replies, join requests, reports" },
+  { group: "EVENTS", title: "Events", about: "New events, changes, reminders" },
+  { group: "MESSAGES", title: "Messages", about: "Direct messages" },
+  { group: "GOALS", title: "Goals", about: "Reminders and finished goals" },
+  { group: "PEOPLE", title: "People", about: "Friends and the community" },
+  { group: "ACCOUNT", title: "Account", about: "Support tickets, tokens, security" },
 ];
+
+/** The area of a type: from the server, or worked out the same way (NotificationType.group) when it doesn't say. */
+function areaOf(p: Preference): PreferenceGroup {
+  if (p.group) return p.group;
+  const t = p.type ?? "";
+  if (t.startsWith("EVENT_")) return "EVENTS";
+  if (t.startsWith("GOAL_")) return "GOALS";
+  if (t === "NEW_DIRECT_MESSAGE") return "MESSAGES";
+  if (t.startsWith("FRIEND_") || t.startsWith("COMMUNITY_")) return "PEOPLE";
+  if (t.startsWith("SUPPORT_") || t.startsWith("ACCESS_TOKEN_") || t.startsWith("TWO_FACTOR_")) return "ACCOUNT";
+  return "CLUBS";
+}
+
+const labelOf = (type: Type) => LABELS[type]?.label
+  ?? type.charAt(0) + type.slice(1).toLowerCase().replaceAll("_", " ");
 
 function defaults(p: Preference): string {
   if (p.defaultInApp && p.defaultEmail) return "Default: in-app and email";
@@ -99,56 +79,108 @@ function defaults(p: Preference): string {
 
 const isDefault = (p: Preference) => p.inApp === p.defaultInApp && p.email === p.defaultEmail;
 
-/** Per type, in-app and email (R-15). Each switch saves at once; only what differs from the defaults is stored. */
+type Channel = "inApp" | "email";
+
+/** All on, all off, or some of each, for one channel of an area. */
+function stateOf(rows: Preference[], channel: Channel): "on" | "off" | "some" {
+  const on = rows.filter((p) => p[channel]).length;
+  return on === rows.length ? "on" : on === 0 ? "off" : "some";
+}
+
+/**
+ * Notifications by area (E34-S05, U-09): one in-app and one email switch per area, and "Fine-tune" for each kind
+ * (R-15). Every switch saves at once; only what differs from the defaults is stored.
+ */
 export function PreferencesForm() {
   const { data: me } = useMe();
   const { data: preferences } = usePreferences();
   const save = useSavePreferences();
+  const saveGroup = useSavePreferenceGroup();
+  const [open, setOpen] = useState<ReadonlySet<PreferenceGroup>>(new Set());
 
   if (!preferences) return <Skeleton className="h-64 w-full" />;
-  const byType = new Map(preferences.map((p) => [p.type, p]));
+  const visible = preferences.filter((p) => p.type && (!LABELS[p.type]?.adminOnly || me?.admin));
   const changed = preferences.filter((p) => !isDefault(p));
+  const onError = (error: Error) => toast.error(error.message);
 
   function choose(choices: PreferenceChoice[]) {
-    save.mutate(choices, { onError: (error) => toast.error(error.message) });
+    save.mutate(choices, { onError });
   }
 
   return (
-    <div className="space-y-6">
-      {GROUPS.map((group) => {
-        const rows = group.types.filter((t) => byType.has(t.type) && (!t.adminOnly || me?.admin));
+    <div className="space-y-4">
+      {AREAS.map(({ group, title, about }) => {
+        const rows = visible.filter((p) => areaOf(p) === group);
+        if (rows.length === 0) return null;
+        const expanded = open.has(group);
+        const listId = `kinds-${group.toLowerCase()}`;
         return (
-          <table key={group.title} className="w-full text-sm">
-            <caption className="pb-2 text-left text-base font-semibold">{group.title}</caption>
-            <thead className="text-xs text-muted-foreground">
-            <tr>
-              <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
-              <th scope="col" className="w-16 font-normal">In-app</th>
-              <th scope="col" className="w-16 font-normal">Email</th>
-            </tr>
-            </thead>
-            <tbody className="divide-y">
-            {rows.map(({ type, label }) => {
-              const p = byType.get(type)!;
-              return (
-                <tr key={type}>
-                  <th scope="row" className="py-2 pr-2 text-left font-normal">
-                    <span className="flex flex-wrap items-center gap-2">{label}{!isDefault(p) && <Badge variant="secondary">Changed</Badge>}</span>
-                    <span className="block text-xs text-muted-foreground">{defaults(p)}</span>
-                  </th>
-                  <td className="text-center">
-                    <Switch aria-label={`${label}: in-app`} checked={!!p.inApp}
-                            onCheckedChange={(on) => choose([{ type, inApp: on, email: !!p.email }])} />
-                  </td>
-                  <td className="text-center">
-                    <Switch aria-label={`${label}: email`} checked={!!p.email}
-                            onCheckedChange={(on) => choose([{ type, inApp: !!p.inApp, email: on }])} />
-                  </td>
+          <section key={group} aria-labelledby={`area-${group}`} className="rounded-xl border bg-card p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h3 id={`area-${group}`} className="font-bold">{title}</h3>
+                <p className="text-sm text-muted-foreground">{about}</p>
+              </div>
+              <div className="flex gap-4">
+                {(["inApp", "email"] as const).map((channel) => {
+                  const state = stateOf(rows, channel);
+                  const name = channel === "inApp" ? "In app" : "Email";
+                  return (
+                    <label key={channel} className="flex items-center gap-2 text-sm font-semibold">
+                      <Switch aria-label={`${title}: ${name.toLowerCase()}${state === "some" ? ", some on" : ""}`}
+                              checked={state === "on"} disabled={saveGroup.isPending}
+                              onCheckedChange={() => saveGroup.mutate({ group, [channel]: state !== "on" }, { onError })} />
+                      <span>{name}{state === "some" && <span className="block font-mono text-[11px] font-normal text-muted-foreground">some</span>}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <button type="button" aria-expanded={expanded} aria-controls={listId}
+                    onClick={() => setOpen((now) => {
+                      const next = new Set(now);
+                      if (expanded) next.delete(group); else next.add(group);
+                      return next;
+                    })}
+                    className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-link outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:min-h-0">
+              <ChevronDownIcon aria-hidden="true" className={cn("size-4 transition-transform", expanded && "rotate-180")} />
+              Fine-tune each kind ({rows.length})
+            </button>
+            {expanded && (
+              <table id={listId} className="mt-2 w-full text-sm">
+                <caption className="sr-only">{title}: each kind</caption>
+                <thead className="text-xs text-muted-foreground">
+                <tr>
+                  <th scope="col" className="text-left font-normal"><span className="sr-only">Notification</span></th>
+                  <th scope="col" className="w-16 font-normal">In app</th>
+                  <th scope="col" className="w-16 font-normal">Email</th>
                 </tr>
-              );
-            })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody className="divide-y">
+                {rows.map((p) => {
+                  const type = p.type!;
+                  const label = labelOf(type);
+                  return (
+                    <tr key={type}>
+                      <th scope="row" className="py-2 pr-2 text-left font-normal">
+                        <span className="flex flex-wrap items-center gap-2">{label}{!isDefault(p) && <Badge variant="secondary">Changed</Badge>}</span>
+                        <span className="block text-xs text-muted-foreground">{defaults(p)}</span>
+                      </th>
+                      <td className="text-center">
+                        <Switch aria-label={`${label}: in-app`} checked={!!p.inApp}
+                                onCheckedChange={(on) => choose([{ type, inApp: on, email: !!p.email }])} />
+                      </td>
+                      <td className="text-center">
+                        <Switch aria-label={`${label}: email`} checked={!!p.email}
+                                onCheckedChange={(on) => choose([{ type, inApp: !!p.inApp, email: on }])} />
+                      </td>
+                    </tr>
+                  );
+                })}
+                </tbody>
+              </table>
+            )}
+          </section>
         );
       })}
       <Button variant="outline" size="sm" disabled={changed.length === 0 || save.isPending}

@@ -1,0 +1,50 @@
+import { ChevronLeftIcon } from "lucide-react";
+import { useEffect } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { cn } from "@/shared/lib/utils";
+import { SECTIONS } from "./sections";
+
+/**
+ * /settings/* (E34-S05, U-09). Phones: the index is a list, each page has a way back to it. Laptops: the list stays
+ * on the left of every page.
+ */
+export function SettingsLayout() {
+  const { pathname, hash } = useLocation();
+  const atIndex = pathname.replace(/\/$/, "") === "/settings";
+  useEffect(() => {        // /settings/privacy#blocked and the like
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.();
+  }, [pathname, hash]);
+
+  if (atIndex) return <Outlet />;
+  return (
+    <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-10">
+      <nav aria-label="Settings" className="hidden lg:block">
+        <h2 className="mb-3 px-3 font-display text-[28px] leading-none font-normal">Settings</h2>
+        {SECTIONS.map(({ group, items }) => (
+          <div key={group} className="mb-4">
+            <p className="px-3 pb-1 font-mono text-xs text-muted-foreground">{group.toLowerCase()}</p>
+            <ul>
+              {items.map(({ path, title, icon: Icon }) => (
+                <li key={path}>
+                  <NavLink to={`/settings/${path}`}
+                           className={({ isActive }) => cn(
+                             "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-semibold hover:bg-muted",
+                             isActive ? "bg-muted text-foreground" : "text-muted-foreground",
+                           )}>
+                    <Icon aria-hidden="true" className="size-4" />{title}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      <div className="min-w-0 max-w-2xl">
+        <Link to="/settings" className="mb-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground lg:hidden">
+          <ChevronLeftIcon aria-hidden="true" className="size-4" />Settings
+        </Link>
+        <Outlet />
+      </div>
+    </div>
+  );
+}

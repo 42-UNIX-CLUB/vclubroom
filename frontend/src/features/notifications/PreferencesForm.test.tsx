@@ -18,9 +18,17 @@ const DEFAULTS: [string, boolean][] = [
   ["REPORT_RECEIVED", false], ["REPORT_HANDLED", false],
 ];
 
+/** The backend's areas (NotificationType.group). */
+function groupOf(type: string) {
+  if (type.startsWith("EVENT_")) return "EVENTS";
+  if (type === "NEW_DIRECT_MESSAGE") return "MESSAGES";
+  if (type.startsWith("FRIEND_") || type.startsWith("COMMUNITY_")) return "PEOPLE";
+  return "CLUBS";
+}
+
 function preferences(changes: Record<string, { inApp: boolean; email: boolean }> = {}) {
   return DEFAULTS.map(([type, email]) => ({
-    type, inApp: changes[type]?.inApp ?? true, email: changes[type]?.email ?? email, defaultInApp: true, defaultEmail: email,
+    type, group: groupOf(type), inApp: changes[type]?.inApp ?? true, email: changes[type]?.email ?? email, defaultInApp: true, defaultEmail: email,
   }));
 }
 
@@ -38,6 +46,12 @@ function renderForm({ admin = false, stored = {} as Record<string, { inApp: bool
   render(<QueryClientProvider client={new QueryClient()}><PreferencesForm /></QueryClientProvider>);
 }
 
+/** Opens "Fine-tune each kind" in every area, so each kind's switches show. */
+async function expandAll() {
+  const buttons = await screen.findAllByRole("button", { name: /Fine-tune each kind/ }, { timeout: 3000 });
+  buttons.forEach((b) => fireEvent.click(b));
+}
+
 const toggle = (name: string) => screen.findByRole("switch", { name }, { timeout: 3000 });
 
 afterEach(() => {
@@ -46,8 +60,25 @@ afterEach(() => {
 });
 
 describe("PreferencesForm", () => {
+  it("switches a whole area at once, and says when only some are on (E34-S05)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me" ? { id: "u1", login: "erin" } : preferences(),
+    })) as never);
+    vi.mocked(api.PUT).mockImplementation((() => Promise.resolve({ data: preferences() })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><PreferencesForm /></QueryClientProvider>);
+
+    const eventsEmail = await screen.findByRole("switch", { name: "Events: email, some on" }, { timeout: 3000 });
+    expect(eventsEmail.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("switch", { name: "Events: in app" }).getAttribute("aria-checked")).toBe("true");
+    expect(screen.queryByRole("switch", { name: "New events in my clubs: email" })).toBeNull();   // folded away
+    fireEvent.click(eventsEmail);
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/notification-preferences/groups/{group}",
+      { params: { path: { group: "EVENTS" } }, body: { email: true } }));
+  });
+
   it("shows every type with its defaults, and saves a switch at once", async () => {
     renderForm();
+    await expandAll();
 
     const email = await toggle("New posts in my clubs: email");
     expect(email.getAttribute("aria-checked")).toBe("false");
@@ -66,6 +97,7 @@ describe("PreferencesForm", () => {
 
   it("puts a switch back when the server refuses", async () => {
     renderForm({ refuse: true });
+    await expandAll();
 
     const inApp = await toggle("Comments on my posts: in-app");
     fireEvent.click(inApp);
@@ -75,6 +107,7 @@ describe("PreferencesForm", () => {
 
   it("restores the defaults of what was changed; admins see their own types", async () => {
     renderForm({ admin: true, stored: { CLUB_REJECTED: { inApp: false, email: false } } });
+    await expandAll();
 
     expect(await screen.findByText("Someone asks for a new club", {}, { timeout: 3000 })).toBeTruthy();
     expect((await toggle("A club I asked for is not approved: email")).getAttribute("aria-checked")).toBe("false");
