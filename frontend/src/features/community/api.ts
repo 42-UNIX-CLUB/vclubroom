@@ -186,3 +186,19 @@ export function useModeratorAction() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community", "moderators"] }),
   });
 }
+
+/** Adds or removes my reaction (any one emoji, E32-S04) on a community post; the lists and threads refresh. */
+export function useReactToPost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, emoji, add }: { postId: string; emoji: string; add: boolean }) => {
+      const params = { params: { path: { postId, emoji } } };
+      const { data, error } = add
+        ? await api.PUT("/api/community/posts/{postId}/reactions/{emoji}", params)
+        : await api.DELETE("/api/community/posts/{postId}/reactions/{emoji}", params);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't react.");
+      return data as CommunityPost;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
