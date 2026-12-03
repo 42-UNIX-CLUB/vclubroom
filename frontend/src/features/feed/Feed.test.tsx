@@ -44,6 +44,14 @@ describe("FeedPage (E30-S02)", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
+  it("shows an excerpt's words without its Markdown marks", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [{ ...post, excerpt: "From 19h. **Bring a clock** and _snacks_." }], nextBefore: null } } as never);
+    renderPage(<FeedPage />);
+    const feed = await screen.findByRole("list", { name: "Feed" });
+    expect(within(feed).getByText("From 19h. Bring a clock and snacks.")).toBeTruthy();
+    expect(feed.textContent).not.toContain("**");
+  });
+
   it("points to clubs when there's nothing yet", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [], nextBefore: null } } as never);
     renderPage(<FeedPage />);

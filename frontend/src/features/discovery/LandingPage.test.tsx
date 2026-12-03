@@ -48,7 +48,7 @@ describe("LandingPage", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Browse clubs/ }).getAttribute("href")).toBe("/clubs");
-    expect((await screen.findByRole("link", { name: "Login with 42" })).getAttribute("href")).toBe("/oauth2/authorization/fortytwo");
+    expect((await screen.findByRole("link", { name: "Log in with 42" })).getAttribute("href")).toBe("/oauth2/authorization/fortytwo");
     expect(screen.queryByRole("link", { name: "Start a club" })).toBeNull();
   });
 
@@ -74,7 +74,7 @@ describe("LandingPage", () => {
     renderLanding();
 
     expect((await screen.findByRole("link", { name: "Start a club" })).getAttribute("href")).toBe("/clubs/new");
-    expect(screen.queryByRole("link", { name: "Login with 42" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Log in with 42" })).toBeNull();
   });
 
   it("encourages the first club when there is none", async () => {

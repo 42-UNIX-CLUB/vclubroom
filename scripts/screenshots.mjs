@@ -2,7 +2,7 @@
 // README screenshots and the "join in 3 clicks" GIF (E16-S05), taken from a running site.
 //
 //   chromium --headless=new --remote-debugging-port=9222 --user-data-dir="$(mktemp -d)" &
-//   BASE=https://42clubroom.ensui.dev CLUB=<slug> ADMIN_PASSWORD=<password> \
+//   BASE=https://clubroom.ft-unix.club CLUB=<slug> ADMIN_PASSWORD=<password> \
 //   JOINER=<login> JOINER_PASSWORD=<password> JOIN_CLUB=<slug of a club JOINER is not in> node scripts/screenshots.mjs
 //
 // Writes docs/assets/{landing,club,posts,calendar,history,admin}.png, and docs/assets/join-flow.gif when JOINER is set

@@ -73,7 +73,7 @@ export function ClubLayout() {
       <div className={cn("grid gap-6", open && "md:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[12rem_minmax(0,1fr)_16rem]")}>
         {open && (
           <aside aria-label="Club sections" className="min-w-0">
-            <nav className="flex gap-1 overflow-x-auto md:flex-col">
+            <nav className="flex gap-1 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] md:flex-col md:pr-0 md:[mask-image:none]">
               {SECTIONS.filter(({ visible }) => !visible || visible({ membership, admin: !!me?.admin, active: club.status === "ACTIVE" })).map(({ path, label }) => (
                 <NavLink key={label} to={path ? `/c/${slug}/${path}` : `/c/${slug}`} end={!path} className={sectionClass}>
                   {label}

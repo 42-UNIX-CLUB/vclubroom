@@ -15,7 +15,7 @@ export const MAX_IMAGES = 4;
 const keys = {
   all: ["community"] as const,
   topics: ["community", "topics"] as const,
-  posts: (topic: string) => ["community", "posts", topic] as const,
+  posts: (topic: string, following = false) => ["community", "posts", topic, following] as const,
   thread: (id: string) => ["community", "thread", id] as const,
   adminTopics: ["community", "admin-topics"] as const,
 };
@@ -28,12 +28,12 @@ export function useTopics() {
 }
 
 /** Posts (not replies), newest first, 30 at a time; topic "" means every topic. */
-export function useCommunityPosts(topic: string) {
+export function useCommunityPosts(topic: string, following = false) {
   return useInfiniteQuery({
-    queryKey: keys.posts(topic),
+    queryKey: keys.posts(topic, following),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => (await api.GET("/api/community/posts", {
-      params: { query: { ...(topic ? { topic } : {}), ...(pageParam ? { before: pageParam } : {}) } },
+      params: { query: { ...(topic ? { topic } : {}), ...(following ? { following: true } : {}), ...(pageParam ? { before: pageParam } : {}) } },
     })).data as CommunityPage,
     getNextPageParam: (last) => last?.nextBefore ?? undefined,
   });
@@ -51,7 +51,7 @@ export function useCommunityThread(postId: string) {
   });
 }
 
-export type NewPost = { topicId?: string; body: string; mediaIds: string[]; replyTo?: string };
+export type NewPost = { topicId?: string; body: string; mediaIds: string[]; replyTo?: string; quoteOf?: string };
 
 /** Publish a post or a reply; afterwards the lists and threads are fetched again. */
 export function usePublish() {
@@ -184,5 +184,37 @@ export function useModeratorAction() {
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change the moderators.");
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community", "moderators"] }),
+  });
+}
+
+/** Adds or removes my reaction (any one emoji, E32-S04) on a community post; the lists and threads refresh. */
+export function useReactToPost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, emoji, add }: { postId: string; emoji: string; add: boolean }) => {
+      const params = { params: { path: { postId, emoji } } };
+      const { data, error } = add
+        ? await api.PUT("/api/community/posts/{postId}/reactions/{emoji}", params)
+        : await api.DELETE("/api/community/posts/{postId}/reactions/{emoji}", params);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't react.");
+      return data as CommunityPost;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+/** Repost to my followers, or take it back (E32-S08). */
+export function useRepost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, repost }: { postId: string; repost: boolean }) => {
+      const params = { params: { path: { postId } } };
+      const { data, error } = repost
+        ? await api.PUT("/api/community/posts/{postId}/repost", params)
+        : await api.DELETE("/api/community/posts/{postId}/repost", params);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't repost.");
+      return data as CommunityPost;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
 }

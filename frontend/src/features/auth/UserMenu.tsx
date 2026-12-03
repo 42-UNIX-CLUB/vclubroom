@@ -1,7 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon } from "lucide-react";
+import { LifeBuoyIcon, LogOutIcon, SettingsIcon, ShieldIcon, UserIcon } from "lucide-react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { toast } from "sonner";
+import { CustomStatusDialog, StatusMenuItems } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
@@ -10,12 +12,13 @@ import {
 import { logout } from "./logout";
 import type { Me } from "./useMe";
 
-/** Avatar in the top bar: Settings, Help & feedback, Admin console (admins only), Log out. */
+/** Avatar in the top bar: My profile, Settings, Help & feedback, Admin console (admins only), Log out. */
 export function UserMenu({ me }: { me: Me }) {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
   const name = me.displayName || me.login || "Me";
+  const [editingStatus, setEditingStatus] = useState(false);
 
   async function onLogout() {
     try {
@@ -30,6 +33,7 @@ export function UserMenu({ me }: { me: Me }) {
   }
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Account menu"
@@ -45,6 +49,13 @@ export function UserMenu({ me }: { me: Me }) {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <StatusMenuItems onEditCustomStatus={() => setEditingStatus(true)} />
+        <DropdownMenuSeparator />
+        {me.login && (
+          <DropdownMenuItem onClick={() => navigate(`/u/${encodeURIComponent(me.login ?? "")}`)}>
+            <UserIcon /> My profile
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onClick={() => navigate("/settings")}>
           <SettingsIcon /> Settings
         </DropdownMenuItem>
@@ -62,5 +73,7 @@ export function UserMenu({ me }: { me: Me }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <CustomStatusDialog open={editingStatus} onClose={() => setEditingStatus(false)} />
+    </>
   );
 }

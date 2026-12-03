@@ -9,13 +9,16 @@ import pt.vclubroom.identity.events.UserBlocked;
 class BlockListener {
 
     private final FriendService friends;
+    private final FollowService follows;
 
-    BlockListener(FriendService friends) {
+    BlockListener(FriendService friends, FollowService follows) {
         this.friends = friends;
+        this.follows = follows;
     }
 
     @ApplicationModuleListener
     void on(UserBlocked e) {
         friends.separate(e.blockerId(), e.blockedId());
+        follows.separate(e.blockerId(), e.blockedId());                     // E32-S07
     }
 }

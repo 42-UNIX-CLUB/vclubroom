@@ -109,38 +109,38 @@ class ReactionIntegrationTests {
     void addingAndRemovingAreIdempotentAndEveryoneSeesTheCounts() throws Exception {
         react("posts", postId, "party", member, true).andExpect(status().isOk());
         react("posts", postId, "party", member, true)                                   // again: still one (BR-18)
-            .andExpect(jsonPath("$.counts.party").value(1))
-            .andExpect(jsonPath("$.mine", contains("party")));
-        react("posts", postId, "party", founder, true).andExpect(jsonPath("$.counts.party").value(2));
+            .andExpect(jsonPath("$.counts['🎉']").value(1))
+            .andExpect(jsonPath("$.mine", contains("🎉")));
+        react("posts", postId, "party", founder, true).andExpect(jsonPath("$.counts['🎉']").value(2));
         react("posts", postId, "heart", founder, true).andExpect(jsonPath("$.mine.length()").value(2));
 
         mvc.perform(get("/api/channels/{id}/posts", channelId).with(user(member, false)))
-            .andExpect(jsonPath("$.items[0].reactionCounts.party").value(2))
-            .andExpect(jsonPath("$.items[0].reactionCounts.heart").value(1))
-            .andExpect(jsonPath("$.items[0].myReactions", contains("party")));
+            .andExpect(jsonPath("$.items[0].reactionCounts['🎉']").value(2))
+            .andExpect(jsonPath("$.items[0].reactionCounts['❤️']").value(1))
+            .andExpect(jsonPath("$.items[0].myReactions", contains("🎉")));
         mvc.perform(get("/api/channels/{id}/posts", channelId).with(user(stranger, false)))   // readers see counts
-            .andExpect(jsonPath("$.items[0].reactionCounts.party").value(2))
+            .andExpect(jsonPath("$.items[0].reactionCounts['🎉']").value(2))
             .andExpect(jsonPath("$.items[0].myReactions", empty()));
 
-        react("posts", postId, "party", member, false).andExpect(jsonPath("$.counts.party").value(1));
+        react("posts", postId, "party", member, false).andExpect(jsonPath("$.counts['🎉']").value(1));
         react("posts", postId, "party", member, false)                                  // again: nothing to remove
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.counts.party").value(1))
+            .andExpect(jsonPath("$.counts['🎉']").value(1))
             .andExpect(jsonPath("$.mine", empty()));
     }
 
     @Test
     void commentsHaveReactionsToo() throws Exception {
-        react("comments", commentId, "laugh", founder, true).andExpect(jsonPath("$.counts.laugh").value(1));
+        react("comments", commentId, "laugh", founder, true).andExpect(jsonPath("$.counts['😂']").value(1));
         mvc.perform(get("/api/posts/{id}/comments", postId).with(user(founder, false)))
-            .andExpect(jsonPath("$.items[0].reactionCounts.laugh").value(1))
-            .andExpect(jsonPath("$.items[0].myReactions", contains("laugh")));
+            .andExpect(jsonPath("$.items[0].reactionCounts['😂']").value(1))
+            .andExpect(jsonPath("$.items[0].myReactions", contains("😂")));
         react("comments", UUID.randomUUID().toString(), "laugh", founder, true)
             .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("COMMENT_NOT_FOUND"));
     }
 
     @Test
-    void onlyTheFixedSetOnlyForWritersOnlyInTheCurrentEra() throws Exception {
+    void onlyOneEmojiOnlyForWritersOnlyInTheCurrentEra() throws Exception {
         react("posts", postId, "poop", member, true)
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("UNKNOWN_REACTION"));
         react("posts", postId, "party", stranger, true)

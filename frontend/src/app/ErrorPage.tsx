@@ -1,6 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
-import { buttonVariants } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { NotFoundPage } from "./NotFoundPage";
 
@@ -16,7 +16,12 @@ export function ErrorPage() {
           icon={TriangleAlertIcon}
           title="Something went wrong"
           description="An unexpected error stopped this page. Try again, or go back home."
-          action={<Link to="/" className={buttonVariants({ variant: "outline" })}>Back home</Link>}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={() => window.location.reload()}>Try again</Button>
+              <Link to="/" className={buttonVariants({ variant: "outline" })}>Back home</Link>
+            </div>
+          }
         />
       )}
     </div>
