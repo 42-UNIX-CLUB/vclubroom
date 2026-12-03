@@ -1,4 +1,3 @@
-import { BellOffIcon } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/shared/ui/button";
@@ -41,7 +40,7 @@ export function NotificationsPage() {
       {isPending ? (
         <Skeleton className="h-40" aria-hidden="true" />
       ) : notifications.length === 0 ? (
-        <EmptyState icon={BellOffIcon} title={unreadOnly ? "All caught up" : "No notifications yet"}
+        <EmptyState pose="nap" title={unreadOnly ? "All caught up" : "No notifications yet"}
           description="Club decisions, new posts and comments, and events show up here." />
       ) : (
         <ul className="divide-y rounded-xl border">

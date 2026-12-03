@@ -1,4 +1,3 @@
-import { HammerIcon } from "lucide-react";
 import { EmptyState } from "./EmptyState";
 import { PageHeader } from "./PageHeader";
 
@@ -11,7 +10,7 @@ export function PlaceholderPage({ title, story }: { title: string; story: string
     <>
       <PageHeader title={title} />
       <EmptyState
-        icon={HammerIcon}
+        pose="clipboard"
         title="Coming soon"
         description="This part of Virtual Clubroom is still being built."
         action={import.meta.env.DEV ? <p className="text-xs text-muted-foreground">Backlog: {story}</p> : undefined}

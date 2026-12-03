@@ -25,8 +25,11 @@ public class DirectoryQueryService {
     private final DiscoveryProperties properties;
     private final DirectorySearchRepository search;
     private final ClubCardRepository cards;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
-    public DirectoryQueryService(DiscoveryProperties properties, DirectorySearchRepository search, ClubCardRepository cards) {
+    public DirectoryQueryService(DiscoveryProperties properties, DirectorySearchRepository search, ClubCardRepository cards,
+                                 pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.clubs = clubs;
         this.properties = properties;
         this.search = search;
         this.cards = cards;
@@ -56,7 +59,8 @@ public class DirectoryQueryService {
 
     /** Pending and rejected clubs have no card, so they are simply not found (BR-03). */
     public Optional<ClubCard> profile(String slug) {
-        return cards.findBySlug(slug);
+        // An old address (E04-S05) resolves to the club, whose card answers with its current slug.
+        return cards.findBySlug(slug).or(() -> clubs.findBySlug(slug).flatMap(club -> cards.findById(club.id())));
     }
 
     private List<ClubCardRow> firstActive(String sort) {

@@ -59,6 +59,28 @@ describe("routes", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/approvals"));
   });
 
+  it("sends old feed links to Home and Community (E34-S03)", async () => {
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve({ data: [] })) as never);
+    const member = { ...admin, admin: false };
+    const router = renderApp("/feed?tab=community", member);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/community"));
+    cleanup();
+    const again = renderApp("/feed", member);
+    await waitFor(() => expect(again.state.location.pathname).toBe("/"));
+    expect(again.state.location.hash).toBe("#for-you");
+  });
+
+  it("gives members Home and the main tabs, visitors the landing page (E34-S03)", async () => {
+    vi.mocked(api.GET).mockImplementation((() => Promise.resolve({ data: [] })) as never);
+    renderApp("/", { ...admin, admin: false });
+    expect(await screen.findByRole("heading", { name: /Hey, Administrator/ }, { timeout: 5000 })).toBeTruthy();
+    const navs = screen.getAllByRole("navigation", { name: "Main" });
+    expect(navs.length).toBe(2);   // top bar (laptops) and bottom tabs (phones)
+    for (const label of ["Home", "Clubs", "Community", "Calendar", "Messages"]) {
+      expect(screen.getAllByRole("link", { name: label }).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
   it("keeps the top bar when a page crashes", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});   // React logs the thrown error
     function Boom(): never {
@@ -78,7 +100,7 @@ describe("routes", () => {
       </QueryClientProvider>,
     );
     expect(screen.getByText("Something went wrong")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Virtual Clubroom" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Virtual Clubroom, home" })).toBeTruthy();
     vi.restoreAllMocks();
   });
 });

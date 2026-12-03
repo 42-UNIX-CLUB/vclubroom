@@ -253,3 +253,23 @@ export function usePeopleNames(ids: string[]) {
     enabled: unique.length > 0,
   });
 }
+
+export type AdminApp = components["schemas"]["AdminAppView"];
+
+/** Every registered app (E31-S03), for Admin › Apps. */
+export function useAdminApps() {
+  return useQuery({ queryKey: [...adminKeys.all(), "apps"], queryFn: async () => (await api.GET("/api/admin/apps")).data ?? [] });
+}
+
+/** Marks an app as a trusted club platform, or not (E31-S03). */
+export function useTrustApp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ appId, trusted }: { appId: string; trusted: boolean }) => {
+      const { data, error } = await api.PATCH("/api/admin/apps/{appId}", { params: { path: { appId } }, body: { trusted } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change that.");
+      return data;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+  });
+}

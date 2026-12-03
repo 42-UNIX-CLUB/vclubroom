@@ -362,6 +362,41 @@ class OidcIntegrationTests {
             .containsEntry("permissions", List.of()).containsEntry("roles", List.of());
     }
 
+    /** E31-S03: a trusted app may ask for platform:identity and gets the first-party claims; others can't. */
+    @Test
+    void trustedAppsGetTheFirstPartyClaimsWithPlatformIdentity() throws Exception {
+        User ada = person("Ada Trusted");
+        var app = apps.register(person("Dev").id(), new pt.vclubroom.identity.application.AppDetails("UC.OS", null, null, List.of(CALLBACK)), true);
+        String clientId = app.app().clientId();
+
+        // Not trusted: platform:identity isn't among its scopes, so the request is refused.
+        String refused = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
+                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid platform:identity").queryParam("state", "st")
+                .queryParam("code_challenge", challenge("v".repeat(43))).queryParam("code_challenge_method", "S256")
+                .cookie(signedIn("pwd")).with(user(ada.id(), false)))
+            .andReturn().getResponse().getRedirectedUrl();
+        assertThat(refused).contains("error=invalid_scope");
+
+        UUID admin = UUID.randomUUID();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/apps/{id}", app.app().id())
+                .with(user(ada.id(), false)).with(pt.vclubroom.TestRequests.xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content("{\"trusted\":true}"))
+            .andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/apps/{id}", app.app().id())
+                .with(user(admin, true)).with(pt.vclubroom.TestRequests.xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content("{\"trusted\":true}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.trusted").value(true));
+        mvc.perform(get("/api/admin/apps").with(user(admin, true)))
+            .andExpect(jsonPath("$[?(@.app.id == '" + app.app().id() + "')].app.trusted").value(org.hamcrest.Matchers.hasItem(true)));
+
+        JWTClaimsSet claims = appIdToken(app, ada, "openid platform:identity", "openid", "platform:identity");
+        assertThat(claims.getClaim("status")).isEqualTo("active");
+        assertThat(claims.getClaim("ft_linked")).isEqualTo(false);
+        assertThat(claims.getClaim("preferred_username")).isEqualTo(ada.login());
+
+        // Trusted but signing in without platform:identity: the standard claims only.
+        User bob = person("Bob");
+        assertThat(appIdToken(app, bob, "openid", "openid").getClaims()).doesNotContainKey("status");
+    }
+
     @Test
     void noClubsWithoutConsentToClubsRoles() throws Exception {
         User olga = person("Olga Owner");

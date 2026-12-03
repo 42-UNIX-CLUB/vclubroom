@@ -1,0 +1,168 @@
+import { ArrowRightIcon } from "lucide-react";
+import { useEffect } from "react";
+import { Link, useLocation } from "react-router";
+import { useMe } from "@/features/auth";
+import { useCampusCalendar } from "@/features/calendar";
+import { useChatUnread } from "@/features/chat";
+import { ForYou } from "@/features/feed";
+import { useForumUnread } from "@/features/forum";
+import { formatTime } from "@/shared/lib/dates";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { buttonVariants } from "@/shared/ui/button";
+import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { Duck } from "@/shared/ui/Duck";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { type MyClub, useMyClubs } from "./api";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/**
+ * The member Home (E34-S03, U-07): what is happening now, my clubs with unread counts, what's next, then For you.
+ * Phones read it top to bottom; laptops move My clubs and Next up into a side column.
+ */
+export function HomePage() {
+  usePageTitle("Home");
+  const { hash } = useLocation();
+  useEffect(() => {   // old /feed links land on #for-you
+    if (hash === "#for-you") document.getElementById("for-you")?.scrollIntoView();
+  }, [hash]);
+  const { data: me } = useMe();
+  const firstName = (me?.displayName || me?.login || "").split(/\s+/)[0];
+  // Rounded to the hour, so the query key stays the same while the page is open.
+  const from = Math.floor(Date.now() / HOUR) * HOUR;
+  const { data: events, isPending: eventsPending } = useCampusCalendar("mine", {
+    from: new Date(from - 6 * HOUR).toISOString(), to: new Date(from + 14 * DAY).toISOString(),
+  });
+  const now = Date.now();
+  const scheduled = (events ?? []).filter((e) => e.status === "SCHEDULED" && e.start && e.end);
+  const live = scheduled.filter((e) => Date.parse(e.start!) <= now && now < Date.parse(e.end!));
+  const next = scheduled.filter((e) => Date.parse(e.start!) > now).slice(0, 3);
+
+  // One copy of each section: phones read them in DOM order; laptops put My clubs and Next up in a side column.
+  return (
+    <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:gap-x-10">
+      <div className="flex min-w-0 flex-col gap-8">
+        <h1 className="font-display text-5xl leading-[0.95] font-normal sm:text-6xl">
+          Hey{firstName ? `, ${firstName}` : ""}
+          <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
+        </h1>
+        {live.map((event) => (
+          <section key={event.id} aria-label="Happening now"
+                   className="rounded-xl border-2 border-dashed border-duck bg-card p-4">
+            <p className="flex items-center gap-2 font-mono text-xs text-live-ink">
+              <span aria-hidden="true" className="size-2 bg-live motion-safe:animate-pulse" />
+              happening now · {event.clubName}
+            </p>
+            <p className="mt-1 text-[17px] font-bold">{event.title}</p>
+            <p className="font-mono text-xs text-muted-foreground">
+              {event.going ?? 0} going · until {timeOf(event.end!)}
+            </p>
+            <Link to={`/events/${event.id}`} className={buttonVariants({ variant: "primary", className: "mt-3" })}>Open event</Link>
+          </section>
+        ))}
+      </div>
+      <aside className="flex min-w-0 flex-col gap-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:gap-6">
+        <MyClubs />
+        <NextUp events={next} pending={eventsPending} />
+      </aside>
+      <section id="for-you" aria-labelledby="for-you-title" className="min-w-0 scroll-mt-20 lg:col-start-1 lg:row-start-2">
+        <h2 id="for-you-title" className="mb-3 font-display text-[28px] leading-none font-normal">For you</h2>
+        <ForYou />
+      </section>
+    </div>
+  );
+}
+
+function SectionHead({ title, more }: { title: string; more?: { to: string; label: string } }) {
+  return (
+    <div className="mb-3 flex items-baseline justify-between gap-3">
+      <h2 className="font-display text-[28px] leading-none font-normal">{title}</h2>
+      {more && <Link to={more.to} className="text-sm font-semibold text-link hover:underline">{more.label}</Link>}
+    </div>
+  );
+}
+
+function MyClubs() {
+  const { data: clubs, isPending } = useMyClubs();
+  return (
+    <section aria-label="My clubs">
+      <SectionHead title="My clubs" more={{ to: "/clubs", label: "All clubs" }} />
+      {isPending ? <Skeleton className="h-24" /> : !clubs?.length ? (
+        <div className="flex items-center gap-4 rounded-xl border border-dashed p-4">
+          <Duck pose="clipboard" size={60} />
+          <div>
+            <p className="font-semibold">No clubs yet</p>
+            <Link to="/clubs" className="inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline">
+              Find your first club <ArrowRightIcon aria-hidden="true" className="size-4" />
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+          {clubs.map((club) => <ClubTile key={club.clubId} club={club} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function ClubTile({ club }: { club: MyClub }) {
+  const { data: chat } = useChatUnread(club.clubId ?? "");
+  const { data: forum } = useForumUnread(club.clubId ?? "");
+  const unread = [...(chat ?? []), ...(forum ?? [])].reduce((sum, c) => sum + (c.unread ?? 0), 0);
+  const name = club.name ?? "Club";
+  return (
+    <li className="w-20 shrink-0">
+      <Link to={`/c/${club.slug}`} className="group relative flex flex-col items-center gap-1.5 rounded-lg p-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label={unread > 0 ? `${name}, ${unread} unread` : name}>
+        <span className="[&>[data-slot=avatar]]:size-14"><ClubAvatar name={name} size="lg" /></span>
+        <span className="line-clamp-2 text-[13px] leading-4 font-semibold group-hover:underline">{name}</span>
+        {unread > 0 && (
+          <span aria-hidden="true" className="absolute top-0 right-1 min-w-5 rounded-sm bg-destructive px-1 text-center text-[11px] leading-5 font-bold text-white">
+            {unread >= 100 ? "99+" : unread}
+          </span>
+        )}
+      </Link>
+    </li>
+  );
+}
+
+type CalendarItem = NonNullable<ReturnType<typeof useCampusCalendar>["data"]>[number];
+
+function NextUp({ events, pending }: { events: CalendarItem[]; pending: boolean }) {
+  return (
+    <section aria-label="Next up">
+      <SectionHead title="Next up" more={{ to: "/calendar", label: "Calendar" }} />
+      {pending ? <Skeleton className="h-28" /> : events.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nothing in the next two weeks. Your clubs' events show up here.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {events.map((event) => {
+            const start = new Date(event.start!);
+            return (
+              <li key={event.id}>
+                <Link to={`/events/${event.id}`} className="group flex items-center gap-3 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-ring">
+                  <span className="grid w-12 shrink-0 justify-items-center rounded-md bg-duck py-1 text-[#12152A]">
+                    <span className="font-mono text-[10px] leading-3 lowercase">{weekday.format(start)}</span>
+                    <span className="font-display text-2xl leading-6">{dayOfMonth.format(start)}</span>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold group-hover:underline">{event.title}</span>
+                    <span className="block truncate font-mono text-xs text-muted-foreground">
+                      {event.clubName} · {timeOf(event.start!)}{event.going ? ` · ${event.going} going` : ""}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const timeOf = (iso: string) => formatTime(iso);
+const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", weekday: "short" });
+const dayOfMonth = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", day: "numeric" });

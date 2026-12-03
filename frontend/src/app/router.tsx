@@ -1,5 +1,5 @@
 import type { RouteObject } from "react-router";
-import { createBrowserRouter, Navigate, Outlet } from "react-router";
+import { createBrowserRouter, Navigate, Outlet, useSearchParams } from "react-router";
 import { LoginPage, RequireAdmin, RequireAuth, SecondFactorPage } from "@/features/auth";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { ErrorPage } from "./ErrorPage";
@@ -20,7 +20,8 @@ export const routes: RouteObject[] = [
         errorElement: <ErrorPage />,      // a page failed: the top bar stays
         children: [
           // Public
-          { index: true, lazy: () => import("@/features/discovery").then((m) => ({ Component: m.LandingPage })) },
+          // Members get their Home, visitors the landing page (E34-S03)
+          { index: true, lazy: () => import("@/features/home").then((m) => ({ Component: m.IndexPage })) },
           { path: "clubs", lazy: () => import("@/features/discovery").then((m) => ({ Component: m.ClubDirectoryPage })) },
           { path: "clubs/:slug/about", lazy: () => import("@/features/discovery").then((m) => ({ Component: m.PublicClubProfilePage })) },
           { path: "login", element: <LoginPage /> },
@@ -58,6 +59,7 @@ export const routes: RouteObject[] = [
                       { path: "ownership", lazy: () => import("@/features/membership").then((m) => ({ Component: m.OwnershipPanel })) },
                       { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
                   { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
+                  { path: "apps", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminAppsPage })) },
                   { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.ClubReportsPage })) },
                     ],
                   },
@@ -65,7 +67,9 @@ export const routes: RouteObject[] = [
               },
               { path: "community/reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.CommunityReportsPage })) },
               { path: "community/posts/:postId", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityThreadPage })) },
-              { path: "feed", lazy: () => import("@/features/feed").then((m) => ({ Component: m.FeedPage })) },
+              // Feed became the For you part of Home, and its Community tab a main tab (U-07): old links still land right
+              { path: "feed", element: <FeedRedirect /> },
+              { path: "community", lazy: () => import("@/features/home").then((m) => ({ Component: m.CommunityPage })) },
               { path: "messages", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.MessagesPage })) },
               { path: "messages/:id", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.ConversationPage })) },
               { path: "u/:login", lazy: () => import("@/features/profiles").then((m) => ({ Component: m.ProfilePage })) },
@@ -108,5 +112,11 @@ export const routes: RouteObject[] = [
     ],
   },
 ];
+
+/** `/feed` (before E34-S03): `?tab=community` goes to Community, anything else to Home's For you. */
+function FeedRedirect() {
+  const [params] = useSearchParams();
+  return <Navigate to={params.get("tab") === "community" ? "/community" : "/#for-you"} replace />;
+}
 
 export const router = createBrowserRouter(routes);

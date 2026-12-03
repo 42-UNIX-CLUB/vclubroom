@@ -11,6 +11,7 @@ const PAGES = [
   { path: "campus-groups", label: "Campus groups" },
   { path: "reports", label: "Reports" },
   { path: "audit", label: "Audit log" },
+  { path: "apps", label: "Apps" },
   { path: "community", label: "Community" },
 ];
 

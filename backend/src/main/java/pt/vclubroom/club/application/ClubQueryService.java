@@ -32,7 +32,8 @@ public class ClubQueryService {
     public ClubDetails get(Actor actor, String idOrSlug) {
         Club club = parseUuid(idOrSlug)
             .map(clubs::findWithErasById)
-            .orElseGet(() -> clubs.findWithErasBySlug(idOrSlug))
+            .orElseGet(() -> clubs.findWithErasBySlug(idOrSlug)
+                .or(() -> clubs.findIdByAlias(idOrSlug).flatMap(clubs::findWithErasById)))      // an old address (E04-S05)
             .filter(c -> c.isVisibleTo(actor.userId(), actor.admin()))
             .orElseThrow(() -> new NotFoundException("CLUB_NOT_FOUND", "Club not found"));
         return assembler.toDetails(club);

@@ -1559,6 +1559,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/busy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["busy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/spaces/{spaceId}": {
         parameters: {
             query?: never;
@@ -2350,6 +2368,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/slug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeSlug"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{idOrSlug}/eras": {
         parameters: {
             query?: never;
@@ -2756,6 +2792,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adminApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["trustApp"];
+        trace?: never;
+    };
     "/api/admin/clubs": {
         parameters: {
             query?: never;
@@ -3005,6 +3075,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        BusyChannel: {
+            /** Format: uuid */
+            channelId?: string;
+            /** Format: uuid */
+            spaceId?: string;
+            spaceSlug?: string;
+            spaceName?: string;
+            channelSlug?: string;
+            name?: string;
+            /** @enum {string} */
+            kind?: "FORUM" | "CHAT";
+            /** Format: int32 */
+            messagesLastHour?: number;
+            /** Format: int32 */
+            peopleLastHour?: number;
+        };
         ReactionsResponse: {
             counts?: {
                 [key: string]: number;
@@ -3260,6 +3346,14 @@ export interface components {
             items?: components["schemas"]["AuditEntry"][];
             /** Format: date-time */
             nextBefore?: string;
+        };
+        AdminAppView: {
+            app?: components["schemas"]["AppView"];
+            /** Format: uuid */
+            ownerId?: string;
+        };
+        TrustRequest: {
+            trusted?: boolean;
         };
         GoalItemView: {
             /** Format: uuid */
@@ -3534,6 +3628,7 @@ export interface components {
             confidential?: boolean;
             /** Format: date-time */
             createdAt?: string;
+            trusted?: boolean;
         };
         RegisteredApp: {
             app?: components["schemas"]["AppView"];
@@ -3604,6 +3699,9 @@ export interface components {
             /** Format: date-time */
             endedAt?: string;
             endReason?: string;
+        };
+        SlugRequest: {
+            slug?: string;
         };
         ClubResponse: {
             /** Format: uuid */
@@ -4457,6 +4555,28 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    busy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["BusyChannel"][];
+                };
+            };
+        };
+    };
     reactToPost: {
         parameters: {
             query?: never;
@@ -5447,6 +5567,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": string[];
+                };
+            };
+        };
+    };
+    adminApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminAppView"][];
+                };
+            };
+        };
+    };
+    trustApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AppView"];
                 };
             };
         };
@@ -9036,6 +9202,32 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ClubResponse"];
+                };
+            };
+        };
+    };
+    changeSlug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlugRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
