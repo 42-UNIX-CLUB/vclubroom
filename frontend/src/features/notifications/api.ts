@@ -72,6 +72,19 @@ export function usePreferences() {
   });
 }
 
+export type PreferenceGroup = NonNullable<Preference["group"]>;
+
+/** E34-S05: switch a whole area at once (a channel left out keeps its values); the server answers with the whole list. */
+export function useSavePreferenceGroup() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: preferenceKeys.mine,
+    mutationFn: async ({ group, inApp, email }: { group: PreferenceGroup; inApp?: boolean; email?: boolean }) =>
+      (await api.PUT("/api/me/notification-preferences/groups/{group}", { params: { path: { group } }, body: { inApp, email } })).data ?? [],
+    onSuccess: (list) => queryClient.setQueryData(preferenceKeys.mine, list),
+  });
+}
+
 /**
  * The switches move at once and go back if the server refuses. Saves can overlap and finish in any order, so the list
  * is read again once the last one is done.
