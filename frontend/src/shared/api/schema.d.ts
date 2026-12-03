@@ -229,6 +229,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/posts/{postId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToCommunityPost"];
+        post?: never;
+        delete: operations["unreactToCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community/topics": {
         parameters: {
             query?: never;
@@ -2880,6 +2899,10 @@ export interface components {
             deleted?: boolean;
             mine?: boolean;
             hidden?: boolean;
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
@@ -4368,6 +4391,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    reactToCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    unreactToCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
             };
         };
     };

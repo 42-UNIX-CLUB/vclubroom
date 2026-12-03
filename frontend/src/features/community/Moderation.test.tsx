@@ -53,4 +53,18 @@ describe("Community moderation (E32-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Appoint" }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/admin/community/moderators/{login}", { params: { path: { login: "rui" } } }));
   });
+
+  it("reacts to a community post with any emoji (E32-S04)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { moderator: false } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
+    vi.mocked(api.DELETE).mockResolvedValue({ data: {} } as never);
+    renderWith(<ul><CommunityPostCard post={{ ...post, reactionCounts: { "🦆": 3 }, myReactions: ["🦆"] }} /></ul>);
+    fireEvent.click(screen.getByRole("button", { name: "🦆 3" }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/community/posts/{postId}/reactions/{emoji}",
+      { params: { path: { postId: "p1", emoji: "🦆" } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a reaction" }));
+    fireEvent.click(screen.getByRole("button", { name: "React with 🎉" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/community/posts/{postId}/reactions/{emoji}",
+      { params: { path: { postId: "p1", emoji: "🎉" } } }));
+  });
 });

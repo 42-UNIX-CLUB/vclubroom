@@ -55,6 +55,18 @@ class CommunityController {
         return community.publish(me.userId(), request.topicId(), request.body(), request.mediaIds(), request.replyTo());
     }
 
+    @org.springframework.web.bind.annotation.PutMapping("/api/community/posts/{postId}/reactions/{emoji}")
+    CommunityPostView reactToCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId,
+                                           @PathVariable("emoji") String emoji) {
+        return community.react(me.userId(), postId, emoji, true);
+    }
+
+    @DeleteMapping("/api/community/posts/{postId}/reactions/{emoji}")
+    CommunityPostView unreactToCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId,
+                                             @PathVariable("emoji") String emoji) {
+        return community.react(me.userId(), postId, emoji, false);
+    }
+
     @DeleteMapping("/api/community/posts/{postId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void deleteCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId) {

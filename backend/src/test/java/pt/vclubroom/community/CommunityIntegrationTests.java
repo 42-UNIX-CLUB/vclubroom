@@ -144,4 +144,21 @@ class CommunityIntegrationTests {
         as(ana, post("/api/community/posts"), "{\"topicId\":\"" + id + "\",\"body\":\"late\"}")
             .andExpect(jsonPath("$.code").value("COMMUNITY_TOPIC_INVALID"));
     }
+
+    @Test
+    void anyEmojiReactsToAPostOnce() throws Exception {
+        User ana = person("Ana");
+        User rui = person("Rui");
+        String postId = publish(ana, "{\"topicId\":\"" + topic(ana, "general") + "\",\"body\":\"React to me " + TestRequests.suffix() + "\"}");
+        as(rui, put("/api/community/posts/{id}/reactions/{emoji}", postId, "👩‍💻"), "").andExpect(status().isOk());
+        as(rui, put("/api/community/posts/{id}/reactions/{emoji}", postId, "👩‍💻"), "")                     // again: still one
+            .andExpect(jsonPath("$.reactionCounts['👩‍💻']").value(1)).andExpect(jsonPath("$.myReactions[0]").value("👩‍💻"));
+        as(ana, put("/api/community/posts/{id}/reactions/{emoji}", postId, "🎉"), "").andExpect(jsonPath("$.reactionCounts['🎉']").value(1));
+        as(rui, put("/api/community/posts/{id}/reactions/{emoji}", postId, "hi"), "").andExpect(jsonPath("$.code").value("UNKNOWN_REACTION"));
+        mvc.perform(get("/api/community/posts/{id}", postId).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.post.reactionCounts['👩‍💻']").value(1))
+            .andExpect(jsonPath("$.post.myReactions[0]").value("🎉"));
+        as(rui, delete("/api/community/posts/{id}/reactions/{emoji}", postId, "👩‍💻"), "")
+            .andExpect(jsonPath("$.myReactions", hasSize(0)));
+    }
 }
