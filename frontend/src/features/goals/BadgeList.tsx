@@ -34,7 +34,7 @@ function Pin({ badge }: { badge: Badge }) {
   if (!art) return null;
   const info = describeBadge(badge);
   return (
-    <li className="flex items-center gap-2 text-sm" title={info.says}>
+    <li className="flex items-center gap-2 text-sm">
       <img src={art} alt="" width={32} height={32} className="shrink-0 [image-rendering:pixelated]" />
       <span>
         <span className="font-medium">{info.name}</span>
@@ -51,7 +51,7 @@ export function BadgeList({ userId }: { userId?: string }) {
   if (!data?.badges?.length) return null;
   return (
     <section aria-labelledby="profile-badges" className="space-y-3">
-      <h2 id="profile-badges" className="text-lg font-semibold">Badges</h2>
+      <h2 id="profile-badges" className="text-lg font-bold">Badges</h2>
       {data.shown === false && <p className="text-xs text-muted-foreground">Only you see these: they're hidden from your profile.</p>}
       <ul className="grid gap-3 sm:grid-cols-2">{data.badges.map((b) => <Pin key={`${b.clubId}-${b.kind}`} badge={b} />)}</ul>
     </section>
@@ -66,7 +66,7 @@ export function BadgeSettings({ userId }: { userId: string }) {
     <label className="flex items-center justify-between gap-4 text-sm">
       <span>
         <span className="font-medium">Show my badges on my profile</span>
-        <span className="block text-xs text-muted-foreground">Badges come from club goals. Hidden, only you see them.</span>
+        <span className="block text-xs text-muted-foreground">Badges come from club goals. When hidden, only you see them.</span>
       </span>
       <Switch checked={data?.shown ?? true} disabled={show.isPending} onCheckedChange={(on) => show.mutate(on)} />
     </label>
