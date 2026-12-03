@@ -45,8 +45,19 @@ public class PreferenceService {
         return Arrays.stream(NotificationType.values()).map(type -> {
             NotificationPreference p = mine.get(type);
             return new PreferenceView(type, p == null ? type.defaultInApp() : p.inApp(), p == null ? type.defaultEmail() : p.email(),
-                type.defaultInApp(), type.defaultEmail());
+                type.defaultInApp(), type.defaultEmail(), type.group());
         }).toList();
+    }
+
+    /**
+     * E34-S05: a whole area at once. A channel left null keeps each type's current value; single switches still work
+     * afterwards.
+     */
+    @Transactional
+    public List<PreferenceView> saveGroup(UUID userId, NotificationType.Group group, Boolean inApp, Boolean email) {
+        List<Choice> choices = allFor(userId).stream().filter(v -> v.group() == group)
+            .map(v -> new Choice(v.type(), inApp == null ? v.inApp() : inApp, email == null ? v.email() : email)).toList();
+        return save(userId, choices);
     }
 
     /** A choice equal to the defaults removes the override; types not sent stay as they are. */
