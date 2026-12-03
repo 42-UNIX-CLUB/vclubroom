@@ -77,7 +77,26 @@ class ClubCardProjector {
         return s == null ? "" : s;
     }
 
+    /**
+     * Stored without scheme and host ("/media-public/…"): the card outlives the address the site is served from, and the
+     * browser loads it from wherever the page is (the site's CSP allows images from 'self' only).
+     */
     private static String url(Map<UUID, MediaView> media, UUID id) {
-        return id == null || !media.containsKey(id) ? null : media.get(id).url();
+        return id == null || !media.containsKey(id) ? null : hostFree(media.get(id).url());
+    }
+
+    static String hostFree(String url) {
+        if (url == null) {
+            return null;
+        }
+        try {
+            java.net.URI uri = java.net.URI.create(url);
+            if (uri.getHost() == null) {
+                return url;
+            }
+            return uri.getRawPath() + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery());
+        } catch (IllegalArgumentException e) {
+            return url;
+        }
     }
 }
