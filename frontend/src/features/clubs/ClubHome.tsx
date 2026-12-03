@@ -22,7 +22,7 @@ export function ClubHome() {
     const found = channels.get(channelId);
     return found && (
       <Link to={`/c/${club.slug}/s/${found.space.slug}/${found.channel.slug}`} className="hover:underline">
-        in #{found.channel.name} · {found.space.name}
+        {found.channel.name}
       </Link>
     );
   }

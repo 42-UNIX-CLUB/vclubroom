@@ -70,13 +70,13 @@ describe("club page", () => {
     renderClubPage();
 
     expect(await screen.findByRole("heading", { level: 1, name: "Chess Club" })).toBeTruthy();
-    expect(screen.getByText("Active")).toBeTruthy();
+    expect(screen.queryByText("Active")).toBeNull();   // only a club that isn't open shows its status
     expect(screen.getByText("Blitz on Fridays")).toBeTruthy();
     expect((await screen.findByRole("link", { name: "3 members" })).getAttribute("href")).toBe("/c/chess-club/members");
     expect((await screen.findByText("Welcome")).tagName).toBe("STRONG");                     // visitors meet the description
 
-    expect(await screen.findByRole("heading", { name: "Friday blitz" })).toBeTruthy();       // the latest posts
-    expect(screen.getByRole("link", { name: "in #Posts · General" }).getAttribute("href")).toBe("/c/chess-club/s/general/posts");
+    const post = (await screen.findByRole("heading", { name: "Friday blitz" })).closest("li")!;   // the latest posts
+    expect(within(post).getByRole("link", { name: "Posts" }).getAttribute("href")).toBe("/c/chess-club/s/general/posts");   // just the channel
   });
 
   it("shows a visitor the join button and the public tabs (E34-S04)", async () => {

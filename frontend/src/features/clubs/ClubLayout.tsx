@@ -131,7 +131,8 @@ function ClubHeader({ club, canManage }: { club: Club; canManage: boolean }) {
         <div className="min-w-0 flex-1 space-y-1 pt-3">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-[34px] leading-none font-normal break-words sm:text-[44px]">{club.name}</h1>
-            <StatusBadge status={club.status as ClubStatus} />
+            {/* Members don't need to read "Active": only a club that isn't open says so. */}
+            {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>
           {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
           <MemberLine club={club} />
