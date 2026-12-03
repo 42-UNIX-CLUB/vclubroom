@@ -251,3 +251,8 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Blinking cursor block after big greetings (E34-S03); stopped by the reduced-motion rule. */
+@keyframes ns-blink {
+    50% { opacity: 0; }
+}
