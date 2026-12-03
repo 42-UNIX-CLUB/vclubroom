@@ -29,28 +29,40 @@ class AdminCampusGroupController {
 
     private final CampusGroupService groups;
 
-    AdminCampusGroupController(CampusGroupService groups) {
+    private final pt.vclubroom.audit.api.AuditTrail audit;
+
+    AdminCampusGroupController(CampusGroupService groups, pt.vclubroom.audit.api.AuditTrail audit) {
         this.groups = groups;
+        this.audit = audit;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+@org.springframework.transaction.annotation.Transactional
     CampusGroupView create(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody GroupRequest request) {
         if (request.name() == null || request.name().isBlank()) {
             throw new InvalidRequestException("GROUP_NAME_REQUIRED", "A group needs a name.");
         }
-        return groups.create(me.userId(), request.name(), request.description());
+        CampusGroupView created = groups.create(me.userId(), request.name(), request.description());
+        audit.record(me.userId(), "CAMPUS_GROUP_CREATED", "CAMPUS_GROUP", created.id(), created.name());           // E35
+        return created;
     }
 
     @PatchMapping("/{groupId}")
-    CampusGroupView update(@PathVariable("groupId") UUID groupId, @Valid @RequestBody GroupRequest request) {
-        return groups.update(groupId, request.name(), request.description());
+@org.springframework.transaction.annotation.Transactional
+    CampusGroupView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("groupId") UUID groupId,
+                           @Valid @RequestBody GroupRequest request) {
+        CampusGroupView updated = groups.update(groupId, request.name(), request.description());
+        audit.record(me.userId(), "CAMPUS_GROUP_UPDATED", "CAMPUS_GROUP", groupId, updated.name());
+        return updated;
     }
 
     @DeleteMapping("/{groupId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable("groupId") UUID groupId) {
+@org.springframework.transaction.annotation.Transactional
+    void delete(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("groupId") UUID groupId) {
         groups.delete(groupId);
+        audit.record(me.userId(), "CAMPUS_GROUP_DELETED", "CAMPUS_GROUP", groupId, null);
     }
 
     @GetMapping("/{groupId}/members")
@@ -60,13 +72,17 @@ class AdminCampusGroupController {
 
     @PutMapping("/{groupId}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+@org.springframework.transaction.annotation.Transactional
     void add(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("groupId") UUID groupId, @PathVariable("userId") UUID userId) {
         groups.addMember(me.userId(), groupId, userId);
+        audit.record(me.userId(), "CAMPUS_GROUP_MEMBER_ADDED", "CAMPUS_GROUP", groupId.toString(), null, java.util.Map.of("userId", userId.toString()));
     }
 
     @DeleteMapping("/{groupId}/members/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void remove(@PathVariable("groupId") UUID groupId, @PathVariable("userId") UUID userId) {
+@org.springframework.transaction.annotation.Transactional
+    void remove(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("groupId") UUID groupId, @PathVariable("userId") UUID userId) {
         groups.removeMember(groupId, userId);
+        audit.record(me.userId(), "CAMPUS_GROUP_MEMBER_REMOVED", "CAMPUS_GROUP", groupId.toString(), null, java.util.Map.of("userId", userId.toString()));
     }
 }

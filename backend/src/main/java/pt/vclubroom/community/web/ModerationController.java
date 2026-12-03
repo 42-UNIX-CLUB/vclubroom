@@ -22,8 +22,11 @@ class ModerationController {
 
     private final ModerationService moderation;
 
-    ModerationController(ModerationService moderation) {
+    private final pt.vclubroom.audit.api.AuditTrail audit;
+
+    ModerationController(ModerationService moderation, pt.vclubroom.audit.api.AuditTrail audit) {
         this.moderation = moderation;
+        this.audit = audit;
     }
 
     /** Whether I moderate the community, so the app shows Remove buttons and the reports queue. */
@@ -50,13 +53,18 @@ class ModerationController {
     }
 
     @PutMapping("/api/admin/community/moderators/{login}")
+    @org.springframework.transaction.annotation.Transactional
     ModeratorView appointCommunityModerator(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("login") String login) {
-        return moderation.appoint(me.actor(), login);
+        ModeratorView appointed = moderation.appoint(me.actor(), login);
+        audit.record(me.userId(), "COMMUNITY_MODERATOR_APPOINTED", "USER", appointed.person().id(), appointed.person().login());   // E35
+        return appointed;
     }
 
     @DeleteMapping("/api/admin/community/moderators/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void dismissCommunityModerator(@PathVariable("userId") UUID userId) {
+    @org.springframework.transaction.annotation.Transactional
+    void dismissCommunityModerator(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
         moderation.dismiss(userId);
+        audit.record(me.userId(), "COMMUNITY_MODERATOR_DISMISSED", "USER", userId, null);
     }
 }

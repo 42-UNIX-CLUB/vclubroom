@@ -29,6 +29,10 @@ import pt.vclubroom.shared.security.Actor;
 @Import(TestcontainersConfiguration.class)
 class ClubApprovalModuleTests {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    pt.vclubroom.audit.api.AuditTrail audit;
+
+
     private final Actor admin = new Actor(UUID.randomUUID(), true);
 
     @MockitoBean

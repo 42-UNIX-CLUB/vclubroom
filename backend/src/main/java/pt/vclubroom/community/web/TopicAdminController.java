@@ -21,8 +21,11 @@ class TopicAdminController {
 
     private final TopicAdminService topics;
 
-    TopicAdminController(TopicAdminService topics) {
+    private final pt.vclubroom.audit.api.AuditTrail audit;
+
+    TopicAdminController(TopicAdminService topics, pt.vclubroom.audit.api.AuditTrail audit) {
         this.topics = topics;
+        this.audit = audit;
     }
 
     @GetMapping("/api/admin/community/topics")
@@ -32,12 +35,22 @@ class TopicAdminController {
 
     @PostMapping("/api/admin/community/topics")
     @ResponseStatus(HttpStatus.CREATED)
-    AdminTopicView createCommunityTopic(@RequestBody TopicRequest request) {
-        return topics.create(request.name(), request.description());
+    @org.springframework.transaction.annotation.Transactional
+    AdminTopicView createCommunityTopic(@org.springframework.security.core.annotation.AuthenticationPrincipal
+                                        pt.vclubroom.shared.security.AuthenticatedUser me, @RequestBody TopicRequest request) {
+        AdminTopicView topic = topics.create(request.name(), request.description());
+        audit.record(me.userId(), "COMMUNITY_TOPIC_CREATED", "COMMUNITY_TOPIC", topic.id(), topic.name());           // E35
+        return topic;
     }
 
     @PatchMapping("/api/admin/community/topics/{topicId}")
-    AdminTopicView updateCommunityTopic(@PathVariable("topicId") UUID topicId, @RequestBody TopicRequest request) {
-        return topics.update(topicId, request.name(), request.description(), request.position(), request.archived());
+    @org.springframework.transaction.annotation.Transactional
+    AdminTopicView updateCommunityTopic(@org.springframework.security.core.annotation.AuthenticationPrincipal
+                                        pt.vclubroom.shared.security.AuthenticatedUser me,
+                                        @PathVariable("topicId") UUID topicId, @RequestBody TopicRequest request) {
+        AdminTopicView topic = topics.update(topicId, request.name(), request.description(), request.position(), request.archived());
+        audit.record(me.userId(), "COMMUNITY_TOPIC_UPDATED", "COMMUNITY_TOPIC", topicId.toString(), topic.name(),
+            java.util.Map.of("archived", topic.archived()));
+        return topic;
     }
 }
