@@ -10,10 +10,11 @@ import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
  * the writer picks one.
  */
-export function CommunityComposer({ topics, topicId, replyTo, placeholder = "What's on your mind?", onDone }: {
+export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placeholder = "What's on your mind?", onDone }: {
   topics?: Topic[];
   topicId?: string;
   replyTo?: string;
+  quoteOf?: string;
   placeholder?: string;
   onDone?: () => void;
 }) {
@@ -25,10 +26,10 @@ export function CommunityComposer({ topics, topicId, replyTo, placeholder = "Wha
   const [pickerKey, setPickerKey] = useState(0);
   const length = [...body].length;
   const topic = topicId ?? chosenTopic;
-  const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic) && !uploading;
+  const ready = (body.trim() || mediaIds.length > 0) && length <= MAX_LENGTH && (replyTo || topic || quoteOf) && !uploading;
 
   function send() {
-    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : { topicId: topic }) }, {
+    publish.mutate({ body, mediaIds, ...(replyTo ? { replyTo } : quoteOf ? { quoteOf } : { topicId: topic }) }, {
       onSuccess: () => {
         setBody("");
         setMediaIds([]);
@@ -47,7 +48,7 @@ export function CommunityComposer({ topics, topicId, replyTo, placeholder = "Wha
         <div className="flex flex-wrap items-center gap-2">
           <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES}
                        onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
-          {!replyTo && !topicId && (
+          {!replyTo && !topicId && !quoteOf && (
             <select aria-label="Topic" value={chosenTopic} onChange={(e) => setChosenTopic(e.target.value)}
                     className="h-8 rounded-md border bg-background px-2 text-sm">
               <option value="">Choose a topic…</option>
@@ -60,7 +61,7 @@ export function CommunityComposer({ topics, topicId, replyTo, placeholder = "Wha
             {length > MAX_LENGTH - 50 ? `${MAX_LENGTH - length}` : ""}
           </span>
           <Button size="sm" onClick={send} disabled={!ready || publish.isPending}>
-            {uploading ? "Uploading…" : replyTo ? "Reply" : "Post"}
+            {uploading ? "Uploading…" : replyTo ? "Reply" : quoteOf ? "Quote" : "Post"}
           </Button>
         </div>
       </div>

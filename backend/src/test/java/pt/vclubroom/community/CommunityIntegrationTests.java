@@ -162,4 +162,35 @@ class CommunityIntegrationTests {
         as(rui, delete("/api/community/posts/{id}/reactions/{emoji}", postId, "👩‍💻"), "")
             .andExpect(jsonPath("$.myReactions", hasSize(0)));
     }
+
+    /** E32-S08: reposts reach followers once, quotes embed the post, removed originals show as removed. */
+    @Test
+    void repostsReachFollowersAndQuotesEmbedThePost() throws Exception {
+        User ana = person("Ana");
+        User rui = person("Rui");
+        User fan = person("Fan");
+        String postId = publish(ana, "{\"topicId\":\"" + topic(ana, "projects") + "\",\"body\":\"My new project " + TestRequests.suffix() + "\"}");
+        as(fan, put("/api/users/{id}/follow", rui.id()), "").andExpect(status().isOk());
+
+        as(rui, put("/api/community/posts/{id}/repost", postId), "").andExpect(jsonPath("$.repostCount").value(1))
+            .andExpect(jsonPath("$.repostedByMe").value(true));
+        as(rui, put("/api/community/posts/{id}/repost", postId), "").andExpect(jsonPath("$.repostCount").value(1));   // once
+        mvc.perform(get("/api/community/posts").param("following", "true").with(user(fan.id(), false)))
+            .andExpect(jsonPath("$.items[0].author.id").value(rui.id().toString()))
+            .andExpect(jsonPath("$.items[0].repostOf.id").value(postId));
+        mvc.perform(get("/api/community/posts").with(user(fan.id(), false)))                      // Everything: the post once
+            .andExpect(jsonPath("$.items[?(@.repostOf != null)]", hasSize(0)));
+
+        String quote = JsonPath.read(as(fan, post("/api/community/posts"), "{\"body\":\"Look at this!\",\"quoteOf\":\"" + postId + "\"}")
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/community/posts/{id}", quote).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.post.quoteOf.id").value(postId))
+            .andExpect(jsonPath("$.post.topic.slug").value("projects"));                          // the quoted post's topic
+
+        as(ana, delete("/api/community/posts/{id}", postId), "").andExpect(status().isNoContent());
+        mvc.perform(get("/api/community/posts/{id}", quote).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.post.quoteOf.deleted").value(true))
+            .andExpect(jsonPath("$.post.quoteOf.body").doesNotExist());
+        as(rui, delete("/api/community/posts/{id}/repost", postId), "").andExpect(jsonPath("$.repostedByMe").value(false));
+    }
 }
