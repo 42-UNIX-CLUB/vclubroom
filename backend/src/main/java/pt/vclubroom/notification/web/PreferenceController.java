@@ -29,6 +29,16 @@ class PreferenceController {
         return preferences.allFor(me.actor().userId());
     }
 
+    record GroupRequest(Boolean inApp, Boolean email) { }
+
+    /** E34-S05: switch a whole area (CLUBS, EVENTS, MESSAGES, GOALS, PEOPLE, ACCOUNT); returns the whole list. */
+    @PutMapping("/groups/{group}")
+    List<PreferenceView> saveGroup(@AuthenticationPrincipal AuthenticatedUser me,
+                                   @org.springframework.web.bind.annotation.PathVariable("group") pt.vclubroom.notification.domain.NotificationType.Group group,
+                                   @RequestBody GroupRequest request) {
+        return preferences.saveGroup(me.actor().userId(), group, request.inApp(), request.email());
+    }
+
     /** Sends some or all types; returns the whole list as it now applies. */
     @PutMapping
     List<PreferenceView> save(@AuthenticationPrincipal AuthenticatedUser me, @Valid @RequestBody List<@Valid PreferenceRequest> request) {

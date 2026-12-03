@@ -55,6 +55,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/notification-preferences/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/notification-preferences": {
         parameters: {
             query?: never;
@@ -3045,6 +3063,12 @@ export interface components {
             email?: boolean;
             defaultInApp?: boolean;
             defaultEmail?: boolean;
+            /** @enum {string} */
+            group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+        };
+        PreferenceGroupRequest: {
+            inApp?: boolean;
+            email?: boolean;
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
@@ -4420,6 +4444,32 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    saveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
     busy: {
         parameters: {
             query?: never;
