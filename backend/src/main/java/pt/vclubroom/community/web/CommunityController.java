@@ -40,8 +40,9 @@ class CommunityController {
     @GetMapping("/api/community/posts")
     CommunityPage communityPosts(@AuthenticationPrincipal AuthenticatedUser me,
                                  @RequestParam(name = "topic", required = false) String topic,
-                                 @RequestParam(name = "before", required = false) Instant before) {
-        return community.posts(me.userId(), topic, before);
+                                 @RequestParam(name = "before", required = false) Instant before,
+                                 @RequestParam(name = "following", defaultValue = "false") boolean following) {
+        return community.posts(me.userId(), topic, before, following);
     }
 
     @GetMapping("/api/community/posts/{postId}")

@@ -15,7 +15,7 @@ export const MAX_IMAGES = 4;
 const keys = {
   all: ["community"] as const,
   topics: ["community", "topics"] as const,
-  posts: (topic: string) => ["community", "posts", topic] as const,
+  posts: (topic: string, following = false) => ["community", "posts", topic, following] as const,
   thread: (id: string) => ["community", "thread", id] as const,
   adminTopics: ["community", "admin-topics"] as const,
 };
@@ -28,12 +28,12 @@ export function useTopics() {
 }
 
 /** Posts (not replies), newest first, 30 at a time; topic "" means every topic. */
-export function useCommunityPosts(topic: string) {
+export function useCommunityPosts(topic: string, following = false) {
   return useInfiniteQuery({
-    queryKey: keys.posts(topic),
+    queryKey: keys.posts(topic, following),
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => (await api.GET("/api/community/posts", {
-      params: { query: { ...(topic ? { topic } : {}), ...(pageParam ? { before: pageParam } : {}) } },
+      params: { query: { ...(topic ? { topic } : {}), ...(following ? { following: true } : {}), ...(pageParam ? { before: pageParam } : {}) } },
     })).data as CommunityPage,
     getNextPageParam: (last) => last?.nextBefore ?? undefined,
   });

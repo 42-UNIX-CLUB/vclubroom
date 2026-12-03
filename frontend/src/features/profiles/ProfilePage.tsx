@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
-import { FriendButton } from "@/features/friends";
+import { FollowButton, FollowCounts, FriendButton } from "@/features/friends";
 import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
@@ -56,7 +56,9 @@ export function ProfilePage() {
           <p className="text-sm text-muted-foreground">
             @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
+          {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>
+        {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
         {!isMe && person.id && (isBlocked

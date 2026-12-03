@@ -67,3 +67,30 @@ export function useFriendAction() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: friendKeys.all }),
   });
 }
+
+export type FollowStats = components["schemas"]["FollowStats"];
+
+/** Someone's followers and following, and whether I follow them (E32-S07). */
+export function useFollowStats(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["follows", userId ?? ""],
+    queryFn: async () => (await api.GET("/api/users/{userId}/follow", { params: { path: { userId: userId ?? "" } } })).data as FollowStats,
+    enabled: !!userId,
+  });
+}
+
+export function useFollow(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (follow: boolean) => {
+      const params = { params: { path: { userId } } };
+      const { data, error } = follow ? await api.PUT("/api/users/{userId}/follow", params) : await api.DELETE("/api/users/{userId}/follow", params);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change that.");
+      return data as FollowStats;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(["follows", userId], data);
+      void queryClient.invalidateQueries({ queryKey: ["community", "posts"] });
+    },
+  });
+}

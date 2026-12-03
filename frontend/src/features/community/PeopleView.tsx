@@ -3,7 +3,7 @@ import { useDeferredValue, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
-import { FriendButton } from "@/features/friends";
+import { FollowButton, FriendButton } from "@/features/friends";
 import { CustomStatus, type Presence, PresenceDot, presenceLabel, useActiveNow, usePresence } from "@/features/presence";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
@@ -39,6 +39,7 @@ function PersonRow({ person, presence, me }: { person: Person; presence?: Presen
       </div>
       {person.id && person.id !== me && (
         <div className="flex gap-1.5">
+          <FollowButton userId={person.id} name={name} />
           <FriendButton userId={person.id} name={name} />
           <MessageButton userId={person.id} />
         </div>
