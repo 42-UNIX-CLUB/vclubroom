@@ -33,6 +33,9 @@ public class PreferenceService {
     public Map<UUID, Effective> effective(Collection<UUID> userIds, NotificationType type) {
         Map<UUID, Effective> result = new HashMap<>();
         userIds.forEach(id -> result.put(id, new Effective(type.defaultInApp(), type.defaultEmail())));
+        if (type.locked()) {
+            return result;
+        }
         preferences.findByUserIdInAndType(userIds, type).forEach(p -> result.put(p.userId(), new Effective(p.inApp(), p.email())));
         return result;
     }
@@ -42,7 +45,7 @@ public class PreferenceService {
     public List<PreferenceView> allFor(UUID userId) {
         Map<NotificationType, NotificationPreference> mine = preferences.findByUserId(userId).stream()
             .collect(Collectors.toMap(NotificationPreference::type, Function.identity()));
-        return Arrays.stream(NotificationType.values()).map(type -> {
+        return Arrays.stream(NotificationType.values()).filter(type -> !type.locked()).map(type -> {
             NotificationPreference p = mine.get(type);
             return new PreferenceView(type, p == null ? type.defaultInApp() : p.inApp(), p == null ? type.defaultEmail() : p.email(),
                 type.defaultInApp(), type.defaultEmail(), type.group());
@@ -66,6 +69,9 @@ public class PreferenceService {
         Map<NotificationType, NotificationPreference> mine = preferences.findByUserId(userId).stream()
             .collect(Collectors.toMap(NotificationPreference::type, Function.identity()));
         for (Choice choice : choices) {
+            if (choice.type().locked()) {
+                continue;
+            }
             NotificationPreference existing = mine.get(choice.type());
             boolean isDefault = choice.inApp() == choice.type().defaultInApp() && choice.email() == choice.type().defaultEmail();
             if (isDefault) {

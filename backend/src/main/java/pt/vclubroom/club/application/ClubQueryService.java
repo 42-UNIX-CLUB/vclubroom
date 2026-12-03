@@ -70,8 +70,9 @@ public class ClubQueryService {
     }
 
     public PageResponse<ClubDetails> byStatus(ClubStatus status, int page, int size) {
+        page = Math.max(page, 0);                                         // ?page=-1 would be a 500
         Page<Club> result = clubs.findByStatus(status,
-            PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "createdAt")));
+            PageRequest.of(page, Math.min(Math.max(size, 1), 100), Sort.by(Sort.Direction.ASC, "createdAt")));
         return new PageResponse<>(result.map(assembler::toDetails).getContent(), page, size, result.getTotalElements());
     }
 
