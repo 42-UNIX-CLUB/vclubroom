@@ -5,9 +5,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
-import org.springframework.boot.actuate.health.HealthComponent;
-import org.springframework.boot.actuate.health.HealthEndpoint;
-import org.springframework.boot.actuate.health.Status;
+import org.springframework.boot.health.actuate.endpoint.HealthDescriptor;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
+import org.springframework.boot.health.contributor.Status;
 import org.springframework.stereotype.Service;
 import pt.vclubroom.media.api.StorageProbe;
 import pt.vclubroom.notification.api.EmailOutbox;
@@ -86,7 +86,7 @@ public class StatusService {
     }
 
     private ServiceState indicator(String name) {
-        HealthComponent component = health.healthForPath(name);
+        HealthDescriptor component = health.healthForPath(name);
         if (component == null) {
             return ServiceState.DEGRADED;                                        // unknown: not checked
         }

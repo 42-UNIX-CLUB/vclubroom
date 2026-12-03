@@ -2,7 +2,7 @@ package pt.vclubroom.ops.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -46,7 +46,7 @@ class ReleaseNotesTests {
             new Section("Fixes", List.of(new Change(null, "keep the last message", false))));
         assertThat(changelog.releases().get(1).date()).isEqualTo(Instant.ofEpochSecond(1792411200));
         assertThat(changelog.releases().get(1).sections()).extracting(Section::title).containsExactly("Features", "Performance");
-        assertThat(json.findAndRegisterModules().writeValueAsString(changelog)).doesNotContain("ada@example.test", "Ada Lovelace");
+        assertThat(json.writeValueAsString(changelog)).doesNotContain("ada@example.test", "Ada Lovelace");
     }
 
     @Test

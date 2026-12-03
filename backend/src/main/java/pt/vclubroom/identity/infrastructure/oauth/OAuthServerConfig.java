@@ -1,6 +1,6 @@
 package pt.vclubroom.identity.infrastructure.oauth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
@@ -27,7 +27,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.config.Customizer;
-import org.springframework.security.jackson2.SecurityJackson2Modules;
+import org.springframework.security.jackson.SecurityJacksonModules;
 import org.springframework.security.oauth2.core.oidc.endpoint.OidcParameterNames;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -38,8 +38,8 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.JdbcRegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
-import org.springframework.security.oauth2.server.authorization.config.annotation.web.configurers.OAuth2AuthorizationServerConfigurer;
-import org.springframework.security.oauth2.server.authorization.jackson2.OAuth2AuthorizationServerJackson2Module;
+import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
+import org.springframework.security.oauth2.server.authorization.jackson.OAuth2AuthorizationServerJacksonModule;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
 import org.springframework.security.oauth2.server.authorization.token.JwtEncodingContext;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
@@ -72,14 +72,17 @@ class OAuthServerConfig {
     @Bean
     OAuth2AuthorizationService authorizations(JdbcTemplate jdbc, RegisteredClientRepository clients) {
         JdbcOAuth2AuthorizationService service = new JdbcOAuth2AuthorizationService(jdbc, clients);
-        ObjectMapper json = new ObjectMapper();
-        json.registerModules(SecurityJackson2Modules.getModules(OAuthServerConfig.class.getClassLoader()));
-        json.registerModule(new OAuth2AuthorizationServerJackson2Module());
-        json.registerModule(new PrincipalMixins());
-        JdbcOAuth2AuthorizationService.OAuth2AuthorizationRowMapper rows = new JdbcOAuth2AuthorizationService.OAuth2AuthorizationRowMapper(clients);
-        rows.setObjectMapper(json);
-        JdbcOAuth2AuthorizationService.OAuth2AuthorizationParametersMapper parameters = new JdbcOAuth2AuthorizationService.OAuth2AuthorizationParametersMapper();
-        parameters.setObjectMapper(json);
+        // E29: Jackson 3. Our two principals are allowed by name; the format of rows written before stays readable.
+        var allowed = tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator.builder()
+            .allowIfSubType(pt.vclubroom.identity.infrastructure.security.ClubroomOAuth2User.class)
+            .allowIfSubType(pt.vclubroom.identity.infrastructure.security.LocalPrincipal.class);
+        tools.jackson.databind.json.JsonMapper json = tools.jackson.databind.json.JsonMapper.builder()
+            .addModules(SecurityJacksonModules.getModules(OAuthServerConfig.class.getClassLoader(), allowed))
+            .addModule(new OAuth2AuthorizationServerJacksonModule())
+            .addModule(new PrincipalMixins())
+            .build();
+        var rows = new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationRowMapper(clients, json);
+        var parameters = new JdbcOAuth2AuthorizationService.JsonMapperOAuth2AuthorizationParametersMapper(json);
         service.setAuthorizationRowMapper(rows);
         service.setAuthorizationParametersMapper(parameters);
         return new SignInStampingAuthorizations(service);               // E28-S02: auth_time and amr
@@ -189,7 +192,7 @@ class OAuthServerConfig {
     @Order(0)
     SecurityFilterChain authorizationServerFilterChain(HttpSecurity http, SecurityContextRepository sessions, ObjectMapper json,
                                                        OidcSigningKeys keys, Clock clock) throws Exception {
-        OAuth2AuthorizationServerConfigurer server = OAuth2AuthorizationServerConfigurer.authorizationServer();
+        OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
         http
             .securityMatcher(server.getEndpointsMatcher())
             .with(server, s -> {

@@ -2,6 +2,10 @@
 # what must stay strict in production (secure cookie). Every secret or host comes from the environment,
 # see ../.env.example. Design reference: docs/03-backend/README.md §4.
 spring:
+  jackson:
+    deserialization:
+      # E29: Jackson 3 turned this on; the API has always read an omitted boolean or number as false or 0.
+      fail-on-null-for-primitives: false
   application:
     name: vclubroom
 
@@ -44,9 +48,10 @@ spring:
 
   session:
     timeout: 14d
-    redis:
-      namespace: vclubroom:session
-      repository-type: indexed   # allows "invalidate all sessions of user X"
+    data:
+      redis:                     # Boot 4's names (spring.session.redis.* before E29)
+        namespace: vclubroom:session
+        repository-type: indexed   # allows "invalidate all sessions of user X"
 
   security:
     oauth2:
@@ -102,7 +107,10 @@ spring:
 server:
   port: ${SERVER_PORT:8080}
   shutdown: graceful
-  forward-headers-strategy: framework   # behind the Cloudflare tunnel / reverse proxy
+  request:
+    header:
+      forwarded:
+        strategy: framework   # behind the Cloudflare tunnel / reverse proxy (Boot 4.2's name for forward-headers-strategy)
   servlet:
     session:
       cookie:

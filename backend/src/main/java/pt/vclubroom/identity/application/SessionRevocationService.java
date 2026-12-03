@@ -6,7 +6,7 @@ import org.springframework.session.Session;
 import org.springframework.stereotype.Service;
 
 /**
- * Deletes a user's Redis sessions (principal name = user UUID, indexed: spring.session.redis.repository-type=indexed).
+ * Deletes a user's Redis sessions (principal name = user UUID, indexed: spring.session.data.redis.repository-type=indexed).
  * Their next request gets a 401 (BR-24).
  */
 @Service
