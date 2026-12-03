@@ -10,6 +10,7 @@ const PAGES = [
   { path: "users", label: "Users" },
   { path: "campus-groups", label: "Campus groups" },
   { path: "reports", label: "Reports" },
+  { path: "audit", label: "Audit log" },
   { path: "community", label: "Community" },
 ];
 

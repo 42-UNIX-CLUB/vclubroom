@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 
@@ -215,5 +215,41 @@ export function useOps() {
     queryKey: ["admin", "ops"],
     queryFn: async () => (await api.GET("/api/admin/ops")).data,
     refetchInterval: 30_000,
+  });
+}
+
+export type AuditEntry = components["schemas"]["AuditEntry"];
+export type AuditFilters = { action?: string; actor?: string; from?: string; to?: string };
+
+/** The audit log (E35-S02), newest first, 50 at a time. */
+export function useAuditLog(filters: AuditFilters) {
+  return useInfiniteQuery({
+    queryKey: [...adminKeys.all(), "audit", filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) => (await api.GET("/api/admin/audit", {
+      params: { query: { ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)), ...(pageParam ? { before: pageParam } : {}) } },
+    })).data as components["schemas"]["AuditPage"],
+    getNextPageParam: (last) => last?.nextBefore ?? undefined,
+  });
+}
+
+export function useAuditActions() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "audit-actions"],
+    queryFn: async () => (await api.GET("/api/admin/audit/actions")).data ?? [],
+  });
+}
+
+/** Names for the admins in the log (the log keeps their ids). */
+export function usePeopleNames(ids: string[]) {
+  const unique = [...new Set(ids)].sort();
+  return useQuery({
+    queryKey: ["people-names", ...unique],
+    queryFn: async () => {
+      const people = await Promise.all(unique.map(async (id) =>
+        (await api.GET("/api/users/{userId}", { params: { path: { userId: id } } })).data));
+      return new Map(people.filter(Boolean).map((p) => [p!.id ?? "", p!.displayName ?? p!.login ?? ""]));
+    },
+    enabled: unique.length > 0,
   });
 }
