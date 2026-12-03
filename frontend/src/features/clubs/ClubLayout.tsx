@@ -1,6 +1,6 @@
 import { ChevronDownIcon, SearchXIcon } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useParams } from "react-router";
+import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from "react-router";
 import { useMe } from "@/features/auth";
 import { JoinButton, type MembershipView, useMyMembership } from "@/features/membership";
 import { SpaceSidebar } from "@/features/spaces";
@@ -45,7 +45,7 @@ export function ClubLayout() {
   const { data: membership } = useMyMembership(club?.id ?? "", !!club?.id);
   // Phones: the channels fold away behind a button (they would push the page down), and fold back after a choice.
   const [channelsOpen, setChannelsOpen] = useState(false);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   useEffect(() => setChannelsOpen(false), [pathname]);
   const section = SECTIONS.find(({ path }) => path && pathname.startsWith(`/c/${slug}/${path}`))?.label;
   usePageTitle(section, club?.name);
@@ -63,6 +63,11 @@ export function ClubLayout() {
       );
     }
     throw error;                                   // the route's error page takes over
+  }
+
+  // An old address (E04-S05): go to the current one, keeping the rest of the path.
+  if (club.slug && club.slug !== slug) {
+    return <Navigate to={pathname.replace(`/c/${slug}`, `/c/${club.slug}`) + search} replace />;
   }
 
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";

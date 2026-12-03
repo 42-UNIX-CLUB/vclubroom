@@ -3,4 +3,5 @@ export { CalendarFeedPanel } from "./CalendarFeedPanel";
 export { CampusCalendarPage } from "./CampusCalendarPage";
 export { ClubEventsPage } from "./ClubEventsPage";
 export { EventPage } from "./EventPage";
+export { useCampusCalendar } from "./api";
 export { UpcomingEvents } from "./UpcomingEvents";

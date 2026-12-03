@@ -15,6 +15,7 @@ import { Switch } from "@/shared/ui/switch";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Club, type UpdateClubInput, useCategories, useUpdateClub } from "./api";
 import { clubFormSchema, parseTags, type ClubFormValues } from "./clubForm";
+import { ClubAddressForm } from "./ClubAddressForm";
 import { useCurrentClub } from "./currentClub";
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;                 // app.media.limits for images (R-12)
@@ -73,6 +74,7 @@ export function ClubSettingsProfile() {
   });
 
   return (
+    <>
     <form onSubmit={save} noValidate className="max-w-2xl space-y-8">
       <section aria-labelledby="images-heading" className="space-y-4">
         <h2 id="images-heading" className="text-base font-semibold">Images</h2>
@@ -88,7 +90,7 @@ export function ClubSettingsProfile() {
         <Field data-invalid={!!errors.name}>
           <FieldLabel htmlFor="name">Name</FieldLabel>
           <Input id="name" aria-invalid={!!errors.name} {...form.register("name")} />
-          <FieldDescription>The address stays /c/{club.slug}.</FieldDescription>
+          <FieldDescription>Renaming keeps the address /c/{club.slug}; change it under Address below.</FieldDescription>
           <FieldError errors={[errors.name]} />
         </Field>
         <Field data-invalid={!!errors.tagline}>
@@ -147,6 +149,8 @@ export function ClubSettingsProfile() {
         {uploading ? "Uploading…" : form.formState.isSubmitting ? "Saving…" : "Save changes"}
       </Button>
     </form>
+    {club.status === "ACTIVE" && <ClubAddressForm club={club} />}
+    </>
   );
 }
 

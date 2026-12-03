@@ -150,6 +150,12 @@ public class Club {
         this.updatedAt = at;
     }
 
+    /** E04-S05: a new address; the old one is kept as an alias by the service. */
+    public void changeSlug(Slug newSlug, Instant now) {
+        this.slug = newSlug.value();
+        this.updatedAt = now.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+    }
+
     public void updateProfile(String name, String tagline, String description, String category,
                               List<String> tags, UUID avatarMediaId, UUID bannerMediaId, Instant now) {
         if (status != ClubStatus.ACTIVE && status != ClubStatus.PENDING_APPROVAL) {

@@ -1,5 +1,5 @@
 import { HistoryIcon, SearchXIcon, UsersIcon } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, Navigate } from "react-router";
 import { useMe } from "@/features/auth";
 import { useMyMembership } from "@/features/membership";
 import { ApiError } from "@/shared/api/errors";
@@ -34,6 +34,8 @@ export function PublicClubProfilePage() {
     }
     throw error;
   }
+
+  if (club.slug && club.slug !== slug) return <Navigate to={`/clubs/${club.slug}/about`} replace />;     // an old address (E04-S05)
 
   const members = club.memberCount ?? 0;
   return (

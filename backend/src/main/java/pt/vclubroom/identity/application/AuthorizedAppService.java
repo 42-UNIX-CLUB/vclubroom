@@ -20,7 +20,10 @@ import pt.vclubroom.shared.security.ApiScopes;
 public class AuthorizedAppService {
 
     /** Scopes beside the API's areas that people consent to: first-party platforms' sign-in (E28-S03). */
-    public static final List<String> FIRST_PARTY_SCOPES = List.of("uc-os:connect");
+    public static final List<String> FIRST_PARTY_SCOPES = List.of("uc-os:connect", "platform:identity");
+
+    /** E31-S03: what a trusted app asks for to get the first-party claims (status, the 42 link and login). */
+    public static final String PLATFORM_SCOPE = "platform:identity";
 
     /**
      * Sign-in scopes every app may ask for (E31): "openid" gives it an ID token with the standard claims, and

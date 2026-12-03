@@ -1,4 +1,3 @@
-import { NewspaperIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { PostLoginRedirect, UserMenu, useMe } from "@/features/auth";
@@ -10,6 +9,7 @@ import { SiteFooter } from "@/features/platform";
 import { cn } from "@/shared/lib/utils";
 import { RealtimeProvider } from "@/shared/realtime/RealtimeProvider";
 import { buttonVariants } from "@/shared/ui/button";
+import { BottomTabs } from "./BottomTabs";
 import { navLinkClass } from "./navLinkClass";
 
 /** Top bar, page area and footer for every route; logged-in users also get the live connection. */
@@ -23,27 +23,29 @@ export function AppLayout() {
 
   return (
     <RealtimeProvider enabled={!!me}>
-      <div className="flex min-h-svh flex-col bg-background">
+      <div className={cn("flex min-h-svh flex-col bg-background", me && "pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0")}>
         <PostLoginRedirect />
         {me && <PresenceHeartbeat />}
         <header className="sticky top-0 z-40 border-b bg-background/90 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-1 px-4 sm:gap-2">
-            <Link to="/" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
-              <img src="/duck-no-border.svg" alt="" className="size-6" />
-              <span className="sr-only sm:not-sr-only">Virtual Clubroom</span>
+            <Link to="/" aria-label="Virtual Clubroom, home" className="mr-1 flex shrink-0 items-center gap-2 font-semibold sm:mr-4">
+              <img src="/logo.svg" alt="" className="size-8 [image-rendering:pixelated]" />
+              <span className="font-display text-2xl leading-none font-normal">Clubroom</span>
             </Link>
-            <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Main">
-              <NavLink to="/clubs" className={topNavLinkClass}>Clubs</NavLink>
-              {me && (
-                <NavLink to="/feed" aria-label="Feed" className={(state) => cn(topNavLinkClass(state), "inline-flex items-center")}>
-                  <NewspaperIcon aria-hidden="true" className="size-4 sm:hidden" />
-                  <span className="hidden sm:inline">Feed</span>
-                </NavLink>
-              )}
-              {me && <NavLink to="/calendar" className={topNavLinkClass}>Calendar</NavLink>}
-              {me && <MessagesNavLink className={topNavLinkClass} />}
-              {me?.admin && <NavLink to="/admin" className={topNavLinkClass}>Admin</NavLink>}
-            </nav>
+            {me ? (
+              // Laptops and tablets: the five main places in the top bar. Phones use the bottom tabs instead.
+              <nav className="hidden items-center gap-1 sm:flex" aria-label="Main">
+                <NavLink to="/" end className={navLinkClass}>Home</NavLink>
+                <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
+                <NavLink to="/community" className={navLinkClass}>Community</NavLink>
+                <NavLink to="/calendar" className={navLinkClass}>Calendar</NavLink>
+                <MessagesNavLink className={navLinkClass} />
+              </nav>
+            ) : (
+              <nav className="flex items-center" aria-label="Main">
+                <NavLink to="/clubs" className={navLinkClass}>Clubs</NavLink>
+              </nav>
+            )}
             <div className="ml-auto flex items-center gap-1">
               {me ? (
                 <>
@@ -63,15 +65,12 @@ export function AppLayout() {
           <Outlet />
         </main>
         <SiteFooter />
+        {me && <BottomTabs />}
       </div>
     </RealtimeProvider>
   );
 }
 
-/** Top bar links: tighter on phones, so an admin's three links, the bell and the account menu fit in 320 px. */
-function topNavLinkClass(state: { isActive: boolean }) {
-  return cn(navLinkClass(state), "px-1.5 sm:px-3");
-}
 
 /** The page title after each navigation (not the first page): pages set it as they render (usePageTitle). */
 function useRouteAnnouncement(pathname: string) {

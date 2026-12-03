@@ -7,7 +7,7 @@
 - **Repository:** [`FT-UNIX/vclubroom`](https://github.com/FT-UNIX/vclubroom), public. Until the hackathon ended (2026-10-19), this code lived in `UNIX_CLUB/` of the hackathon repository `megyant/Hackathon_SA_2026`. That copy stays as the submission; its history was kept here, with the paths moved to the root.
 - **Integration branch:** **`main`**. It must always build and be demo-able: releases are tagged from it, and the demo server can still build and deploy it directly (`deploy/deploy.sh`).
 - **`main` changes only through squash-merged PRs.** Never push to it directly; the `pre-push` hook enforces this.
-- **Backlog:** [`vclubroom/vclubroom`](https://tickets.ensui.dev/vclubroom/vclubroom) in our Forgejo (E18): epics, stories, tasks, bugs and chores, each an issue titled with its ID (`E04-S01 · …`). A story depends on its tasks and an epic on its stories, so they show their state and close after them. The GitHub Project is no longer updated.
+- **Backlog:** [`vclubroom/vclubroom`](https://tickets.ft-unix.club/vclubroom/vclubroom) in our Forgejo (E18): epics, stories, tasks, bugs and chores, each an issue titled with its ID (`E04-S01 · …`). A story depends on its tasks and an epic on its stories, so they show their state and close after them. The GitHub Project is no longer updated.
 
 ```mermaid
 gitGraph
