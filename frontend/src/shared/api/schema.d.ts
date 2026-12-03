@@ -55,6 +55,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/notification-preferences/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["saveGroup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/notification-preferences": {
         parameters: {
             query?: never;
@@ -2539,6 +2557,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["clubGoals"];
+        put?: never;
+        post: operations["createGoal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["goal"];
+        put?: never;
+        post?: never;
+        delete: operations["deleteGoal"];
+        options?: never;
+        head?: never;
+        patch: operations["changeGoal"];
+        trace?: never;
+    };
+    "/api/goals/{goalId}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["joinGoal"];
+        post?: never;
+        delete: operations["leaveGoal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goal-items/{itemId}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["tickGoalItem"];
+        post?: never;
+        delete: operations["untickGoalItem"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/clubs/{clubId}/feed": {
         parameters: {
             query?: never;
@@ -3061,6 +3151,12 @@ export interface components {
             email?: boolean;
             defaultInApp?: boolean;
             defaultEmail?: boolean;
+            /** @enum {string} */
+            group?: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+        };
+        PreferenceGroupRequest: {
+            inApp?: boolean;
+            email?: boolean;
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
@@ -3298,6 +3394,69 @@ export interface components {
         };
         TrustRequest: {
             trusted?: boolean;
+        };
+        GoalItemView: {
+            /** Format: uuid */
+            id?: string;
+            title?: string;
+            /** Format: date */
+            dueOn?: string;
+            /** Format: int32 */
+            position?: number;
+            doneByMe?: boolean;
+            /** Format: int32 */
+            doneCount?: number;
+            finishers?: components["schemas"]["UserSummary"][];
+            tickedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            tickedAt?: string;
+        };
+        GoalView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            clubId?: string;
+            title?: string;
+            description?: string;
+            /** @enum {string} */
+            kind?: "MILESTONES" | "CHECKLIST";
+            /** @enum {string} */
+            progress?: "PERSONAL" | "SHARED";
+            /** Format: uuid */
+            threadPostId?: string;
+            featured?: boolean;
+            archived?: boolean;
+            ended?: boolean;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: int32 */
+            itemCount?: number;
+            /** Format: int32 */
+            myDone?: number;
+            /** Format: int32 */
+            joiners?: number;
+            joined?: boolean;
+            canManage?: boolean;
+            items?: components["schemas"]["GoalItemView"][];
+        };
+        NewGoal: {
+            title?: string;
+            description?: string;
+            kind?: string;
+            progress?: string;
+            items?: {
+                title?: string;
+                /** Format: date */
+                dueOn?: string;
+            }[];
+        };
+        GoalChange: {
+            title?: string;
+            description?: string;
+            featured?: boolean;
+            archived?: boolean;
+            /** Format: uuid */
+            threadPostId?: string;
         };
         MediaView: {
             /** Format: uuid */
@@ -4480,6 +4639,32 @@ export interface operations {
             };
         };
     };
+    saveGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: "CLUBS" | "EVENTS" | "MESSAGES" | "GOALS" | "PEOPLE" | "ACCOUNT";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreferenceGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PreferenceView"][];
+                };
+            };
+        };
+    };
     busy: {
         parameters: {
             query?: never;
@@ -5538,6 +5723,212 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AppView"];
+                };
+            };
+        };
+    };
+    clubGoals: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+            };
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"][];
+                };
+            };
+        };
+    };
+    createGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGoal"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    goal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    changeGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    deleteGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    joinGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    leaveGoal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    tickGoalItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
+                };
+            };
+        };
+    };
+    untickGoalItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalView"];
                 };
             };
         };

@@ -82,7 +82,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
       {signInAgain && (
         <p role="alert" className="text-sm">
           For your safety, turning this on needs a sign-in from the last 10 minutes.{" "}
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Sign in again</Button>
+          <Button type="button" variant="link" className="h-auto p-0" onClick={() => void reauthenticate()}>Log in again</Button>
         </p>
       )}
       <Button type="submit" disabled={start.isPending || (hasPassword && !password)}>Turn on two-factor sign-in</Button>

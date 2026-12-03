@@ -1,0 +1,4 @@
+/** Club goals (E36): milestones, checklists and (from S02) challenges that clubs track together. */
+@ApplicationModule(displayName = "Goals", allowedDependencies = {"shared", "identity::api", "membership::api", "club::api"})
+package pt.vclubroom.goals;
+import org.springframework.modulith.ApplicationModule;

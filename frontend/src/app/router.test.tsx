@@ -96,6 +96,19 @@ describe("routes", () => {
     }
   });
 
+  it("opens the audit log, apps and community topics inside the admin console", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/me/ownership-invitations" || path === "/api/admin/audit/actions" || path === "/api/admin/apps"
+        || path === "/api/admin/community/topics" ? [] : { items: [], page: 0, size: 100, totalElements: 0 },
+    })) as never);
+    for (const page of ["/admin/audit", "/admin/apps", "/admin/community"]) {
+      renderApp(page, admin);
+      expect(await screen.findByRole("navigation", { name: "Admin" }, { timeout: 5000 })).toBeTruthy();
+      expect(screen.queryByText("Page not found")).toBeNull();
+      cleanup();
+    }
+  });
+
   it("keeps the top bar when a page crashes", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});   // React logs the thrown error
     function Boom(): never {

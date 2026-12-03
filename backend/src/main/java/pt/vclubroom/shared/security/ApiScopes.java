@@ -27,7 +27,7 @@ public final class ApiScopes {
 
     /** The first match wins: specific paths before the general ones. */
     private static final List<Map.Entry<PathPattern, ApiArea>> AREAS = Stream.of(
-            area(ApiArea.NOTIFICATIONS, "/api/me/notification-preferences", "/api/notifications/**"),
+            area(ApiArea.NOTIFICATIONS, "/api/me/notification-preferences", "/api/me/notification-preferences/**", "/api/notifications/**"),
             area(ApiArea.EVENTS, "/api/me/calendar-feed", "/api/clubs/{clubId}/events/**", "/api/events/**", "/api/calendar"),
             area(ApiArea.CLUBS, "/api/me/memberships", "/api/me/club-requests", "/api/me/ownership-invitations"),
             area(ApiArea.PROFILE, "/api/me", "/api/me/profile", "/api/users/**"),
@@ -35,6 +35,7 @@ public final class ApiScopes {
                 "/api/channels/{channelId}/posts/**", "/api/posts/**",
                 "/api/comments/**", "/api/reactions"),
             area(ApiArea.CHAT, "/api/clubs/{clubId}/chat-unread", "/api/channels/{channelId}/messages/**", "/api/messages/**"),
+            area(ApiArea.CLUBS, "/api/goals/**", "/api/goal-items/**"),
             area(ApiArea.CLUBS, "/api/clubs/**", "/api/spaces/**", "/api/channels/**", "/api/ownership-invitations/**",
                 "/api/reports/**",
                 "/api/invite-links/**",

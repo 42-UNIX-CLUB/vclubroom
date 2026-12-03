@@ -137,7 +137,7 @@ class RoleIntegrationTests {
     @Test
     void anOwnerCreatesARoleAndItsHoldersCanDoWhatItAllows() throws Exception {
         mvc.perform(get("/api/permissions").with(user(ada, false)))
-            .andExpect(jsonPath("$", hasSize(9)))
+            .andExpect(jsonPath("$", hasSize(10)))
             .andExpect(jsonPath("$[?(@.code == 'EVENT_MANAGE')].label", contains("Manage events")));
 
         String eventLead = createRole(founder, "Event lead", "\"EVENT_MANAGE\"");
