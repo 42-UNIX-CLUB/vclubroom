@@ -1,5 +1,5 @@
 import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
-import { Link, Outlet, useLocation, useParams } from "react-router";
+import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
 import { useMe } from "@/features/auth";
 import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } from "@/features/membership";
 import { SpaceSidebar } from "@/features/spaces";
@@ -38,7 +38,7 @@ export function ClubLayout() {
   const { data: club, error, isPending } = useClub(slug);
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(club?.id ?? "", !!club?.id);
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const rest = pathname.slice(`/c/${slug}/`.length);
   const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
   const inChannel = rest.startsWith("s/");
@@ -57,6 +57,11 @@ export function ClubLayout() {
       );
     }
     throw error;                                   // the route's error page takes over
+  }
+
+  // An old address (E04-S05): go to the current one, keeping the rest of the path.
+  if (club.slug && club.slug !== slug) {
+    return <Navigate to={pathname.replace(`/c/${slug}`, `/c/${club.slug}`) + search} replace />;
   }
 
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";

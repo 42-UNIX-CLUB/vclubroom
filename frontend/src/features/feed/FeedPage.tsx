@@ -77,8 +77,8 @@ export function FeedPage() {
   );
 }
 
-/** The For you tab (E30-S02): my clubs, new clubs and my friends' shared activity. */
-function ForYou() {
+/** The For you list (E30-S02): my clubs, new clubs and my friends' shared activity. Also the end of the member Home. */
+export function ForYou() {
   const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useFeed();
   const items = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
