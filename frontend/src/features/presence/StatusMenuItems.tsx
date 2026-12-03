@@ -10,7 +10,7 @@ import { type MyStatus, useMyStatus, useSaveStatus } from "./api";
 
 const MODES = [
   { mode: "AUTO", label: "Online", hint: "Away after 10 idle minutes", className: "text-emerald-500" },
-  { mode: "BUSY", label: "Busy", hint: "Notifications aren't emailed", className: "text-rose-500" },
+  { mode: "BUSY", label: "Busy", hint: "People see you're busy. Notifications aren't emailed, except security and support", className: "text-rose-500" },
   { mode: "INVISIBLE", label: "Invisible", hint: "Appear offline", className: "text-muted-foreground" },
 ] as const;
 

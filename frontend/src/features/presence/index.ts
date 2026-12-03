@@ -3,3 +3,4 @@ export { useActiveNow, usePresence, type Presence } from "./api";
 export { PresenceDot, CustomStatus, presenceLabel } from "./PresenceDot";
 export { PresenceHeartbeat } from "./PresenceHeartbeat";
 export { CustomStatusDialog, StatusMenuItems } from "./StatusMenuItems";
+export { BusyBanner } from "./BusyBanner";
