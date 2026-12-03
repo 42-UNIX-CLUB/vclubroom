@@ -24,7 +24,7 @@ import pt.vclubroom.shared.security.AuthenticatedUser;
 @RestController
 class CommunityController {
 
-    record NewCommunityPost(UUID topicId, String body, List<UUID> mediaIds, UUID replyTo) { }
+    record NewCommunityPost(UUID topicId, String body, List<UUID> mediaIds, UUID replyTo, UUID quoteOf) { }
 
     private final CommunityService community;
 
@@ -53,7 +53,7 @@ class CommunityController {
     @PostMapping("/api/community/posts")
     @ResponseStatus(HttpStatus.CREATED)
     CommunityPostView publishCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody NewCommunityPost request) {
-        return community.publish(me.userId(), request.topicId(), request.body(), request.mediaIds(), request.replyTo());
+        return community.publish(me.userId(), request.topicId(), request.body(), request.mediaIds(), request.replyTo(), request.quoteOf());
     }
 
     @org.springframework.web.bind.annotation.PutMapping("/api/community/posts/{postId}/reactions/{emoji}")
@@ -66,6 +66,17 @@ class CommunityController {
     CommunityPostView unreactToCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId,
                                              @PathVariable("emoji") String emoji) {
         return community.react(me.userId(), postId, emoji, false);
+    }
+
+    /** E32-S08: repost to my followers, or take it back. Both answer the original post. */
+    @org.springframework.web.bind.annotation.PutMapping("/api/community/posts/{postId}/repost")
+    CommunityPostView repostCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId) {
+        return community.repost(me.userId(), postId);
+    }
+
+    @DeleteMapping("/api/community/posts/{postId}/repost")
+    CommunityPostView unrepostCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId) {
+        return community.unrepost(me.userId(), postId);
     }
 
     @DeleteMapping("/api/community/posts/{postId}")

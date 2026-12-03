@@ -51,7 +51,7 @@ export function useCommunityThread(postId: string) {
   });
 }
 
-export type NewPost = { topicId?: string; body: string; mediaIds: string[]; replyTo?: string };
+export type NewPost = { topicId?: string; body: string; mediaIds: string[]; replyTo?: string; quoteOf?: string };
 
 /** Publish a post or a reply; afterwards the lists and threads are fetched again. */
 export function usePublish() {
@@ -197,6 +197,22 @@ export function useReactToPost() {
         ? await api.PUT("/api/community/posts/{postId}/reactions/{emoji}", params)
         : await api.DELETE("/api/community/posts/{postId}/reactions/{emoji}", params);
       if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't react.");
+      return data as CommunityPost;
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
+  });
+}
+
+/** Repost to my followers, or take it back (E32-S08). */
+export function useRepost() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ postId, repost }: { postId: string; repost: boolean }) => {
+      const params = { params: { path: { postId } } };
+      const { data, error } = repost
+        ? await api.PUT("/api/community/posts/{postId}/repost", params)
+        : await api.DELETE("/api/community/posts/{postId}/repost", params);
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't repost.");
       return data as CommunityPost;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),

@@ -248,6 +248,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/posts/{postId}/repost": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["repostCommunityPost"];
+        post?: never;
+        delete: operations["unrepostCommunityPost"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community/topics": {
         parameters: {
             query?: never;
@@ -2996,6 +3014,8 @@ export interface components {
             mediaIds?: string[];
             /** Format: uuid */
             replyTo?: string;
+            /** Format: uuid */
+            quoteOf?: string;
         };
         CommunityPostView: {
             /** Format: uuid */
@@ -3019,6 +3039,11 @@ export interface components {
                 [key: string]: number;
             };
             myReactions?: string[];
+            repostOf?: components["schemas"]["CommunityPostView"];
+            quoteOf?: components["schemas"]["CommunityPostView"];
+            /** Format: int64 */
+            repostCount?: number;
+            repostedByMe?: boolean;
         };
         CommunityPage: {
             items?: components["schemas"]["CommunityPostView"][];
@@ -4540,6 +4565,50 @@ export interface operations {
             path: {
                 postId: string;
                 emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    repostCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    unrepostCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: string;
             };
             cookie?: never;
         };

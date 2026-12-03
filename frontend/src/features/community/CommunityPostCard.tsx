@@ -1,4 +1,5 @@
-import { MessageCircleIcon, ShieldXIcon, Trash2Icon } from "lucide-react";
+import { MessageCircleIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
 import { MediaView } from "@/features/media";
@@ -7,14 +8,34 @@ import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost } from "./api";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, useRepost } from "./api";
+import { CommunityComposer } from "./CommunityComposer";
 
-/** One community post or reply: who, when, its topic, text, images, and its replies' count linking to the thread. */
-export function CommunityPostCard({ post, linkToThread = true, showTopic = true }: {
+/** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
+function QuotedPost({ post }: { post: CommunityPost }) {
+  if (post.deleted) return <p className="rounded-lg border px-3 py-2 text-sm text-muted-foreground italic">This post was removed.</p>;
+  return (
+    <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
+      <span className="font-medium">{post.author?.displayName ?? post.author?.login}</span>
+      <span className="ml-1.5 text-muted-foreground">@{post.author?.login}</span>
+      {post.body && <span className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap">{post.body}</span>}
+    </Link>
+  );
+}
+
+/**
+ * One community post or reply: who, when, its topic, text, images, reactions, and its replies' count linking to the
+ * thread. A repost shows the post it shares, under "… reposted"; a quote embeds the quoted post (E32-S08).
+ */
+export function CommunityPostCard({ post: item, linkToThread = true, showTopic = true }: {
   post: CommunityPost;
   linkToThread?: boolean;
   showTopic?: boolean;
 }) {
+  const repostedBy = item.repostOf && !item.deleted ? item.author : undefined;
+  const post = item.repostOf && !item.deleted ? item.repostOf : item;
+  const repost = useRepost();
+  const [quoting, setQuoting] = useState(false);
   const remove = useDeletePost();
   const moderate = useRemovePost();
   const react = useReactToPost();
@@ -25,6 +46,12 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
   const name = post.author?.displayName ?? post.author?.login ?? "Someone";
   return (
     <li className="space-y-2 p-4">
+      {repostedBy && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Repeat2Icon aria-hidden="true" className="size-3.5" />
+          <PersonLink login={repostedBy.login} name={repostedBy.displayName ?? repostedBy.login} className="font-medium" /> reposted
+        </p>
+      )}
       <div className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <PersonLink login={post.author?.login} name={name} className="font-medium" />
         {post.author?.login && <span className="text-muted-foreground">@{post.author.login}</span>}
@@ -41,6 +68,7 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
           {post.media.map((m) => <MediaView key={m.id} media={m} />)}
         </div>
       )}
+      {post.quoteOf && <QuotedPost post={post.quoteOf} />}
       <div className="flex flex-wrap items-center gap-1">
         <ReactionBar counts={post.reactionCounts} mine={post.myReactions}
                      onToggle={(emoji, add) => react.mutate({ postId: post.id ?? "", emoji, add }, { onError: (e) => toast.error(e.message) })} />
@@ -49,6 +77,19 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
                 className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">
             <MessageCircleIcon aria-hidden="true" className="size-3.5" /> {post.replyCount ?? 0}
           </Link>
+        )}
+        {!post.rootId && (
+          <>
+            <Button variant="ghost" size="sm" aria-pressed={!!post.repostedByMe} disabled={repost.isPending}
+                    aria-label={post.repostedByMe ? `Undo repost (${post.repostCount ?? 0})` : `Repost (${post.repostCount ?? 0})`}
+                    onClick={() => repost.mutate({ postId: post.id ?? "", repost: !post.repostedByMe }, { onError: (e) => toast.error(e.message) })}
+                    className={post.repostedByMe ? "text-emerald-600" : undefined}>
+              <Repeat2Icon aria-hidden="true" className="size-3.5" /> {post.repostCount ? post.repostCount : ""}
+            </Button>
+            <Button variant="ghost" size="sm" aria-label="Quote" onClick={() => setQuoting((q) => !q)}>
+              <QuoteIcon aria-hidden="true" className="size-3.5" />
+            </Button>
+          </>
         )}
         {post.mine ? (
           <Button variant="ghost" size="sm" aria-label="Delete" disabled={remove.isPending}
@@ -68,6 +109,9 @@ export function CommunityPostCard({ post, linkToThread = true, showTopic = true 
           </Button>
         )}
       </div>
+      {quoting && (
+        <CommunityComposer quoteOf={post.id} placeholder={`Add your thoughts on ${name}'s post…`} onDone={() => setQuoting(false)} />
+      )}
     </li>
   );
 }
