@@ -153,10 +153,42 @@ public class OAuthAppService {
         if (client == null) {
             return Optional.empty();
         }
-        return jdbc.query("select description, homepage_url, created_at from identity.oauth_apps where id = ?", (rs, row) ->
+        return jdbc.query("select description, homepage_url, created_at, trusted from identity.oauth_apps where id = ?", (rs, row) ->
             new AppView(client.getId(), client.getClientId(), client.getClientName(), rs.getString("description"),
                 rs.getString("homepage_url"), client.getRedirectUris().stream().sorted().toList(),
-                client.getClientSecret() != null, rs.getTimestamp("created_at").toInstant()), appId).stream().findFirst();
+                client.getClientSecret() != null, rs.getTimestamp("created_at").toInstant(), rs.getBoolean("trusted")), appId).stream().findFirst();
+    }
+
+    /** An app as Admin › Apps lists it (E31-S03): with its owner. */
+    public record AdminAppView(AppView app, java.util.UUID ownerId) { }
+
+    /** Every registered app, newest first, for admins (/api/admin is admins only). */
+    @Transactional(readOnly = true)
+    public List<AdminAppView> all() {
+        return jdbc.query("select id, owner_id from identity.oauth_apps order by created_at desc", (rs, n) ->
+                java.util.Map.entry(rs.getString("id"), rs.getObject("owner_id", java.util.UUID.class)))
+            .stream().map(e -> view(e.getKey()).map(v -> new AdminAppView(v, e.getValue())).orElse(null))
+            .filter(java.util.Objects::nonNull).toList();
+    }
+
+    /**
+     * E31-S03: a trusted app (a club platform such as UC.OS) may ask for platform:identity, the first-party claims. The
+     * scope is added to or removed from its registered client; people still consent to it.
+     */
+    @Transactional
+    public AppView setTrusted(String appId, boolean trusted) {
+        RegisteredClient client = clients.findById(appId);
+        if (client == null || jdbc.update("update identity.oauth_apps set trusted = ? where id = ?", trusted, appId) == 0) {
+            throw new pt.vclubroom.shared.error.NotFoundException("APP_NOT_FOUND", "App not found");
+        }
+        clients.save(RegisteredClient.from(client).scopes(scopes -> {
+            if (trusted) {
+                scopes.add(AuthorizedAppService.PLATFORM_SCOPE);
+            } else {
+                scopes.remove(AuthorizedAppService.PLATFORM_SCOPE);
+            }
+        }).build());
+        return view(appId).orElseThrow();
     }
 
     private static AppDetails validate(AppDetails d) {

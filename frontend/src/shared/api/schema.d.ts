@@ -2684,6 +2684,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adminApps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["trustApp"];
+        trace?: never;
+    };
     "/api/admin/clubs": {
         parameters: {
             query?: never;
@@ -3189,6 +3223,14 @@ export interface components {
             /** Format: date-time */
             nextBefore?: string;
         };
+        AdminAppView: {
+            app?: components["schemas"]["AppView"];
+            /** Format: uuid */
+            ownerId?: string;
+        };
+        TrustRequest: {
+            trusted?: boolean;
+        };
         MediaView: {
             /** Format: uuid */
             id?: string;
@@ -3399,6 +3441,7 @@ export interface components {
             confidential?: boolean;
             /** Format: date-time */
             createdAt?: string;
+            trusted?: boolean;
         };
         RegisteredApp: {
             app?: components["schemas"]["AppView"];
@@ -5312,6 +5355,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": string[];
+                };
+            };
+        };
+    };
+    adminApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminAppView"][];
+                };
+            };
+        };
+    };
+    trustApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrustRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AppView"];
                 };
             };
         };

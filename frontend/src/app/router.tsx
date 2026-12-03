@@ -56,6 +56,7 @@ export const routes: RouteObject[] = [
                       { path: "ownership", lazy: () => import("@/features/membership").then((m) => ({ Component: m.OwnershipPanel })) },
                       { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
                   { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
+                  { path: "apps", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminAppsPage })) },
                   { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.ClubReportsPage })) },
                     ],
                   },
