@@ -1851,6 +1851,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{userId}/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["profileLook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeProfileLook"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/pinned-community-post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["pinnedCommunityPost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/pinned-community-post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["pinCommunityPost"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{userId}/follow": {
         parameters: {
             query?: never;
@@ -2966,6 +3034,21 @@ export interface components {
             person?: components["schemas"]["UserSummary"];
             presence?: components["schemas"]["PresenceView"];
         };
+        ProfileLink: {
+            label?: string;
+            url?: string;
+        };
+        ProfileLook: {
+            /** Format: uuid */
+            bannerMediaId?: string;
+            bannerUrl?: string;
+            accent?: string;
+            links?: components["schemas"]["ProfileLink"][];
+        };
+        Pin: {
+            /** Format: uuid */
+            postId?: string | null;
+        };
         FollowStats: {
             /** Format: int64 */
             followers?: number;
@@ -3179,7 +3262,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER";
+            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER";
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -4888,6 +4971,96 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ActivePerson"][];
                 };
+            };
+        };
+    };
+    profileLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProfileLook"];
+                };
+            };
+        };
+    };
+    changeProfileLook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileLook"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProfileLook"];
+                };
+            };
+        };
+    };
+    pinnedCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CommunityPostView"];
+                };
+            };
+        };
+    };
+    pinCommunityPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Pin"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

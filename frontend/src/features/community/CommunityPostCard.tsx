@@ -1,4 +1,4 @@
-import { MessageCircleIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
+import { MessageCircleIcon, PinIcon, QuoteIcon, Repeat2Icon, ShieldXIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
-import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, useRepost } from "./api";
+import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
@@ -35,6 +35,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
   const repostedBy = item.repostOf && !item.deleted ? item.author : undefined;
   const post = item.repostOf && !item.deleted ? item.repostOf : item;
   const repost = useRepost();
+  const pin = usePinToProfile();
   const [quoting, setQuoting] = useState(false);
   const remove = useDeletePost();
   const moderate = useRemovePost();
@@ -90,6 +91,12 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
               <QuoteIcon aria-hidden="true" className="size-3.5" />
             </Button>
           </>
+        )}
+        {post.mine && !post.rootId && (
+          <Button variant="ghost" size="sm" aria-label="Pin to my profile" disabled={pin.isPending}
+                  onClick={() => pin.mutate(post.id ?? "", { onSuccess: () => toast.success("Pinned to your profile"), onError: (e) => toast.error(e.message) })}>
+            <PinIcon aria-hidden="true" className="size-3.5" />
+          </Button>
         )}
         {post.mine ? (
           <Button variant="ghost" size="sm" aria-label="Delete" disabled={remove.isPending}

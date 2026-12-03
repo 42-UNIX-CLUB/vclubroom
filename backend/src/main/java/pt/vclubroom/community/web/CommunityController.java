@@ -26,6 +26,8 @@ class CommunityController {
 
     record NewCommunityPost(UUID topicId, String body, List<UUID> mediaIds, UUID replyTo, UUID quoteOf) { }
 
+    record Pin(UUID postId) { }
+
     private final CommunityService community;
 
     CommunityController(CommunityService community) {
@@ -77,6 +79,20 @@ class CommunityController {
     @DeleteMapping("/api/community/posts/{postId}/repost")
     CommunityPostView unrepostCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("postId") UUID postId) {
         return community.unrepost(me.userId(), postId);
+    }
+
+    /** E32-S09: someone's pinned community post, or 204. */
+    @GetMapping("/api/users/{userId}/pinned-community-post")
+    org.springframework.http.ResponseEntity<CommunityPostView> pinnedCommunityPost(@AuthenticationPrincipal AuthenticatedUser me,
+                                                                                  @PathVariable("userId") UUID userId) {
+        return community.pinnedOf(me.userId(), userId).map(org.springframework.http.ResponseEntity::ok)
+            .orElseGet(() -> org.springframework.http.ResponseEntity.noContent().build());
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/api/me/pinned-community-post")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void pinCommunityPost(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody Pin pin) {
+        community.pin(me.userId(), pin == null ? null : pin.postId());
     }
 
     @DeleteMapping("/api/community/posts/{postId}")

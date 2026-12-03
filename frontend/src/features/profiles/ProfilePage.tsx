@@ -9,14 +9,15 @@ import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { CustomStatus, PresenceDot, usePresence } from "@/features/presence";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { accentOf } from "./accents";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useBlock, useBlockedIds, useProfile } from "./api";
+import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -31,6 +32,8 @@ export function ProfilePage() {
   const [confirming, setConfirming] = useState(false);
 
   const { data: presenceMap } = usePresence([profile?.person?.id]);       // E32-S06
+  const { data: look } = useProfileLook(profile?.person?.id);              // E32-S09
+  const { data: pinned } = usePinnedPost(profile?.person?.id);
 
   if (isPending) return <Skeleton className="h-48" />;
   if (error instanceof ApiError && error.status === 404) {
@@ -45,7 +48,12 @@ export function ProfilePage() {
 
   return (
     <div className="max-w-2xl space-y-8">
-      <header className="flex items-center gap-4">
+      {person.active && (
+        <div aria-hidden="true" className="-mb-4 h-28 overflow-hidden rounded-xl sm:h-36" style={{ backgroundColor: accentOf(look?.accent).fill }}>
+          {look?.bannerUrl && <img src={look.bannerUrl} alt="" className="size-full object-cover" />}
+        </div>
+      )}
+      <header className="flex flex-wrap items-center gap-4">
         <span className="relative">
           <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
           {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
@@ -58,6 +66,7 @@ export function ProfilePage() {
           </p>
           {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>
+        {isMe && <Link to="/settings#profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
         {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
         {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
@@ -77,6 +86,26 @@ export function ProfilePage() {
       ) : (
         <>
           {person.bio && <p className="text-sm whitespace-pre-wrap break-words"><LinkedText>{person.bio}</LinkedText></p>}
+          {!!look?.links?.length && (
+            <ul aria-label="Links" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              {look.links.map((link) => (
+                <li key={link.url}>
+                  <a href={link.url} target="_blank" rel="noopener noreferrer nofollow" className="underline underline-offset-4">
+                    {link.label || new URL(link.url ?? "https://x").host}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {pinned && (
+            <section aria-labelledby="profile-pinned" className="space-y-2">
+              <h2 id="profile-pinned" className="text-lg font-semibold">Pinned</h2>
+              <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border p-4 text-sm hover:bg-muted/50">
+                <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
+                <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {pinned.replyCount ?? 0} replies</span>
+              </Link>
+            </section>
+          )}
           <section aria-labelledby="profile-clubs" className="space-y-3">
             <h2 id="profile-clubs" className="text-lg font-semibold">Clubs</h2>
             {profile.clubs?.length ? (

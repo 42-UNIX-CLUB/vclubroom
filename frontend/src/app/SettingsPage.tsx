@@ -7,7 +7,7 @@ import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { PreferencesForm } from "@/features/notifications";
-import { BioForm, BlockedPeople } from "@/features/profiles";
+import { BioForm, BlockedPeople, ProfileLookForm } from "@/features/profiles";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 
@@ -26,6 +26,7 @@ export function SettingsPage() {
           <section id="profile" aria-labelledby="profile-heading" className="space-y-3">
             <h2 id="profile-heading" className="text-lg font-semibold">Profile</h2>
             <BioForm login={me.login} />
+            {me.id && <ProfileLookForm userId={me.id} />}
           </section>
         )}
         <section id="friends" aria-labelledby="friends-heading" className="space-y-3">

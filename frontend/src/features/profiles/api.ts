@@ -56,3 +56,38 @@ export function useBlock() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: blockKeys.mine }),
   });
 }
+
+export type ProfileLook = components["schemas"]["ProfileLook"];
+
+/** How someone's profile looks (E32-S09). */
+export function useProfileLook(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["profile-look", userId ?? ""],
+    queryFn: async () => (await api.GET("/api/users/{userId}/look", { params: { path: { userId: userId ?? "" } } })).data as ProfileLook,
+    enabled: !!userId,
+  });
+}
+
+export function useSaveProfileLook(userId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (look: ProfileLook) => {
+      const { data, error } = await api.PUT("/api/me/look", { body: look });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't save your profile's look.");
+      return data as ProfileLook;
+    },
+    onSuccess: (data) => queryClient.setQueryData(["profile-look", userId ?? ""], data),
+  });
+}
+
+/** Someone's pinned community post (E32-S09), or null. */
+export function usePinnedPost(userId: string | undefined) {
+  return useQuery({
+    queryKey: ["community", "pinned", userId ?? ""],
+    queryFn: async () => {
+      const { data } = await api.GET("/api/users/{userId}/pinned-community-post", { params: { path: { userId: userId ?? "" } } });
+      return (data ?? null) as components["schemas"]["CommunityPostView"] | null;
+    },
+    enabled: !!userId,
+  });
+}

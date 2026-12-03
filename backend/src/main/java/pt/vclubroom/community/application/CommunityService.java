@@ -235,6 +235,34 @@ public class CommunityService {
         return original;
     }
 
+    /** E32-S09: the community post someone pinned to their profile, if it's still there and they aren't across a block. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<CommunityPostView> pinnedOf(UUID me, UUID userId) {
+        if (!me.equals(userId) && blocks.eitherBlocked(me, userId)) {
+            return java.util.Optional.empty();
+        }
+        return jdbc.queryForList("select post_id from community.pinned_posts where user_id = :u", new MapSqlParameterSource("u", userId),
+                UUID.class).stream().findFirst()
+            .map(this::find).filter(r -> !r.deleted() && !r.hidden())
+            .map(r -> views(List.of(r), me).getFirst());
+    }
+
+    /** Pins one of my own posts (not a reply or a repost) to my profile; null unpins. */
+    @Transactional
+    public void pin(UUID me, UUID postId) {
+        if (postId == null) {
+            jdbc.update("delete from community.pinned_posts where user_id = :me", new MapSqlParameterSource("me", me));
+            return;
+        }
+        Row row = find(postId);
+        if (!row.authorId().equals(me) || row.rootId() != null || row.repostOf() != null || row.deleted() || row.hidden()) {
+            throw new InvalidRequestException("COMMUNITY_CANNOT_PIN", "You can pin one of your own posts.");
+        }
+        jdbc.update("""
+            insert into community.pinned_posts (user_id, post_id) values (:me, :post)
+            on conflict (user_id) do update set post_id = excluded.post_id""", new MapSqlParameterSource("me", me).addValue("post", postId));
+    }
+
     /** Authors delete their own posts and replies; a deleted post's replies stay in its thread. */
     @Transactional
     public void delete(UUID me, UUID postId) {
