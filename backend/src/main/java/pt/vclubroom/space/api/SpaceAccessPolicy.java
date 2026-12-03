@@ -26,6 +26,15 @@ public interface SpaceAccessPolicy {
     /** The channels of one type in a club that the actor can read. */
     Set<UUID> readableChannels(UUID clubId, Actor actor, ChannelType type);
 
+    /** A club's channel for club-wide announcements (E36-S03). */
+    record DefaultChannel(UUID channelId, UUID spaceId) { }
+
+    /**
+     * The first unarchived channel of a type in the club's first unarchived space that every member can read (public or
+     * club members): where the platform announces things to the whole club. Empty if there's none.
+     */
+    java.util.Optional<DefaultChannel> defaultChannel(UUID clubId, ChannelType type);
+
     /** Forum channels of a club the actor can read (club feed). */
     Set<UUID> readableForumChannels(UUID clubId, Actor actor);
 }

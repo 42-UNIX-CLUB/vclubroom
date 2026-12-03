@@ -65,6 +65,9 @@ public class ChatMessage {
     @Column(name = "deleted_by")
     private UUID deletedBy;
 
+    @Column(name = "system_kind")
+    private String systemKind;
+
     protected ChatMessage() {
         // JPA
     }
@@ -88,8 +91,20 @@ public class ChatMessage {
         return m;
     }
 
+    /** E36-S03: a system row about someone (a finished goal); never edited, deleted only by moderators. */
+    public static ChatMessage system(UUID channelId, UUID spaceId, UUID clubId, int era, UUID aboutId, String kind, String body,
+                                     UUID nonce, Instant now) {
+        ChatMessage m = post(channelId, spaceId, clubId, era, aboutId, body, List.of(), nonce, now);
+        m.systemKind = kind;
+        return m;
+    }
+
+    public String systemKind() {
+        return systemKind;
+    }
+
     public void edit(UUID editor, String newBody, Instant now) {
-        if (!authorId.equals(editor) || deletedAt != null) {
+        if (!authorId.equals(editor) || deletedAt != null || systemKind != null) {
             throw new BusinessRuleException("CANNOT_EDIT", "You cannot edit this message.");
         }
         String text = newBody == null ? "" : newBody.strip();

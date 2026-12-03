@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { BadgeList } from "@/features/goals";
 import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
 
 /**
@@ -106,6 +107,7 @@ export function ProfilePage() {
               </Link>
             </section>
           )}
+          <BadgeList userId={profile.person?.id} />
           <section aria-labelledby="profile-clubs" className="space-y-3">
             <h2 id="profile-clubs" className="text-lg font-semibold">Clubs</h2>
             {profile.clubs?.length ? (

@@ -110,6 +110,17 @@ class SpaceAccessEvaluator implements SpaceAccessPolicy, SpaceAudience {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<DefaultChannel> defaultChannel(UUID clubId, ChannelType type) {
+        return spaces.findByClubIdOrderByPositionAsc(clubId).stream()
+            .filter(s -> !s.isArchived() && s.readRule().level() != pt.vclubroom.space.domain.AccessLevel.GROUPS)
+            .flatMap(s -> s.channels().stream().filter(c -> c.type() == type && !c.isArchived())
+                .sorted(java.util.Comparator.comparingInt(c -> c.position())).limit(1)
+                .map(c -> new DefaultChannel(c.id(), s.id())))
+            .findFirst();
+    }
+
+    @Override
     public Set<UUID> clubMembersWithReadAccess(UUID spaceId) {
         Space space = spaces.findById(spaceId)
             .orElseThrow(() -> new NotFoundException("SPACE_NOT_FOUND", "Space not found"));

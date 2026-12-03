@@ -47,10 +47,13 @@ public class CommentService {
     private final ApplicationEventPublisher events;
     private final RealtimePublisher realtime;
     private final Clock clock;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
     CommentService(PostRepository posts, CommentRepository comments, SpaceAccessPolicy spaceAccess,
                    UserDirectory users, ReactionSummary reactions, ApplicationEventPublisher events,
-                   RealtimePublisher realtime, Clock clock) {
+                   RealtimePublisher realtime, Clock clock,
+                   pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.clubs = clubs;
         this.posts = posts;
         this.comments = comments;
         this.spaceAccess = spaceAccess;
@@ -72,6 +75,9 @@ public class CommentService {
         }
         Comment parent = parentId == null ? null : comments.findById(parentId)
             .orElseThrow(() -> new BusinessRuleException("INVALID_PARENT", "The comment you reply to does not exist."));
+        if (parent != null && parent.systemKind() != null) {
+            throw new BusinessRuleException("INVALID_PARENT", "You can't reply to a Clubroom row.");
+        }
         Instant now = clock.instant();
         Comment comment = Comment.reply(post, parent, actor.userId(), body, now);                // BR-17
         comments.save(comment);
@@ -87,6 +93,29 @@ public class CommentService {
         realtime.toTopic(ForumTopics.channelPosts(post.channelId()), "comment.created", pushed);   // the feed's counter
         realtime.toTopic(ForumTopics.post(postId), "comment.created", pushed);                     // the open thread
         return toViews(List.of(comment), post, access, actor.userId()).getFirst();
+    }
+
+    /**
+     * E36-S03: a system row in a thread (a goal's milestone marker), about someone. No access check (the platform writes
+     * it), no notification; skipped when the post is gone or from an earlier era.
+     */
+    @Transactional
+    public void addSystemComment(UUID postId, UUID aboutId, String kind, String body) {
+        Post post = posts.findForUpdate(postId).filter(p -> !p.isDeleted()).orElse(null);
+        if (post == null || clubs.require(post.clubId()).currentEra() != post.era()) {
+            return;
+        }
+        Instant now = clock.instant();
+        Comment comment = Comment.system(post, aboutId, kind, body, now);
+        comments.save(comment);
+        post.commentAdded(now);
+        Map<String, Object> pushed = new HashMap<>();
+        pushed.put("postId", postId);
+        pushed.put("commentId", comment.id());
+        pushed.put("parentId", null);
+        pushed.put("commentCount", post.commentCount());
+        realtime.toTopic(ForumTopics.channelPosts(post.channelId()), "comment.created", pushed);
+        realtime.toTopic(ForumTopics.post(postId), "comment.created", pushed);
     }
 
     /** The author, who can still write in the channel, in the current era. */
@@ -111,7 +140,7 @@ public class CommentService {
         Comment comment = load(commentId);
         Post post = posts.findById(comment.postId()).orElseThrow();
         ChannelAccess access = spaceAccess.forChannel(post.channelId(), actor).requireRead();
-        boolean author = comment.authorId().equals(actor.userId()) && access.canWrite();
+        boolean author = comment.authorId().equals(actor.userId()) && access.canWrite() && comment.systemKind() == null;
         if (!author && !access.canModerate()) {
             throw new ForbiddenException("CANNOT_DELETE", "You cannot delete this comment.");
         }
@@ -157,9 +186,10 @@ public class CommentService {
             .map(c -> {
                 ReactionSummary.Reactions r = reacted.getOrDefault(c.id(), ReactionSummary.Reactions.NONE);
                 ForumActions can = ForumActions.of(access, post.era(), c.authorId(), viewerId, c.isDeleted());
+                boolean system = c.systemKind() != null;                             // E36-S03: moderators only
                 return new CommentView(c.id(), c.postId(), c.parentId(), authors.get(c.authorId()),
                     c.isDeleted() ? null : c.body(), r.counts(), r.mine(), c.isDeleted(), c.deletedByModerator(),
-                    can.edit(), can.delete(), c.createdAt(), c.editedAt());
+                    can.edit() && !system, system ? can.moderate() : can.delete(), c.createdAt(), c.editedAt(), c.systemKind());
             })
             .toList();
     }

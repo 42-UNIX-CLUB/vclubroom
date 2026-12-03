@@ -144,3 +144,24 @@ export function useHideFromLeaderboard(goalId: string) {
     onSuccess: (board) => queryClient.setQueryData(["goals", "leaderboard", goalId], board),
   });
 }
+
+/** Someone's badges (E36-S03); `shown` comes back only for me. */
+export function useBadges(userId?: string) {
+  return useQuery({
+    queryKey: ["goals", "badges", userId],
+    queryFn: async () => (await api.GET("/api/users/{userId}/badges", { params: { path: { userId: userId ?? "" } } })).data,
+    enabled: !!userId,
+  });
+}
+
+export function useShowBadges(userId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (shown: boolean) => {
+      const { data, error } = await api.PUT("/api/me/badges/settings", { body: { shown } });
+      if (error) throw problem(error, "Couldn't save that.");
+      return data;
+    },
+    onSuccess: (badges) => queryClient.setQueryData(["goals", "badges", userId], badges),
+  });
+}

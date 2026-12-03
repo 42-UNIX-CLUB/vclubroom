@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
 import { type Comment, type Post, useAddComment, useComments, useDeleteComment, useEditComment, usePostLive } from "./api";
+import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
 
 /**
@@ -80,6 +81,13 @@ export function Comments({ post }: { post: Post }) {
 }
 
 function CommentItem({ comment, readOnly }: { comment: Comment; readOnly: boolean }) {
+  if (comment.systemKind && !comment.deleted) {                                     // E36-S03: a goal's milestone marker
+    return <SystemRow kind={comment.systemKind} person={comment.author} body={comment.body} at={comment.createdAt} />;
+  }
+  return <UserComment comment={comment} readOnly={readOnly} />;
+}
+
+function UserComment({ comment, readOnly }: { comment: Comment; readOnly: boolean }) {
   const author = comment.author?.displayName ?? "Unknown user";
   const postId = comment.postId ?? "";
   const edit = useEditComment(postId);
