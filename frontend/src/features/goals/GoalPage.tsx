@@ -1,0 +1,116 @@
+import { ArrowLeftIcon, CheckIcon } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate, useOutletContext, useParams } from "react-router";
+import { toast } from "sonner";
+import { formatDate, formatDateTime } from "@/shared/lib/dates";
+import { usePageTitle } from "@/shared/lib/usePageTitle";
+import { cn } from "@/shared/lib/utils";
+import { Button } from "@/shared/ui/button";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
+import { EmptyState } from "@/shared/ui/EmptyState";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
+import { Faces } from "./Faces";
+import { SegmentedBar } from "./SegmentedBar";
+import { useTickWithUndo } from "./useTickWithUndo";
+
+/** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
+export function GoalPage() {
+  const { goalId = "" } = useParams();
+  const club = useOutletContext<{ slug?: string }>();
+  const { data: goal, isPending, isError, error } = useGoal(goalId);
+  const [view, setView] = useState<"mine" | "everyone">("mine");
+  const [deleting, setDeleting] = useState(false);
+  const join = useJoinGoal(goalId);
+  const change = useChangeGoal(goalId);
+  const remove = useDeleteGoal(goalId);
+  const tick = useTickWithUndo();
+  const navigate = useNavigate();
+  usePageTitle(goal?.title ?? "Goal");
+
+  if (isPending) return <Skeleton className="h-48" />;
+  if (isError || !goal) return <EmptyState title="Goal not found" description={error?.message} />;
+  const personal = goal.progress === "PERSONAL";
+  const total = goal.itemCount ?? 0;
+  const done = goal.myDone ?? 0;
+  const writable = !goal.ended;
+  const canTick = writable && (personal || goal.joined || goal.canManage);
+  const onError = (e: Error) => toast.error(e.message);
+
+  return (
+    <div className="max-w-2xl space-y-4">
+      <Link to={`/c/${club.slug}/goals`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <ArrowLeftIcon aria-hidden="true" className="size-4" /> Goals
+      </Link>
+      <header className="space-y-2">
+        <h2 className="text-2xl font-semibold">{goal.title}</h2>
+        <p className="text-sm text-muted-foreground">
+          {goal.kind === "MILESTONES" ? "Milestones" : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
+          {goal.ended && " · Ended"}
+        </p>
+        {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <SegmentedBar done={done} total={total} />
+          <span>{personal ? `${done} of ${total} done by you` : `${done} of ${total} done`}</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {writable && (goal.joined
+            ? <Button variant="outline" size="sm" onClick={() => join.mutate(false, { onError })}>Leave goal</Button>
+            : <Button size="sm" onClick={() => join.mutate(true, { onError })}>Join this goal</Button>)}
+          {personal && (
+            <div role="group" aria-label="Show" className="inline-flex rounded-lg border p-0.5">
+              {(["mine", "everyone"] as const).map((v) => (
+                <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                        className={cn("rounded-md px-3 py-1 text-sm", view === v ? "bg-muted font-medium" : "text-muted-foreground")}>
+                  {v === "mine" ? "Mine" : "Everyone"}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </header>
+      <ol aria-label="Items" className="divide-y rounded-xl border">
+        {goal.items?.map((item) => (
+          <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
+            <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
+                    aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
+                    onClick={() => tick(item.id ?? "", !item.doneByMe, item.title)}
+                    className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
+                      item.doneByMe ? "border-amber-400 bg-amber-400 text-black" : "border-border hover:bg-muted")}>
+              {item.doneByMe && <CheckIcon aria-hidden="true" className="size-5" />}
+            </button>
+            <div className="min-w-0 flex-1 text-sm">
+              <p className={cn("font-medium", item.doneByMe && view === "mine" && "line-through decoration-2 opacity-70")}>{item.title}</p>
+              <p className="text-xs text-muted-foreground">
+                {item.dueOn ? `Due ${formatDate(item.dueOn)}` : "No due date"}
+                {!personal && item.tickedBy && ` · ticked by ${item.tickedBy.displayName ?? item.tickedBy.login}${item.tickedAt ? `, ${formatDateTime(item.tickedAt)}` : ""}`}
+              </p>
+            </div>
+            {personal && view === "everyone" && (
+              <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Faces people={item.finishers} more={Math.max(0, (item.doneCount ?? 0) - (item.finishers?.length ?? 0))} />
+                {item.doneCount ?? 0} of {goal.joiners ?? 0}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {goal.canManage && (
+        <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
+          {writable && (
+            <Button variant="outline" size="sm" onClick={() => change.mutate({ featured: !goal.featured }, { onError })}>
+              {goal.featured ? "Stop featuring" : "Feature on the club page"}
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={() => change.mutate({ archived: !goal.archived }, { onError })}>
+            {goal.archived ? "Reopen goal" : "End goal"}
+          </Button>
+          <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDeleting(true)}>Delete</Button>
+        </section>
+      )}
+      <ConfirmDialog open={deleting} title={`Delete "${goal.title}"?`} description="Its items and everyone's progress go too. This can't be undone."
+                     confirmLabel="Delete" onClose={() => setDeleting(false)}
+                     onConfirm={() => remove.mutateAsync(undefined).then(() => navigate(`/c/${club.slug}/goals`))} />
+    </div>
+  );
+}

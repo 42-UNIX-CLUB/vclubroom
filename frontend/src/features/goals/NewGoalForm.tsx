@@ -1,0 +1,72 @@
+import { PlusIcon, XIcon } from "lucide-react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
+import { Textarea } from "@/shared/ui/textarea";
+import { useCreateGoal } from "./api";
+
+/** Managers start a goal (E36-S01): milestones (with due dates) or a checklist, personal or shared progress. */
+export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => void }) {
+  const create = useCreateGoal(clubId);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [kind, setKind] = useState<"MILESTONES" | "CHECKLIST">("MILESTONES");
+  const [progress, setProgress] = useState<"PERSONAL" | "SHARED">("PERSONAL");
+  const [items, setItems] = useState([{ title: "", dueOn: "" }]);
+  const valid = title.trim() && items.some((i) => i.title.trim());
+
+  return (
+    <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => {
+      e.preventDefault();
+      create.mutate({ title, description, kind, progress,
+        items: items.filter((i) => i.title.trim()).map((i) => ({ title: i.title, ...(i.dueOn ? { dueOn: i.dueOn } : {}) })) }, {
+        onSuccess: () => { toast.success("Goal started"); onDone(); },
+        onError: (err) => toast.error(err.message),
+      });
+    }}>
+      <Input aria-label="Goal title" placeholder="Read Dune together" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <Textarea aria-label="Description" placeholder="What is it, and why? (optional)" rows={2} maxLength={1000}
+                value={description} onChange={(e) => setDescription(e.target.value)} />
+      <div className="flex flex-wrap gap-4 text-sm">
+        <fieldset className="flex gap-3"><legend className="sr-only">Kind</legend>
+          {(["MILESTONES", "CHECKLIST"] as const).map((k) => (
+            <label key={k} className="flex items-center gap-1.5">
+              <input type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)} /> {k === "MILESTONES" ? "Milestones" : "Checklist"}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset className="flex gap-3"><legend className="sr-only">Progress</legend>
+          {(["PERSONAL", "SHARED"] as const).map((p) => (
+            <label key={p} className="flex items-center gap-1.5">
+              <input type="radio" name="progress" checked={progress === p} onChange={() => setProgress(p)} />
+              {p === "PERSONAL" ? "Each member's own" : "Shared by the club"}
+            </label>
+          ))}
+        </fieldset>
+      </div>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">{kind === "MILESTONES" ? "Milestones" : "Items"}</legend>
+        {items.map((item, i) => (
+          <div key={i} className="flex gap-2">
+            <Input aria-label={`Item ${i + 1}`} placeholder={kind === "MILESTONES" ? "Chapters 1-5" : "Book the room"} maxLength={160}
+                   value={item.title} onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
+            <Input type="date" aria-label={`Item ${i + 1} due`} className="w-40" value={item.dueOn}
+                   onChange={(e) => setItems((list) => list.map((x, j) => (j === i ? { ...x, dueOn: e.target.value } : x)))} />
+            {items.length > 1 && (
+              <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`}
+                      onClick={() => setItems((list) => list.filter((_, j) => j !== i))}><XIcon aria-hidden="true" /></Button>
+            )}
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={() => setItems((list) => [...list, { title: "", dueOn: "" }])}>
+          <PlusIcon aria-hidden="true" /> Add {kind === "MILESTONES" ? "a milestone" : "an item"}
+        </Button>
+      </fieldset>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={onDone}>Cancel</Button>
+        <Button type="submit" disabled={!valid || create.isPending}>Start goal</Button>
+      </div>
+    </form>
+  );
+}

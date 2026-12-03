@@ -10,5 +10,6 @@ public enum ClubPermission {
     SPACE_MANAGE,
     SPACE_ACCESS_ALL,
     CONTENT_MODERATE,
-    EVENT_MANAGE
+    EVENT_MANAGE,
+    GOALS_MANAGE      // E36: create and run club goals
 }

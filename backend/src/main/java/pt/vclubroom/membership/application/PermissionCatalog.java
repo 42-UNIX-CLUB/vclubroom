@@ -23,6 +23,7 @@ public final class PermissionCatalog {
             case SPACE_ACCESS_ALL -> new PermissionInfo(p, "See every space", "Read and write in every space, whatever its rules.");
             case CONTENT_MODERATE -> new PermissionInfo(p, "Moderate", "Delete and pin posts and comments in any channel.");
             case EVENT_MANAGE -> new PermissionInfo(p, "Manage events", "Schedule, edit and cancel club events.");
+            case GOALS_MANAGE -> new PermissionInfo(p, "Manage goals", "Start, edit, feature and archive the club's goals.");
         }).toList();
     }
 }

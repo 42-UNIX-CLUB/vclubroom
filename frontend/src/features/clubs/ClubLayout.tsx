@@ -22,6 +22,7 @@ type Viewer = { membership: MembershipView | undefined; admin: boolean; active: 
 const SECTIONS: { path: string; label: string; visible?: (viewer: Viewer) => boolean }[] = [
   { path: "", label: "Home" },
   { path: "events", label: "Events" },
+  { path: "goals", label: "Goals", visible: ({ membership, admin }) => !!membership?.member || admin },     // E36
   { path: "members", label: "Members", visible: ({ membership, admin }) => !!membership?.member || admin },
   { path: "history", label: "History" },
   // An archived club is read-only: nothing left to manage until a revival (E14-S02).
