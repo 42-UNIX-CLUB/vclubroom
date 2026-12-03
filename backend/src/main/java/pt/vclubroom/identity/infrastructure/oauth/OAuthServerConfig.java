@@ -139,8 +139,12 @@ class OAuthServerConfig {
                 return;
             }
             // E31-S01: apps made in Settings › Your apps get the standard claims only; the rest is for first-party platforms.
-            boolean app = Boolean.TRUE.equals(jdbc.queryForObject(
-                "select exists (select 1 from identity.oauth_apps where id = ?)", Boolean.class, context.getRegisteredClient().getId()));
+            // An app made in Settings › Your apps gets the first-party claims only when it's trusted (E31-S03) and was
+            // granted platform:identity; first-party clients configured on the server always do.
+            Boolean trusted = jdbc.query("select trusted from identity.oauth_apps where id = ?", (rs, n) -> rs.getBoolean(1),
+                context.getRegisteredClient().getId()).stream().findFirst().orElse(null);
+            boolean app = trusted != null && !(trusted && authorization.getAuthorizedScopes().contains(
+                pt.vclubroom.identity.application.AuthorizedAppService.PLATFORM_SCOPE));
             users.findById(userId).ifPresent(user -> {
                 context.getClaims().claim("preferred_username", user.login());
                 if (user.displayName() != null) {

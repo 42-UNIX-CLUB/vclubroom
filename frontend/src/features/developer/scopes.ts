@@ -25,6 +25,11 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
     access: "know your roles",
     description: "Which clubs you're in, whether you own them, and your roles and permissions in each. Nothing posted in them.",
   },
+  "platform:identity": {
+    area: "Platform sign-in",
+    access: "know who you are, in detail",
+    description: "Your account id, login and status, whether it's linked to 42, and how you signed in. Only for club platforms an admin trusts.",
+  },
   "uc-os:connect": {
     area: "Sign-in",
     access: "know who you are",
@@ -61,7 +66,7 @@ export function describeScopes(scopes: readonly string[]): string {
       const kinds = ["read", "write"].filter((kind) => scopes.includes(`${area.id}:${kind}`));
       return kinds.length ? [`${area.label}: ${kinds.join(", ")}`] : [];
     }),
-    ...Object.entries(FIRST_PARTY).filter(([id]) => !(id === "openid" && scopes.includes("uc-os:connect"))).filter(([id]) => scopes.includes(id)).map(([, about]) => `${about.area}: ${about.access}`),
+    ...Object.entries(FIRST_PARTY).filter(([id]) => !(id === "openid" && (scopes.includes("uc-os:connect") || scopes.includes("platform:identity")))).filter(([id]) => scopes.includes(id)).map(([, about]) => `${about.area}: ${about.access}`),
   ].join(" · ");
 }
 
