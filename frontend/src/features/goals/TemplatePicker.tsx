@@ -1,3 +1,4 @@
+import { BookOpenIcon, FlameIcon, Gamepad2Icon, PartyPopperIcon } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
@@ -17,10 +18,10 @@ export function TemplatePicker({ onFill }: { onFill: (fill: TemplateFill) => voi
     <div className="space-y-2">
       <div role="group" aria-label="Start from a template" className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-muted-foreground">Start from:</span>
-        <button type="button" className={chip} aria-pressed={open === "reading"} onClick={() => setOpen(open === "reading" ? null : "reading")}>📚 Reading plan</button>
-        <button type="button" className={chip} onClick={() => { setOpen(null); onFill(gameJam()); }}>🎮 Game jam</button>
-        <button type="button" className={chip} onClick={() => { setOpen(null); onFill(thirtyDays()); }}>🔥 30-day challenge</button>
-        <button type="button" className={chip} aria-pressed={open === "event"} onClick={() => setOpen(open === "event" ? null : "event")}>🎪 Event prep</button>
+        <button type="button" className={chip} aria-pressed={open === "reading"} onClick={() => setOpen(open === "reading" ? null : "reading")}><BookOpenIcon aria-hidden="true" className="mr-1 inline size-4" />Reading plan</button>
+        <button type="button" className={chip} onClick={() => { setOpen(null); onFill(gameJam()); }}><Gamepad2Icon aria-hidden="true" className="mr-1 inline size-4" />Game jam</button>
+        <button type="button" className={chip} onClick={() => { setOpen(null); onFill(thirtyDays()); }}><FlameIcon aria-hidden="true" className="mr-1 inline size-4" />30-day challenge</button>
+        <button type="button" className={chip} aria-pressed={open === "event"} onClick={() => setOpen(open === "event" ? null : "event")}><PartyPopperIcon aria-hidden="true" className="mr-1 inline size-4" />Event prep</button>
       </div>
       {open === "reading" && (
         <div className="flex flex-wrap items-end gap-2 rounded-lg bg-muted/50 p-2">

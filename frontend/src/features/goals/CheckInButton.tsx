@@ -1,3 +1,4 @@
+import { CheckIcon } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/shared/lib/utils";
 import { useCheckIn } from "./api";
@@ -15,7 +16,7 @@ export function CheckInButton({ goalId, checkedIn, title, className }: { goalId:
             })}
             className={cn("min-h-11 rounded-lg px-3 text-sm font-medium",
               checkedIn ? "border border-duck text-foreground" : "bg-duck text-on-duck hover:bg-duck-shade", className)}>
-      {checkedIn ? "Checked in ✓" : "Check in"}
+      {checkedIn ? <><CheckIcon aria-hidden="true" className="mr-1 inline size-4" />Checked in</> : "Check in"}
     </button>
   );
 }

@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
+import { StreakCount } from "./StreakCount";
 import { type Goal, type Leaderboard, useHideFromLeaderboard, useLeaderboard } from "./api";
 
 type Entry = NonNullable<Leaderboard["top"]>[number];
@@ -10,7 +11,7 @@ function Row({ entry }: { entry: Entry }) {
       <span className="w-6 text-right text-muted-foreground tabular-nums">{entry.rank ?? "–"}</span>
       <span aria-hidden="true"><ClubAvatar name={entry.person?.displayName ?? entry.person?.login ?? ""} url={entry.person?.avatarUrl} size="sm" /></span>
       <span className="min-w-0 flex-1 truncate">{entry.me ? "You" : entry.person?.displayName}</span>
-      <span className="tabular-nums">🔥 {entry.currentStreak ?? 0}</span>
+      <StreakCount value={entry.currentStreak} />
       <span className="w-20 text-right text-xs text-muted-foreground tabular-nums">longest {entry.longestStreak ?? 0}</span>
     </li>
   );

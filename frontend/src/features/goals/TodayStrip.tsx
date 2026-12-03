@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { formatDate } from "@/shared/lib/dates";
 import { useGoalsToday } from "./api";
+import { StreakCount } from "./StreakCount";
 import { CheckInButton } from "./CheckInButton";
 
 /**
@@ -21,7 +22,7 @@ export function TodayStrip() {
           <li key={`${e.goalId}-${e.itemId ?? "challenge"}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <Link to={`/c/${e.clubSlug}/goals/${e.goalId}`} className="min-w-0 hover:underline">
               {e.itemId ? <>{e.itemTitle} <span className="text-muted-foreground">· due {e.dueOn ? formatDate(e.dueOn) : ""}</span></>
-                : <>{e.goalTitle} <span className="text-muted-foreground">· 🔥 {e.currentStreak}</span></>}
+                : <>{e.goalTitle} <span className="text-muted-foreground">· <StreakCount value={e.currentStreak} /></span></>}
               <span className="ml-1 text-xs text-muted-foreground">{e.clubName}</span>
             </Link>
             {!e.itemId && <CheckInButton goalId={e.goalId ?? ""} checkedIn={!!e.checkedIn} title={e.goalTitle} />}

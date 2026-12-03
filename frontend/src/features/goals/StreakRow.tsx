@@ -1,4 +1,5 @@
 import { cn } from "@/shared/lib/utils";
+import { StreakCount } from "./StreakCount";
 import type { Goal } from "./api";
 
 const TEXT = { DONE: "done", NAPPED: "napped", MISSED: "missed", OPEN: "still open" } as const;
@@ -24,7 +25,7 @@ export function StreakRow({ challenge }: { challenge: NonNullable<Goal["challeng
           </li>
         ))}
       </ol>
-      <span>🔥 {challenge.currentStreak ?? 0} · longest {challenge.longestStreak ?? 0}</span>
+      <span aria-hidden="true"><StreakCount value={challenge.currentStreak} /> · longest {challenge.longestStreak ?? 0}</span>
       <span className="sr-only">{summary}</span>
     </div>
   );
