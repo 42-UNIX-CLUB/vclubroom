@@ -27,6 +27,20 @@ afterEach(() => {
 });
 
 describe("AdminClubsPage", () => {
+  it("lists clubs with no owner and opens the owner rescue (E34-S06)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { items: [{ ...chess, ownerless: true }], page: 0, size: 100, totalElements: 1 } } as never);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/admin/clubs?ownerless=1"]}><AdminClubsPage /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const rescue = await screen.findByRole("button", { name: "Find an owner" });
+    expect(screen.getByRole("tab", { name: /^No owner/ }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(rescue);
+    expect(screen.getByRole("heading", { name: "Find an owner for Chess Club" })).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Make owner" }) as HTMLButtonElement).disabled).toBe(true);   // pick someone first
+  });
+
   it("archives an active club with a reason", async () => {
     renderPage();
 

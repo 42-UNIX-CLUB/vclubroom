@@ -1,8 +1,7 @@
-import { ChevronDownIcon, SearchXIcon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, Outlet, useLocation, useParams } from "react-router";
+import { ChevronLeftIcon, SearchXIcon, SettingsIcon } from "lucide-react";
+import { Link, Navigate, Outlet, useLocation, useParams } from "react-router";
 import { useMe } from "@/features/auth";
-import { JoinButton, type MembershipView, useMyMembership } from "@/features/membership";
+import { JoinButton, type MembershipView, useMemberSummary, useMyMembership } from "@/features/membership";
 import { SpaceSidebar } from "@/features/spaces";
 import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -14,41 +13,36 @@ import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { type ClubStatus, StatusBadge } from "@/shared/ui/StatusBadge";
 import { type Club, useClub } from "./api";
 import { ArchivedBanner } from "./ArchivedBanner";
-import { ClubAboutPanel } from "./ClubAboutPanel";
 import { visibleSettingsTabs } from "./settingsTabs";
 
-type Viewer = { membership: MembershipView | undefined; admin: boolean; active: boolean };
-
-const SECTIONS: { path: string; label: string; visible?: (viewer: Viewer) => boolean }[] = [
-  { path: "", label: "Home" },
-  { path: "events", label: "Events" },
-  { path: "goals", label: "Goals", visible: ({ membership, admin }) => !!membership?.member || admin },     // E36
-  { path: "members", label: "Members", visible: ({ membership, admin }) => !!membership?.member || admin },
-  { path: "history", label: "History" },
-  // An archived club is read-only: nothing left to manage until a revival (E14-S02).
-  { path: "settings", label: "Settings", visible: ({ membership, active }) => active && visibleSettingsTabs(membership).length > 0 },
-];
-
-const sectionClass = ({ isActive }: { isActive: boolean }) => cn(
-  "shrink-0 rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted",
-  isActive ? "bg-muted text-foreground" : "text-muted-foreground",
-);
+type Viewer = { membership: MembershipView | undefined; admin: boolean };
 
 /**
- * Frame of every /c/:slug page (08-frontend §9.2): header, then sidebar · page · about panel
- * (stacked on phones). Loads the club once; pages read it with useCurrentClub().
+ * The five club tabs (E34-S04, U-08). `match` lists the paths that belong to a tab: Members and History live inside
+ * About, a channel inside Channels. Settings is the gear in the header, for those who manage something.
+ */
+const TABS: { path: string; label: string; match: string[]; visible?: (viewer: Viewer) => boolean }[] = [
+  { path: "", label: "Home", match: [] },
+  { path: "channels", label: "Channels", match: ["channels", "s/"] },
+  { path: "events", label: "Events", match: ["events"] },
+  { path: "goals", label: "Goals", match: ["goals"], visible: ({ membership, admin }) => !!membership?.member || admin },   // E36
+  { path: "about", label: "About", match: ["about", "members", "history"] },
+];
+
+/**
+ * Frame of every /c/:slug page (08-frontend §9.2, E34-S04): header, the five club tabs, then the page, with the
+ * channel list on its left on laptops. Loads the club once; pages read it with useCurrentClub().
  */
 export function ClubLayout() {
   const { slug = "" } = useParams();
   const { data: club, error, isPending } = useClub(slug);
   const { data: me } = useMe();
   const { data: membership } = useMyMembership(club?.id ?? "", !!club?.id);
-  // Phones: the channels fold away behind a button (they would push the page down), and fold back after a choice.
-  const [channelsOpen, setChannelsOpen] = useState(false);
   const { pathname, search } = useLocation();
-  useEffect(() => setChannelsOpen(false), [pathname]);
-  const section = SECTIONS.find(({ path }) => path && pathname.startsWith(`/c/${slug}/${path}`))?.label;
-  usePageTitle(section, club?.name);
+  const rest = pathname.slice(`/c/${slug}/`.length);
+  const current = TABS.find(({ match }) => match.some((m) => rest.startsWith(m)))?.label ?? (rest.startsWith("settings") ? null : "Home");
+  const inChannel = rest.startsWith("s/");
+  usePageTitle(current === "Home" ? null : current, club?.name);
 
   if (isPending) return <FullPageSpinner />;
   if (error) {
@@ -71,68 +65,101 @@ export function ClubLayout() {
   }
 
   const open = club.status === "ACTIVE" || club.status === "ARCHIVED";
+  const viewer = { membership, admin: !!me?.admin };
+  const canManage = club.status === "ACTIVE" && visibleSettingsTabs(membership).length > 0;
+  const showRail = open && (current !== "Channels" || inChannel);
   return (
-    <div className="space-y-6">
-      <ClubHeader club={club} />
-      {!open && <ReviewNotice club={club} />}
-      {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
-      <div className={cn("grid gap-6", open && "md:grid-cols-[12rem_minmax(0,1fr)] lg:grid-cols-[12rem_minmax(0,1fr)_16rem]")}>
+    <div className="space-y-4">
+      {/* Phones: a channel is a screen of its own, with a way back to the list. */}
+      {inChannel && (
+        <Link to={`/c/${slug}/channels`} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground md:hidden">
+          <ChevronLeftIcon aria-hidden="true" className="size-4" />{club.name} · channels
+        </Link>
+      )}
+      <div className={cn("space-y-4", inChannel && "hidden md:block")}>
+        <ClubHeader club={club} canManage={canManage} />
+        {!open && <ReviewNotice club={club} />}
+        {club.status === "ARCHIVED" && <ArchivedBanner club={club} />}
         {open && (
-          <aside aria-label="Club sections" className="min-w-0">
-            <nav className="flex gap-1 overflow-x-auto pr-8 [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] md:flex-col md:pr-0 md:[mask-image:none]">
-              {SECTIONS.filter(({ visible }) => !visible || visible({ membership, admin: !!me?.admin, active: club.status === "ACTIVE" })).map(({ path, label }) => (
-                <NavLink key={label} to={path ? `/c/${slug}/${path}` : `/c/${slug}`} end={!path} className={sectionClass}>
-                  {label}
-                </NavLink>
+          <nav aria-label="Club" className="-mx-4 overflow-x-auto border-b px-4 sm:mx-0 sm:px-0">
+            <ul className="flex gap-1">
+              {TABS.filter(({ visible }) => !visible || visible(viewer)).map(({ path, label }) => (
+                <li key={label}>
+                  <Link to={path ? `/c/${slug}/${path}` : `/c/${slug}`} aria-current={current === label ? "page" : undefined}
+                        className={cn(
+                          "relative flex min-h-11 items-center px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                          current === label
+                            ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}>
+                    {label}
+                  </Link>
+                </li>
               ))}
-            </nav>
-            <button
-              type="button"
-              aria-expanded={channelsOpen}
-              aria-controls="club-channels"
-              onClick={() => setChannelsOpen((open) => !open)}
-              className="mt-3 flex w-full items-center justify-between rounded-md border px-3 py-2 text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:hidden"
-            >
-              Channels
-              <ChevronDownIcon className={cn("size-4 transition-transform", channelsOpen && "rotate-180")} aria-hidden="true" />
-            </button>
-            <div id="club-channels" className={cn(!channelsOpen && "hidden md:block")}>
-              <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} />
-            </div>
+            </ul>
+          </nav>
+        )}
+      </div>
+      {/* Laptops: the channel list stays on the left (U-08), except on the Channels tab, which is that list. */}
+      <div className={cn("grid gap-6", showRail && "md:grid-cols-[13rem_minmax(0,1fr)]")}>
+        {showRail && (
+          <aside aria-label="Channels" className="hidden min-w-0 md:block">
+            <SpaceSidebar clubId={club.id ?? ""} clubSlug={slug} />
           </aside>
         )}
         <section className="min-w-0">
           <Outlet context={club} />
         </section>
-        {open && <ClubAboutPanel club={club} />}
       </div>
     </div>
   );
 }
 
-function ClubHeader({ club }: { club: Club }) {
+function ClubHeader({ club, canManage }: { club: Club; canManage: boolean }) {
   return (
     <header className="overflow-hidden rounded-xl border bg-card">
       {club.bannerUrl
         ? <img src={club.bannerUrl} alt="" className="h-32 w-full object-cover sm:h-44" />
-        : <div className="h-32 bg-linear-to-r from-primary/25 via-primary/10 to-muted sm:h-44" aria-hidden="true" />}
+        : (
+          // No banner: the club's own colour with a pixel dither, never a blank grey box.
+          <div aria-hidden="true" className="h-24 bg-primary/25 [background-image:repeating-conic-gradient(var(--dither)_0_25%,transparent_0_50%)] [background-size:8px_8px] sm:h-36" />
+        )}
       <div className="flex flex-wrap items-end gap-4 px-4 pb-4 sm:px-6">
         <div className="-mt-5 self-start rounded-full bg-card p-1">
           <ClubAvatar name={club.name ?? ""} url={club.avatarUrl} size="lg" />
         </div>
         <div className="min-w-0 flex-1 space-y-1 pt-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight break-words">{club.name}</h1>
-            <StatusBadge status={club.status as ClubStatus} />
+            <h1 className="font-display text-[34px] leading-none font-normal break-words sm:text-[44px]">{club.name}</h1>
+            {/* Members don't need to read "Active": only a club that isn't open says so. */}
+            {club.status !== "ACTIVE" && <StatusBadge status={club.status as ClubStatus} />}
           </div>
           {club.tagline && <p className="text-muted-foreground">{club.tagline}</p>}
+          <MemberLine club={club} />
         </div>
         {/* Its own row on phones, so the club's name keeps the width it needs. */}
-        <div className="w-full sm:w-auto">
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+          {canManage && (
+            <Link to={`/c/${club.slug}/settings`} aria-label="Club settings" className={buttonVariants({ variant: "outline", size: "icon" })}>
+              <SettingsIcon aria-hidden="true" />
+            </Link>
+          )}
           <JoinButton club={{ id: club.id ?? "", name: club.name ?? "", status: club.status ?? "", joinPolicy: club.joinPolicy ?? "" }} />
         </div>
       </div>
     </header>
+  );
+}
+
+/** "42 members · 6 online": opens the member list. */
+function MemberLine({ club }: { club: Club }) {
+  const { data: summary } = useMemberSummary(club.id ?? "");
+  if (!summary) return null;
+  const n = summary.memberCount ?? 0;
+  return (
+    <Link to={`/c/${club.slug}/members`} className="font-mono text-xs text-muted-foreground hover:underline">
+      {n} {n === 1 ? "member" : "members"}
+    </Link>
   );
 }
 

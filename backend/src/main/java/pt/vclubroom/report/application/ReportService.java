@@ -54,11 +54,14 @@ public class ReportService {
     private final ApplicationEventPublisher events;
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
 
     ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations,
                   pt.vclubroom.community.api.CommunityContent community, UserDirectory users,
                   ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events,
-                  pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
+                  pt.vclubroom.audit.api.AuditTrail audit, Clock clock,
+                  pt.vclubroom.club.api.ClubCatalog clubs) {
+        this.clubs = clubs;
         this.audit = audit;
         this.community = community;
         this.jdbc = jdbc;
@@ -118,6 +121,43 @@ public class ReportService {
               and target_type not in ('COMMUNITY_POST', 'ROOM_MESSAGE') order by created_at desc"""), null);
     }
 
+    /**
+     * E34-S06: open reports about club content across all clubs, for platform admins, one row per reported item, the
+     * longest-waiting first. Admins oversee every club, so content in restricted spaces is shown too.
+     */
+    @Transactional(readOnly = true)
+    public pt.vclubroom.shared.web.PageResponse<AdminClubReport> adminClubQueue(int page, int size) {
+        int pageSize = Math.clamp(size, 1, 100);
+        int pageNo = Math.max(page, 0);
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+            select * from (
+                select distinct on (target_type, target_id) r.*, count(*) over w as reporters, min(created_at) over w as first_reported,
+                       array_agg(id) over w as report_ids
+                from report.reports r where club_id is not null and status = 'OPEN'
+                window w as (partition by target_type, target_id)
+                order by target_type, target_id, created_at desc) items
+            order by first_reported, target_id limit ? offset ?""", pageSize, pageNo * pageSize);
+        Long total = jdbc.queryForObject(
+            "select count(distinct (target_type, target_id)) from report.reports where club_id is not null and status = 'OPEN'", Long.class);
+        List<ReportView> views = views(rows, null);
+        Map<UUID, pt.vclubroom.club.api.ClubSnapshot> clubById = clubs.findByIds(
+            rows.stream().map(r -> (UUID) r.get("club_id")).collect(java.util.stream.Collectors.toSet()));
+        List<AdminClubReport> items = new java.util.ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) {
+            Map<String, Object> r = rows.get(i);
+            var club = clubById.get((UUID) r.get("club_id"));
+            UUID[] ids;
+            try {
+                ids = (UUID[]) ((java.sql.Array) r.get("report_ids")).getArray();
+            } catch (java.sql.SQLException e) {
+                throw new IllegalStateException(e);
+            }
+            items.add(new AdminClubReport(views.get(i), club == null ? null : club.slug(), club == null ? null : club.name(),
+                ((Number) r.get("reporters")).intValue(), ((Timestamp) r.get("first_reported")).toInstant(), List.of(ids)));
+        }
+        return new pt.vclubroom.shared.web.PageResponse<>(items, pageNo, pageSize, total == null ? 0 : total);
+    }
+
     /** Reports about community content (E32-S03), for admins and community moderators. */
     @Transactional(readOnly = true)
     public List<ReportView> communityQueue(Actor actor) {
@@ -139,7 +179,8 @@ public class ReportService {
             .findFirst().orElseThrow(() -> new NotFoundException("REPORT_NOT_FOUND", "Report not found"));
         UUID clubId = (UUID) row.get("club_id");
         boolean allowed = COMMUNITY_TYPES.contains((String) row.get("target_type")) ? community.isModerator(actor.userId(), actor.admin())
-            : clubId == null ? actor.admin() : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
+            : clubId == null || actor.admin() ? actor.admin()                              // E34-S06: admins decide club reports too
+            : authorization.hasPermission(clubId, actor, ClubPermission.CONTENT_MODERATE)
             && resolve((String) row.get("target_type"), (String) row.get("target_id"))
                 .map(t -> channelGone(t, actor) || canRead(actor, t)).orElse(true);           // gone with its channel: decidable
         if (!allowed) {

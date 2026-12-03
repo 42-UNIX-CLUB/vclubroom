@@ -21,8 +21,14 @@ describe("AdminLayout", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByLabelText("3 pending")).toBeTruthy();
-    expect(await screen.findByLabelText("1 pending revivals")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Clubs/ }).getAttribute("href")).toBe("/admin/clubs");
+    // E34-S06: the Clubs section counts what waits in it, and its own tabs say which
+    const clubs = await screen.findByRole("link", { name: "Clubs, 4 waiting" });
+    expect(clubs.getAttribute("href")).toBe("/admin/clubs");
+    expect(clubs.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "To approve (3)" }).getAttribute("href")).toBe("/admin/approvals");
+    expect(screen.getByRole("link", { name: "Revivals (1)" })).toBeTruthy();
+    for (const section of ["Overview", "People", "Reports", "Apps", "Campus groups", "Community", "Health", "Audit log"]) {
+      expect(screen.getByRole("link", { name: new RegExp(`^${section}`) })).toBeTruthy();
+    }
   });
 });
