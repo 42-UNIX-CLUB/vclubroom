@@ -63,11 +63,11 @@ export function LoginPage() {
         <CardContent className="space-y-6">
           {params.has("error") && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              Login with 42 did not complete. Please try again.
+              Logging in with 42 did not complete. Please try again.
             </p>
           )}
           <Button size="lg" className="w-full" onClick={loginWith42}>
-            Login with 42
+            Log in with 42
           </Button>
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <Separator className="flex-1" />

@@ -69,7 +69,7 @@ function StartButton({ onStarted }: { onStarted: (setup: TwoFactorSetup) => void
   return (
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); run(); }}>
       <p className="text-sm text-muted-foreground">
-        Off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
+        Currently off. With an authenticator app (Google Authenticator, Aegis, 1Password, Bitwarden…), signing in also needs a
         code from your phone, so a stolen password isn't enough.
       </p>
       {hasPassword && (
