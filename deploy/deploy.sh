@@ -21,7 +21,7 @@
 # the final error line goes to stderr.
 #
 # Settings (environment): DEPLOY_PROJECT (vclubroom-demo), DEPLOY_STATE_DIR (~/vclubroom-deploys: live version,
-# previous version, history), IMAGE_REPO (ghcr.io/42-unix-club/vclubroom; set it in .env rather than here, so
+# previous version, history), IMAGE_REPO (ghcr.io/ft-unix/vclubroom; set it in .env rather than here, so
 # scripts/scale-demo.sh and by-hand compose commands use it too), HEALTH_TIMEOUT seconds (300),
 # SKIP_BACKUP=1 to skip the backup. Option B (dedicated connector): COMPOSE_PROFILES=tunnel in .env.
 set -euo pipefail
