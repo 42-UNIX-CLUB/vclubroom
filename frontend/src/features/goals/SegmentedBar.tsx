@@ -8,7 +8,7 @@ export function SegmentedBar({ done, total, className }: { done: number; total: 
   return (
     <span aria-hidden="true" className={cn("inline-flex gap-0.5", className)}>
       {Array.from({ length: total }, (_, i) => (
-        <span key={i} className={cn("h-2.5 w-3.5 rounded-[2px]", i < done ? "bg-amber-400" : "bg-muted ring-1 ring-border ring-inset")} />
+        <span key={i} className={cn("h-2.5 w-3.5 rounded-[2px]", i < done ? "bg-duck" : "bg-muted ring-1 ring-border ring-inset")} />
       ))}
     </span>
   );

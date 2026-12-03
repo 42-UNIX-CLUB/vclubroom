@@ -228,4 +228,35 @@ class GoalIntegrationTests {
         mvc.perform(get("/api/notifications").with(user(ana.id(), false))).andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1)));
         mvc.perform(get("/api/notifications").with(user(rui.id(), false))).andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(0)));
     }
+
+    /** E36-S03: the opt-in leaderboard: off by default, challenges only, top by streak, and anyone can hide. */
+    @Test
+    void leaderboardsAreOptInAndHideable() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        User rui = person("Rui");
+        UUID clubId = club(owner, ana, rui);
+        String goalId = JsonPath.read(as(owner, post("/api/clubs/{id}/goals", clubId), "{\"title\":\"Kata\",\"kind\":\"CHALLENGE\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        as(ana, put("/api/goals/{id}/checkin", goalId), "").andExpect(status().isOk());
+        as(rui, put("/api/goals/{id}/join", goalId), "").andExpect(status().isOk());
+        mvc.perform(get("/api/goals/{id}/leaderboard", goalId).with(user(ana.id(), false))).andExpect(jsonPath("$.code").value("GOAL_LEADERBOARD_OFF"));
+        as(ana, patch("/api/goals/{id}", goalId), "{\"leaderboard\":true}").andExpect(status().isForbidden());
+        as(owner, patch("/api/goals/{id}", goalId), "{\"leaderboard\":true}").andExpect(jsonPath("$.leaderboard").value(true));
+
+        mvc.perform(get("/api/goals/{id}/leaderboard", goalId).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.top[0].person.id").value(ana.id().toString()))          // a streak of 1 beats 0
+            .andExpect(jsonPath("$.top[0].rank").value(1))
+            .andExpect(jsonPath("$.top[1].me").value(true))
+            .andExpect(jsonPath("$.me").doesNotExist());
+        as(ana, put("/api/goals/{id}/leaderboard/hidden", goalId), "")
+            .andExpect(jsonPath("$.hidden").value(true)).andExpect(jsonPath("$.me.rank").doesNotExist());
+        mvc.perform(get("/api/goals/{id}/leaderboard", goalId).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.top", hasSize(1)))
+            .andExpect(jsonPath("$.top[0].rank").value(1))                                  // Ana left out before ranking
+            .andExpect(jsonPath("$.top[0].me").value(true));
+
+        String shared = JsonPath.read(goal(owner, clubId, "SHARED", (String) null), "$.id");
+        as(owner, patch("/api/goals/{id}", shared), "{\"leaderboard\":true}").andExpect(jsonPath("$.code").value("GOAL_LEADERBOARD_CHALLENGES_ONLY"));
+    }
 }

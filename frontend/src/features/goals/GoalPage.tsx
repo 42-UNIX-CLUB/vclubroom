@@ -12,6 +12,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
 import { CheckInButton } from "./CheckInButton";
+import { LeaderboardPanel } from "./LeaderboardPanel";
 import { SegmentedBar } from "./SegmentedBar";
 import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
@@ -47,7 +48,7 @@ export function GoalPage() {
       <header className="space-y-2">
         <h2 className="text-2xl font-semibold">{goal.title}</h2>
         <p className="text-sm text-muted-foreground">
-          {goal.kind === "MILESTONES" ? "Milestones" : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
+          {goal.kind === "MILESTONES" ? "Milestones" : goal.kind === "CHALLENGE" ? (goal.cadence === "WEEKLY" ? "Weekly challenge" : "Daily challenge") : "Checklist"} · {personal ? `each member's own · ${goal.joiners ?? 0} joined` : "shared by the club"}
           {goal.ended && " · Ended"}
         </p>
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
@@ -88,7 +89,7 @@ export function GoalPage() {
                     aria-label={item.doneByMe ? `Mark "${item.title}" not done` : `Mark "${item.title}" done`}
                     onClick={() => tick(item.id ?? "", !item.doneByMe, item.title)}
                     className={cn("flex size-11 shrink-0 items-center justify-center rounded-lg border-2 transition-colors disabled:opacity-50",
-                      item.doneByMe ? "border-amber-400 bg-amber-400 text-black" : "border-border hover:bg-muted")}>
+                      item.doneByMe ? "border-duck bg-duck text-on-duck" : "border-border hover:bg-muted")}>
               {item.doneByMe && <CheckIcon aria-hidden="true" className="size-5" />}
             </button>
             <div className="min-w-0 flex-1 text-sm">
@@ -107,8 +108,21 @@ export function GoalPage() {
           </li>
         ))}
       </ol>}
+      {goal.challenge && <LeaderboardPanel goal={goal} />}
       {goal.canManage && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
+          {writable && goal.challenge && (
+            <Button variant="outline" size="sm" aria-pressed={!!goal.leaderboard}
+                    onClick={() => change.mutate({ leaderboard: !goal.leaderboard }, { onError })}>
+              {goal.leaderboard ? "Turn off the leaderboard" : "Turn on a leaderboard"}
+            </Button>
+          )}
+          {writable && (
+            <Button variant="outline" size="sm" aria-pressed={!!goal.announceFinish}
+                    onClick={() => change.mutate({ announceFinish: !goal.announceFinish }, { onError })}>
+              {goal.announceFinish ? "Don't announce in chat when finished" : "Announce in chat when finished"}
+            </Button>
+          )}
           {writable && (
             <Button variant="outline" size="sm" onClick={() => change.mutate({ featured: !goal.featured }, { onError })}>
               {goal.featured ? "Stop featuring" : "Feature on the club page"}
