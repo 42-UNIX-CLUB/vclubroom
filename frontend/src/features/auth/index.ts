@@ -2,6 +2,7 @@
 export { LoginPage } from "./LoginPage";
 export { PasswordForm } from "./PasswordForm";
 export { TwoFactorPanel } from "./TwoFactorPanel";
+export { useTwoFactorStatus } from "./twoFactor";
 export { PostLoginRedirect } from "./PostLoginRedirect";
 export { RequireAdmin } from "./RequireAdmin";
 export { RequireAuth } from "./RequireAuth";

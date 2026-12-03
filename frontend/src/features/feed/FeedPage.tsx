@@ -3,7 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { Link, useSearchParams } from "react-router";
 import { CommunityTab } from "@/features/community";
 import { TodayStrip } from "@/features/goals";
-import { formatDateTime } from "@/shared/lib/dates";
+import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -52,7 +52,7 @@ function FeedCard({ item }: { item: FeedItem }) {
             <ReactMarkdown allowedElements={[]} unwrapDisallowed>{item.excerpt}</ReactMarkdown>
           </p>
         )}
-        <p className="text-xs text-muted-foreground"><time dateTime={item.at}>{item.at ? formatDateTime(item.at) : ""}</time></p>
+        <p className="text-xs text-muted-foreground"><time dateTime={item.at} title={item.at ? formatDateTime(item.at) : undefined}>{item.at ? formatRelative(item.at) : ""}</time></p>
       </div>
     </li>
   );
