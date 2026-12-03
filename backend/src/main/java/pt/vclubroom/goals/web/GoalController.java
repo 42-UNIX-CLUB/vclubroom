@@ -58,6 +58,23 @@ class GoalController {
         goals.delete(me.actor(), goalId);
     }
 
+    /** E36-S03: a challenge's opt-in leaderboard: top 5 plus me. */
+    @GetMapping("/api/goals/{goalId}/leaderboard")
+    pt.vclubroom.goals.application.GoalViews.Leaderboard leaderboard(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {
+        return goals.leaderboard(me.actor(), goalId);
+    }
+
+    /** E36-S03: hide myself from a challenge's leaderboard (PUT), or show myself again (DELETE). */
+    @PutMapping("/api/goals/{goalId}/leaderboard/hidden")
+    pt.vclubroom.goals.application.GoalViews.Leaderboard hide(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {
+        return goals.hideFromLeaderboard(me.actor(), goalId, true);
+    }
+
+    @DeleteMapping("/api/goals/{goalId}/leaderboard/hidden")
+    pt.vclubroom.goals.application.GoalViews.Leaderboard show(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {
+        return goals.hideFromLeaderboard(me.actor(), goalId, false);
+    }
+
     /** E36-S02: check in to a challenge for the current club day or week, or undo it. */
     @PutMapping("/api/goals/{goalId}/checkin")
     GoalView checkIn(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("goalId") UUID goalId) {

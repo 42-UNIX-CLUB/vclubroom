@@ -9,6 +9,7 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { type Goal, useClubGoals } from "./api";
 import { NewGoalForm } from "./NewGoalForm";
 import { CheckInButton } from "./CheckInButton";
+import { StreakCount } from "./StreakCount";
 import { SegmentedBar } from "./SegmentedBar";
 
 type Club = { id?: string; slug?: string; status?: string };
@@ -25,7 +26,7 @@ function GoalCard({ goal, slug }: { goal: Goal; slug?: string }) {
           <span className="text-xs text-muted-foreground">{goal.ended ? "Ended" : due ? `Next due ${formatDate(due)}` : ""}</span>
         </div>
         {goal.challenge ? (
-          <p className="text-sm text-muted-foreground">🔥 {goal.challenge.currentStreak ?? 0} · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in</p>
+          <p className="text-sm text-muted-foreground"><StreakCount value={goal.challenge.currentStreak} /> · {goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in</p>
         ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
           <SegmentedBar done={done} total={total} />

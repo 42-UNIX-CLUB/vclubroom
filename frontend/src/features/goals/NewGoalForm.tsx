@@ -5,8 +5,12 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreateGoal } from "./api";
+import { TemplatePicker } from "./TemplatePicker";
 
-/** Managers start a goal (E36-S01): milestones (with due dates) or a checklist, personal or shared progress. */
+/**
+ * Managers start a goal (E36-S01): milestones (with due dates), a checklist or a challenge, personal or shared progress;
+ * or start from a template that fills the form (E36-S03).
+ */
 export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => void }) {
   const create = useCreateGoal(clubId);
   const [title, setTitle] = useState("");
@@ -27,6 +31,14 @@ export function NewGoalForm({ clubId, onDone }: { clubId: string; onDone: () => 
         onError: (err) => toast.error(err.message),
       });
     }}>
+      <TemplatePicker onFill={(fill) => {
+        setTitle(fill.title);
+        setDescription(fill.description);
+        setKind(fill.kind);
+        setProgress(fill.progress);
+        if (fill.cadence) setCadence(fill.cadence);
+        setItems(fill.items.length ? fill.items : [{ title: "", dueOn: "" }]);
+      }} />
       <Input aria-label="Goal title" placeholder="Read Dune together" maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
       <Textarea aria-label="Description" placeholder="What is it, and why? (optional)" rows={2} maxLength={1000}
                 value={description} onChange={(e) => setDescription(e.target.value)} />

@@ -112,3 +112,35 @@ export function useGoalDeadlines(range: { from: string; to: string } | null, clu
     retry: false,
   });
 }
+
+export type Leaderboard = components["schemas"]["GoalLeaderboard"];
+
+/** A challenge's opt-in leaderboard (E36-S03): top 5 plus me; only fetched when its managers switched it on. */
+export function useLeaderboard(goalId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["goals", "leaderboard", goalId],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/goals/{goalId}/leaderboard", { params: { path: { goalId } } });
+      if (error) throw problem(error, "Couldn't load the leaderboard.");
+      return data as Leaderboard;
+    },
+    enabled: enabled && !!goalId,
+    retry: false,
+  });
+}
+
+/** Hide myself from a challenge's leaderboard, or show myself again. */
+export function useHideFromLeaderboard(goalId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (hide: boolean) => {
+      const options = { params: { path: { goalId } } };
+      const { data, error } = hide
+        ? await api.PUT("/api/goals/{goalId}/leaderboard/hidden", options)
+        : await api.DELETE("/api/goals/{goalId}/leaderboard/hidden", options);
+      if (error) throw problem(error, "Couldn't change that.");
+      return data as Leaderboard;
+    },
+    onSuccess: (board) => queryClient.setQueryData(["goals", "leaderboard", goalId], board),
+  });
+}

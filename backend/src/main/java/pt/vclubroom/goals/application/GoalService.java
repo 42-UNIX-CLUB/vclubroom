@@ -59,7 +59,7 @@ public class GoalService {
     }
 
     private record Goal(UUID id, UUID clubId, String title, String description, String kind, String progress, UUID threadPostId,
-                        boolean featured, boolean archived, Instant createdAt, String cadence) { }
+                        boolean featured, boolean archived, Instant createdAt, String cadence, boolean leaderboard, boolean announceFinish) { }
 
     private record Item(UUID id, UUID goalId, String title, LocalDate dueOn, int position, boolean sharedDone, UUID doneBy,
                         Instant doneAt) { }
@@ -133,6 +133,7 @@ public class GoalService {
         }
         jdbc.update("""
             update goals.goals set title = :title, description = :description, featured = :featured, thread_post_id = :thread,
+                   leaderboard = :leaderboard, announce_finish = :announce,
                    archived_at = case when :archived then coalesce(archived_at, :at) else null end
             where id = :id""",
             new MapSqlParameterSource("id", goalId)
@@ -140,6 +141,8 @@ public class GoalService {
                 .addValue("description", change.description() == null ? goal.description() : optional(change.description(), 1000))
                 .addValue("featured", change.archived() != null && change.archived() ? false : change.featured() == null ? goal.featured() : change.featured())
                 .addValue("thread", change.threadPostId() == null ? goal.threadPostId() : change.threadPostId())
+                .addValue("leaderboard", change.leaderboard() == null ? goal.leaderboard() : leaderboardAllowed(goal, change.leaderboard()))
+                .addValue("announce", change.announceFinish() == null ? goal.announceFinish() : change.announceFinish())
                 .addValue("archived", change.archived() == null ? goal.archived() : change.archived())
                 .addValue("at", Timestamp.from(clock.instant())));
         return get(actor, goalId);
@@ -281,7 +284,8 @@ public class GoalService {
             boolean canManage = manager.computeIfAbsent(g.clubId(), c -> members.hasPermission(c, actor, ClubPermission.GOALS_MANAGE));
             views.add(new GoalView(g.id(), g.clubId(), g.title(), g.description(), g.kind(), g.progress(), g.threadPostId(), g.featured(),
                 g.archived(), ended(g, items.getOrDefault(g.id(), List.of())), g.createdAt(), itemViews.size(), myDone, joiners.getOrDefault(g.id(), 0), joined.contains(g.id()), canManage, itemViews,
-                g.cadence(), "CHALLENGE".equals(g.kind()) ? challenge(g, myCheckins.getOrDefault(g.id(), Set.of()), checkedInNow.getOrDefault(g.id(), 0), clubDay) : null));
+                g.cadence(), "CHALLENGE".equals(g.kind()) ? challenge(g, myCheckins.getOrDefault(g.id(), Set.of()), checkedInNow.getOrDefault(g.id(), 0), clubDay) : null,
+                g.leaderboard(), g.announceFinish()));
         }
         return views;
     }
@@ -289,6 +293,70 @@ public class GoalService {
     private static GoalViews.Challenge challenge(Goal g, Set<LocalDate> mine, int checkedInCount, LocalDate clubDay) {
         Streaks.Summary s = Streaks.summarize(mine, clubDay, g.cadence(), "WEEKLY".equals(g.cadence()) ? 8 : 14);
         return new GoalViews.Challenge(mine.contains(Streaks.periodOf(clubDay, g.cadence())), checkedInCount, s.current(), s.longest(), s.recent());
+    }
+
+    /** Leaderboards are for challenges only, never for shared goals (E36-S03). */
+    private static boolean leaderboardAllowed(Goal goal, boolean on) {
+        if (on && !"CHALLENGE".equals(goal.kind())) {
+            throw new InvalidRequestException("GOAL_LEADERBOARD_CHALLENGES_ONLY", "Only challenges can have a leaderboard.");
+        }
+        return on;
+    }
+
+    /**
+     * A challenge's leaderboard (E36-S03), when its managers switched it on: ranked by current streak, then longest, then
+     * earliest join. People who hide themselves are left out before ranking, so they don't visibly shift anyone.
+     */
+    @Transactional(readOnly = true)
+    public GoalViews.Leaderboard leaderboard(Actor actor, UUID goalId) {
+        Goal goal = find(goalId);
+        requireMember(actor, goal.clubId());
+        if (!"CHALLENGE".equals(goal.kind()) || !goal.leaderboard()) {
+            throw new BusinessRuleException("GOAL_LEADERBOARD_OFF", "This challenge has no leaderboard.");
+        }
+        LocalDate clubDay = ClubDay.today(clock);
+        record Row(UUID user, Instant joinedAt, boolean hidden, Streaks.Summary streaks) { }
+        var joins = jdbc.queryForList("select user_id, joined_at, hide_from_leaderboard from goals.joins where goal_id = :g",
+            new MapSqlParameterSource("g", goalId));
+        Map<UUID, Set<LocalDate>> checkins = new HashMap<>();
+        jdbc.query("select user_id, period from goals.checkins where goal_id = :g", new MapSqlParameterSource("g", goalId),
+            rs -> { checkins.computeIfAbsent(rs.getObject("user_id", UUID.class), k -> new HashSet<>()).add(rs.getDate("period").toLocalDate()); });
+        List<Row> rows = joins.stream().map(j -> new Row((UUID) j.get("user_id"), ((Timestamp) j.get("joined_at")).toInstant(),
+                (Boolean) j.get("hide_from_leaderboard"),
+                Streaks.summarize(checkins.getOrDefault((UUID) j.get("user_id"), Set.of()), clubDay, goal.cadence(), 1)))
+            .toList();
+        List<Row> ranked = rows.stream().filter(r -> !r.hidden())
+            .sorted(java.util.Comparator.comparingInt((Row r) -> -r.streaks().current())
+                .thenComparingInt(r -> -r.streaks().longest()).thenComparing(Row::joinedAt))
+            .toList();
+        Row mine = rows.stream().filter(r -> r.user().equals(actor.userId())).findFirst().orElse(null);
+        Map<UUID, UserSummary> people = users.findByIds(java.util.stream.Stream.concat(ranked.stream().limit(5), java.util.stream.Stream.ofNullable(mine))
+            .map(Row::user).distinct().toList());
+        List<GoalViews.LeaderboardEntry> top = new java.util.ArrayList<>();
+        for (int i = 0; i < Math.min(5, ranked.size()); i++) {
+            Row r = ranked.get(i);
+            top.add(new GoalViews.LeaderboardEntry(i + 1, people.get(r.user()), r.streaks().current(), r.streaks().longest(), r.user().equals(actor.userId())));
+        }
+        GoalViews.LeaderboardEntry me = null;
+        if (mine != null && top.stream().noneMatch(GoalViews.LeaderboardEntry::me)) {
+            int index = ranked.indexOf(mine);
+            me = new GoalViews.LeaderboardEntry(mine.hidden() ? null : index + 1, people.get(mine.user()), mine.streaks().current(),
+                mine.streaks().longest(), true);
+        }
+        return new GoalViews.Leaderboard(top, me, mine != null && mine.hidden());
+    }
+
+    /** Hide myself from (or show myself on) a challenge's leaderboard. */
+    @Transactional
+    public GoalViews.Leaderboard hideFromLeaderboard(Actor actor, UUID goalId, boolean hide) {
+        Goal goal = find(goalId);
+        requireMember(actor, goal.clubId());
+        int changed = jdbc.update("update goals.joins set hide_from_leaderboard = :hide where goal_id = :g and user_id = :me",
+            new MapSqlParameterSource("hide", hide).addValue("g", goalId).addValue("me", actor.userId()));
+        if (changed == 0) {
+            throw new BusinessRuleException("GOAL_NOT_JOINED", "Join the challenge first.");
+        }
+        return leaderboard(actor, goalId);
     }
 
     private Goal find(UUID id) {
@@ -350,7 +418,8 @@ public class GoalService {
     private static Goal goal(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Goal(rs.getObject("id", UUID.class), rs.getObject("club_id", UUID.class), rs.getString("title"), rs.getString("description"),
             rs.getString("kind"), rs.getString("progress"), rs.getObject("thread_post_id", UUID.class), rs.getBoolean("featured"),
-            rs.getTimestamp("archived_at") != null, rs.getTimestamp("created_at").toInstant(), rs.getString("cadence"));
+            rs.getTimestamp("archived_at") != null, rs.getTimestamp("created_at").toInstant(), rs.getString("cadence"),
+            rs.getBoolean("leaderboard"), rs.getBoolean("announce_finish"));
     }
 
     private static Item item(java.sql.ResultSet rs) throws java.sql.SQLException {

@@ -52,7 +52,7 @@ describe("Club goals (E36-S01)", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: 'Mark "Chapters 6-10" done' }));
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/goal-items/{itemId}/done", { params: { path: { itemId: "i2" } } }));
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Chapters 6-10 ✓", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith("Done: Chapters 6-10", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) })));
 
     fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
     const items = screen.getByRole("list", { name: "Items" });

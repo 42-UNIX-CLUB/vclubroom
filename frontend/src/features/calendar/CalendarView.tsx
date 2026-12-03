@@ -29,7 +29,7 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
     end: item.end,
     classNames: [...(item.status === "CANCELLED" ? ["event-cancelled"] : []), ...(item.myRsvp === "GOING" ? ["event-going"] : [])],
   })).concat(deadlines.map((d): EventInput => ({
-    id: `deadline-${d.id}`, title: `⏳ ${d.title}`, start: d.date, allDay: true, classNames: ["event-deadline"], extendedProps: { link: d.link },
+    id: `deadline-${d.id}`, title: `Due: ${d.title}`, start: d.date, allDay: true, classNames: ["event-deadline"], extendedProps: { link: d.link },
   })));
 
   return (

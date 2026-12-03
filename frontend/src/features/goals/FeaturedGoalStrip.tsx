@@ -29,7 +29,7 @@ export function FeaturedGoalStrip({ clubId, slug }: { clubId: string; slug: stri
       )}
       {next && !goal.ended && (goal.progress === "PERSONAL" || goal.joined || goal.canManage) && (
         <button type="button" onClick={() => tick(next.id ?? "", true, next.title)}
-                className="ml-auto min-h-11 rounded-lg bg-amber-400 px-3 font-medium text-black hover:bg-amber-300">
+                className="ml-auto min-h-11 rounded-lg bg-duck px-3 font-medium text-on-duck hover:bg-duck-shade">
           I'm done: {next.title}
         </button>
       )}

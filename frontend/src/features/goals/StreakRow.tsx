@@ -1,4 +1,5 @@
 import { cn } from "@/shared/lib/utils";
+import { StreakCount } from "./StreakCount";
 import type { Goal } from "./api";
 
 const TEXT = { DONE: "done", NAPPED: "napped", MISSED: "missed", OPEN: "still open" } as const;
@@ -16,15 +17,15 @@ export function StreakRow({ challenge }: { challenge: NonNullable<Goal["challeng
         {recent.map((d) => (
           <li key={d.period} data-mark={d.mark} title={`${d.period}: ${TEXT[d.mark ?? "MISSED"]}`}
               className={cn("flex size-4 items-center justify-center rounded-[3px] text-[9px] leading-none",
-                d.mark === "DONE" && "bg-amber-400",
+                d.mark === "DONE" && "bg-duck",
                 d.mark === "NAPPED" && "bg-sky-300/60 text-sky-900",
                 d.mark === "MISSED" && "ring-1 ring-border ring-inset",
-                d.mark === "OPEN" && "ring-1 ring-amber-400 ring-inset")}>
+                d.mark === "OPEN" && "ring-1 ring-duck ring-inset")}>
             {d.mark === "NAPPED" ? "z" : ""}
           </li>
         ))}
       </ol>
-      <span>🔥 {challenge.currentStreak ?? 0} · longest {challenge.longestStreak ?? 0}</span>
+      <span aria-hidden="true"><StreakCount value={challenge.currentStreak} /> · longest {challenge.longestStreak ?? 0}</span>
       <span className="sr-only">{summary}</span>
     </div>
   );

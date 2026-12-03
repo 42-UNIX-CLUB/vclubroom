@@ -2593,6 +2593,42 @@ export interface paths {
         patch: operations["changeGoal"];
         trace?: never;
     };
+    "/api/goals/{goalId}/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/goals/{goalId}/leaderboard/hidden": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["hide"];
+        post?: never;
+        delete: operations["show"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/goals/{goalId}/checkin": {
         parameters: {
             query?: never;
@@ -3487,7 +3523,7 @@ export interface components {
             title?: string;
             description?: string;
             /** @enum {string} */
-            kind?: "MILESTONES" | "CHECKLIST";
+            kind?: "MILESTONES" | "CHECKLIST" | "CHALLENGE";
             /** @enum {string} */
             progress?: "PERSONAL" | "SHARED";
             /** Format: uuid */
@@ -3509,6 +3545,23 @@ export interface components {
             /** @enum {string} */
             cadence?: "DAILY" | "WEEKLY";
             challenge?: components["schemas"]["GoalChallenge"];
+            leaderboard?: boolean;
+            announceFinish?: boolean;
+        };
+        GoalLeaderboardEntry: {
+            /** Format: int32 */
+            rank?: number;
+            person?: components["schemas"]["UserSummary"];
+            /** Format: int32 */
+            currentStreak?: number;
+            /** Format: int32 */
+            longestStreak?: number;
+            me?: boolean;
+        };
+        GoalLeaderboard: {
+            top?: components["schemas"]["GoalLeaderboardEntry"][];
+            me?: components["schemas"]["GoalLeaderboardEntry"];
+            hidden?: boolean;
         };
         GoalChallenge: {
             checkedIn?: boolean;
@@ -3576,6 +3629,8 @@ export interface components {
             archived?: boolean;
             /** Format: uuid */
             threadPostId?: string;
+            leaderboard?: boolean;
+            announceFinish?: boolean;
         };
         MediaView: {
             /** Format: uuid */
@@ -5961,6 +6016,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    leaderboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalLeaderboard"];
+                };
+            };
+        };
+    };
+    hide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalLeaderboard"];
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                goalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalLeaderboard"];
+                };
             };
         };
     };
