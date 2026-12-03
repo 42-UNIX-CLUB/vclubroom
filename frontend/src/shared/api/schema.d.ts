@@ -73,6 +73,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/topics/{slug}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        get: operations["roomMessages"];
+        put?: never;
+        post: operations["sendRoomMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/messages/{messageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["deleteRoomMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community/topics": {
         parameters: {
             query?: never;
@@ -2649,6 +2685,25 @@ export interface components {
             myRsvp?: "GOING" | "INTERESTED" | "NOT_GOING";
             canRsvp?: boolean;
         };
+        RoomMessageView: {
+            /** Format: int64 */
+            id?: number;
+            /** Format: uuid */
+            topicId?: string;
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            deleted?: boolean;
+        };
+        RoomPage: {
+            items?: components["schemas"]["RoomMessageView"][];
+            /** Format: int64 */
+            nextBefore?: number;
+        };
+        NewRoomMessage: {
+            body?: string;
+        };
         TopicView: {
             /** Format: uuid */
             id?: string;
@@ -3972,6 +4027,76 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["PreferenceView"][];
                 };
+            };
+        };
+    };
+    roomMessages: {
+        parameters: {
+            query?: {
+                before?: number;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomPage"];
+                };
+            };
+        };
+    };
+    sendRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRoomMessage"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RoomMessageView"];
+                };
+            };
+        };
+    };
+    deleteRoomMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

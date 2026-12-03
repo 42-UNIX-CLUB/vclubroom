@@ -7,11 +7,16 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
+import { CommunityRoom } from "./CommunityRoom";
 
-/** The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. */
+/**
+ * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
+ * topic chosen, Chat opens its live room (E32-S02).
+ */
 export function CommunityTab() {
   const { data: topics } = useTopics();
   const [topic, setTopic] = useState("");                         // a slug; "" for every topic
+  const [view, setView] = useState<"posts" | "chat">("posts");
   const current = topics?.find((t) => t.slug === topic);
   const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
@@ -26,7 +31,20 @@ export function CommunityTab() {
           </button>
         ))}
       </div>
-      {current?.description && <p className="text-sm text-muted-foreground">{current.description}</p>}
+      {current && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">{current.description}</p>
+          <div role="group" aria-label="View" className="inline-flex rounded-lg border p-0.5">
+            {(["posts", "chat"] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
+                      className={cn("rounded-md px-3 py-1 text-sm", view === v ? "bg-muted font-medium" : "text-muted-foreground")}>
+                {v === "posts" ? "Posts" : "Chat"}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {current && view === "chat" ? <CommunityRoom topic={current} /> : (<>
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : posts.length === 0 ? (
@@ -43,6 +61,7 @@ export function CommunityTab() {
           )}
         </>
       )}
+      </>)}
     </div>
   );
 }

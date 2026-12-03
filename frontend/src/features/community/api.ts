@@ -97,3 +97,41 @@ export function useSaveTopic() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.all }),
   });
 }
+
+export type RoomMessage = components["schemas"]["RoomMessageView"];
+export type RoomPage = components["schemas"]["RoomPage"];
+
+/** Characters a room message may have (backend RoomService). */
+export const MAX_MESSAGE_LENGTH = 1000;
+
+const roomKey = (slug: string) => ["community", "room", slug] as const;
+
+/** A topic's room history, oldest first per page; older pages come with fetchNextPage (E32-S02). */
+export function useRoomHistory(slug: string) {
+  return useInfiniteQuery({
+    queryKey: roomKey(slug),
+    initialPageParam: undefined as number | undefined,
+    queryFn: async ({ pageParam }) => (await api.GET("/api/community/topics/{slug}/messages", {
+      params: { path: { slug }, query: pageParam ? { before: pageParam } : {} },
+    })).data as RoomPage,
+    getNextPageParam: (last) => last?.nextBefore ?? undefined,
+  });
+}
+
+export function useSendRoomMessage(slug: string) {
+  return useMutation({
+    mutationFn: async (body: string) => {
+      const { data, error } = await api.POST("/api/community/topics/{slug}/messages", { params: { path: { slug } }, body: { body } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't send.");
+      return data as RoomMessage;
+    },
+  });
+}
+
+export function useDeleteRoomMessage() {
+  return useMutation({
+    mutationFn: async (messageId: number) => {
+      await api.DELETE("/api/community/messages/{messageId}", { params: { path: { messageId } } });
+    },
+  });
+}
