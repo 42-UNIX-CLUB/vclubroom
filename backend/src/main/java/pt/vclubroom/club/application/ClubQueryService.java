@@ -22,8 +22,10 @@ public class ClubQueryService {
 
     private final ClubRepository clubs;
     private final ClubDetailsAssembler assembler;
+    private final pt.vclubroom.club.spi.ClubOwnerDirectory owners;
 
-    public ClubQueryService(ClubRepository clubs, ClubDetailsAssembler assembler) {
+    public ClubQueryService(ClubRepository clubs, ClubDetailsAssembler assembler, pt.vclubroom.club.spi.ClubOwnerDirectory owners) {
+        this.owners = owners;
         this.clubs = clubs;
         this.assembler = assembler;
     }
@@ -47,6 +49,26 @@ public class ClubQueryService {
     }
 
     /** Admin lists, oldest first (the approval queue is first come, first served). */
+    /**
+     * E34-S06: the clubs of a status, each with whether it has an owner; ownerlessOnly keeps the orphaned ones (paged
+     * after filtering, as orphaned clubs are few).
+     */
+    public PageResponse<java.util.Map.Entry<ClubDetails, Boolean>> byStatusWithOwners(ClubStatus status, boolean ownerlessOnly, int page, int size) {
+        int pageSize = Math.min(Math.max(size, 1), 100);
+        if (!ownerlessOnly) {
+            PageResponse<ClubDetails> result = byStatus(status, page, pageSize);
+            java.util.Set<UUID> owned = owners.withOwner(result.items().stream().map(ClubDetails::id).toList());
+            return new PageResponse<>(result.items().stream().map(d -> java.util.Map.entry(d, !owned.contains(d.id()))).toList(),
+                result.page(), result.size(), result.totalElements());
+        }
+        List<Club> all = clubs.findByStatus(status, Sort.by(Sort.Direction.ASC, "createdAt"));
+        java.util.Set<UUID> owned = owners.withOwner(all.stream().map(Club::id).toList());
+        List<Club> orphaned = all.stream().filter(c -> !owned.contains(c.id())).toList();
+        List<java.util.Map.Entry<ClubDetails, Boolean>> items = orphaned.stream().skip((long) Math.max(page, 0) * pageSize).limit(pageSize)
+            .map(c -> java.util.Map.entry(assembler.toDetails(c), true)).toList();
+        return new PageResponse<>(items, page, pageSize, orphaned.size());
+    }
+
     public PageResponse<ClubDetails> byStatus(ClubStatus status, int page, int size) {
         Page<Club> result = clubs.findByStatus(status,
             PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.ASC, "createdAt")));

@@ -59,8 +59,8 @@ class IdentityNotificationListener {
         dispatcher.dispatch(new NotificationDraft(NotificationType.TWO_FACTOR_LOCKOUTS,
             "Repeated wrong two-factor codes",
             who + "'s code checks locked " + e.lockouts() + " times in a day: someone may be guessing codes with the "
-                + "password. Check with them, and disable the account in Admin › Users if needed.",
-            "/admin/users", Map.of("userId", e.userId().toString()),
+                + "password. Check with them, and disable the account in Admin › People if needed.",
+            "/admin/people/" + e.userId(), Map.of("userId", e.userId().toString()),
             "TWO_FACTOR_LOCKOUTS:" + e.userId() + ":" + day.format(e.at())), Set.copyOf(users.adminIds()));
     }
 }
