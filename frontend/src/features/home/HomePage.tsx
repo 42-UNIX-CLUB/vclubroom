@@ -5,6 +5,7 @@ import { useMe } from "@/features/auth";
 import { useCampusCalendar } from "@/features/calendar";
 import { useChatUnread } from "@/features/chat";
 import { ForYou } from "@/features/feed";
+import { TodayStrip } from "@/features/goals";
 import { useForumUnread } from "@/features/forum";
 import { formatTime } from "@/shared/lib/dates";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
@@ -18,7 +19,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /**
- * The member Home (E34-S03, U-07): what is happening now, my clubs with unread counts, what's next, then For you.
+ * The member Home (E34-S03, U-07): today's check-ins and what's due (E36), what is happening now, my clubs with unread counts, what's next, then For you.
  * Phones read it top to bottom; laptops move My clubs and Next up into a side column.
  */
 export function HomePage() {
@@ -47,6 +48,7 @@ export function HomePage() {
           Hey{firstName ? `, ${firstName}` : ""}
           <span aria-hidden="true" className="ml-1 inline-block h-[0.8em] w-[0.4em] translate-y-[0.06em] bg-duck motion-safe:animate-[ns-blink_1.1s_steps(1)_infinite]" />
         </h1>
+        <TodayStrip />
         {live.map((event) => (
           <section key={event.id} aria-label="Happening now"
                    className="rounded-xl border-2 border-dashed border-duck bg-card p-4">
