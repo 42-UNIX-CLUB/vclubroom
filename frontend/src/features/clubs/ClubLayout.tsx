@@ -30,8 +30,8 @@ const TABS: { path: string; label: string; match: string[]; visible?: (viewer: V
 ];
 
 /**
- * Frame of every /c/:slug page (08-frontend §9.2): header, then sidebar · page · about panel
- * (stacked on phones). Loads the club once; pages read it with useCurrentClub().
+ * Frame of every /c/:slug page (08-frontend §9.2, E34-S04): header, the five club tabs, then the page, with the
+ * channel list on its left on laptops. Loads the club once; pages read it with useCurrentClub().
  */
 export function ClubLayout() {
   const { slug = "" } = useParams();
