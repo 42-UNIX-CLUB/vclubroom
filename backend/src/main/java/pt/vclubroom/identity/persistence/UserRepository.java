@@ -21,7 +21,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByLoginIgnoreCase(String login);
 
-    @Query("select u from User u where lower(u.login) = lower(:login) and u.provider = pt.vclubroom.identity.domain.AuthProvider.LOCAL")
+    /** Accounts that can log in with a password (E37-S01: 42 accounts too, once they set one). */
+    @Query("select u from User u where lower(u.login) = lower(:login) and u.passwordHash is not null")
     Optional<User> findLocalByLogin(@Param("login") String login);
 
     List<User> findByIdIn(Collection<UUID> ids);
