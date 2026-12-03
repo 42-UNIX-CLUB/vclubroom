@@ -163,4 +163,69 @@ class GoalIntegrationTests {
         as(owner, delete("/api/goals/{id}", b), "").andExpect(status().isNoContent());
         mvc.perform(get("/api/goals/{id}", b).with(user(ana.id(), false))).andExpect(status().isNotFound());
     }
+
+    @Autowired
+    pt.vclubroom.goals.application.GoalCalendar goalCalendar;
+
+    @Autowired
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** E36-S02: daily challenges: check in, undo, streaks, how many joiners checked in. */
+    @Test
+    void challengesHaveCheckInsAndStreaks() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        UUID clubId = club(owner, ana);
+        String created = as(owner, post("/api/clubs/{id}/goals", clubId), "{\"title\":\"Code 30 min\",\"kind\":\"CHALLENGE\",\"cadence\":\"DAILY\"}")
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.cadence").value("DAILY"))
+            .andExpect(jsonPath("$.challenge.recent", hasSize(14))).andReturn().getResponse().getContentAsString();
+        String goalId = JsonPath.read(created, "$.id");
+        as(ana, put("/api/goals/{id}/checkin", goalId), "")
+            .andExpect(jsonPath("$.joined").value(true))
+            .andExpect(jsonPath("$.challenge.checkedIn").value(true))
+            .andExpect(jsonPath("$.challenge.currentStreak").value(1))
+            .andExpect(jsonPath("$.challenge.checkedInCount").value(1))
+            .andExpect(jsonPath("$.challenge.recent[13].mark").value("DONE"));
+        as(ana, delete("/api/goals/{id}/checkin", goalId), "")
+            .andExpect(jsonPath("$.challenge.checkedIn").value(false)).andExpect(jsonPath("$.challenge.currentStreak").value(0));
+        String goal = JsonPath.read(goal(owner, clubId, "PERSONAL", (String) null), "$.id");
+        as(ana, put("/api/goals/{id}/checkin", goal), "").andExpect(jsonPath("$.code").value("GOAL_NOT_A_CHALLENGE"));
+    }
+
+    /** E36-S02: my Today strip, the calendars' deadlines, and the reminder the evening before. */
+    @Test
+    void todayDeadlinesAndRemindersFollowWhatIJoined() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        User rui = person("Rui");
+        UUID clubId = club(owner, ana, rui);
+        LocalDate tomorrow = pt.vclubroom.goals.application.ClubDay.today(java.time.Clock.systemUTC()).plusDays(1);
+        String created = goal(owner, clubId, "PERSONAL", tomorrow.toString());
+        String goalId = JsonPath.read(created, "$.id");
+        String itemId = JsonPath.read(created, "$.items[0].id");
+        as(ana, put("/api/goals/{id}/join", goalId), "").andExpect(status().isOk());
+        String challenge = JsonPath.read(as(owner, post("/api/clubs/{id}/goals", clubId),
+            "{\"title\":\"Daily kata\",\"kind\":\"CHALLENGE\"}").andReturn().getResponse().getContentAsString(), "$.id");
+        as(ana, put("/api/goals/{id}/join", challenge), "").andExpect(status().isOk());
+
+        mvc.perform(get("/api/me/goals/today").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$[0].goalId").value(challenge))                          // challenges first
+            .andExpect(jsonPath("$[0].checkedIn").value(false))
+            .andExpect(jsonPath("$[1].itemId").value(itemId));
+        mvc.perform(get("/api/me/goal-deadlines").param("from", tomorrow.toString()).param("to", tomorrow.toString()).with(user(ana.id(), false)))
+            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].itemId").value(itemId));
+        mvc.perform(get("/api/me/goal-deadlines").param("from", tomorrow.toString()).param("to", tomorrow.toString()).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$", hasSize(0)));                                          // Rui didn't join
+        mvc.perform(get("/api/clubs/{id}/goal-deadlines", clubId).param("from", tomorrow.toString()).param("to", tomorrow.toString())
+                .with(user(rui.id(), false)))
+            .andExpect(jsonPath("$", hasSize(1)));                                          // but sees the club's
+
+        goalCalendar.remind(tomorrow);
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> mvc.perform(get("/api/notifications").with(user(ana.id(), false)))
+            .andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1))));
+        goalCalendar.remind(tomorrow);                                                       // again: still once
+        Thread.sleep(1500);
+        mvc.perform(get("/api/notifications").with(user(ana.id(), false))).andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(1)));
+        mvc.perform(get("/api/notifications").with(user(rui.id(), false))).andExpect(jsonPath("$.items[?(@.type == 'GOAL_DUE_SOON')]", hasSize(0)));
+    }
 }

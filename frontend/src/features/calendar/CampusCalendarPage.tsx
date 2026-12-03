@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useGoalDeadlines } from "@/features/goals";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
 import { type CalendarRange, useCampusCalendar } from "./api";
@@ -10,6 +11,10 @@ export function CampusCalendarPage() {
   const [scope, setScope] = useState<"all" | "mine">("all");
   const [range, setRange] = useState<CalendarRange | null>(null);
   const { data: items = [] } = useCampusCalendar(scope, range);
+  // E36-S02: due dates of the goals I joined.
+  const { data: due = [] } = useGoalDeadlines(range ? { from: range.from.slice(0, 10), to: range.to.slice(0, 10) } : null);
+  const deadlines = due.map((d) => ({ id: d.itemId ?? "", title: `${d.clubName} · ${d.goalTitle}: ${d.itemTitle}`, date: d.dueOn ?? "",
+    link: `/c/${d.clubSlug}/goals/${d.goalId}` }));
 
   return (
     <>
@@ -20,7 +25,7 @@ export function CampusCalendarPage() {
           <TabsTrigger value="mine">My clubs</TabsTrigger>
         </TabsList>
       </Tabs>
-      <LazyCalendarView items={items} showClub onRangeChange={setRange} />
+      <LazyCalendarView items={items} showClub onRangeChange={setRange} deadlines={deadlines} />
     </>
   );
 }

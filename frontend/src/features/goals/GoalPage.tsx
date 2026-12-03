@@ -11,7 +11,9 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useChangeGoal, useDeleteGoal, useGoal, useJoinGoal } from "./api";
 import { Faces } from "./Faces";
+import { CheckInButton } from "./CheckInButton";
 import { SegmentedBar } from "./SegmentedBar";
+import { StreakRow } from "./StreakRow";
 import { useTickWithUndo } from "./useTickWithUndo";
 
 /** /c/:slug/goals/:goalId (E36-S01): its items, mine or everyone's, joining, ticking, and managing. */
@@ -49,15 +51,25 @@ export function GoalPage() {
           {goal.ended && " · Ended"}
         </p>
         {goal.description && <p className="text-sm whitespace-pre-wrap">{goal.description}</p>}
+        {goal.challenge ? (
+          <div className="space-y-2">
+            <StreakRow challenge={goal.challenge} />
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              {writable && <CheckInButton goalId={goal.id ?? ""} checkedIn={!!goal.challenge.checkedIn} title={goal.title} />}
+              <span className="text-muted-foreground">{goal.challenge.checkedInCount ?? 0} of {goal.joiners ?? 0} checked in {goal.cadence === "WEEKLY" ? "this week" : "today"} · days end at 4 a.m.</span>
+            </div>
+          </div>
+        ) : (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <SegmentedBar done={done} total={total} />
           <span>{personal ? `${done} of ${total} done by you` : `${done} of ${total} done`}</span>
         </div>
+        )}
         <div className="flex flex-wrap gap-2">
           {writable && (goal.joined
             ? <Button variant="outline" size="sm" onClick={() => join.mutate(false, { onError })}>Leave goal</Button>
             : <Button size="sm" onClick={() => join.mutate(true, { onError })}>Join this goal</Button>)}
-          {personal && (
+          {personal && !goal.challenge && (
             <div role="group" aria-label="Show" className="inline-flex rounded-lg border p-0.5">
               {(["mine", "everyone"] as const).map((v) => (
                 <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
@@ -69,7 +81,7 @@ export function GoalPage() {
           )}
         </div>
       </header>
-      <ol aria-label="Items" className="divide-y rounded-xl border">
+      {!goal.challenge && <ol aria-label="Items" className="divide-y rounded-xl border">
         {goal.items?.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center gap-3 p-3">
             <button type="button" disabled={!canTick} aria-pressed={!!item.doneByMe}
@@ -94,7 +106,7 @@ export function GoalPage() {
             )}
           </li>
         ))}
-      </ol>
+      </ol>}
       {goal.canManage && (
         <section aria-label="Manage this goal" className="flex flex-wrap gap-2 border-t pt-4">
           {writable && (

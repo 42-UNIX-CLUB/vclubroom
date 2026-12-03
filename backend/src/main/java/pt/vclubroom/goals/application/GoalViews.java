@@ -26,11 +26,19 @@ public final class GoalViews {
      */
     public record GoalView(UUID id, UUID clubId, String title, String description, String kind, String progress,
                            UUID threadPostId, boolean featured, boolean archived, boolean ended, Instant createdAt, int itemCount, int myDone,
-                           int joiners, boolean joined, boolean canManage, List<ItemView> items) { }
+                           int joiners, boolean joined, boolean canManage, List<ItemView> items,
+                           String cadence, Challenge challenge) { }
+
+    /**
+     * A challenge as I see it (E36-S02): whether I checked in this period, how many joiners did, my streaks, and the
+     * recent periods (14 days or 8 weeks) as DONE, NAPPED, MISSED or OPEN.
+     */
+    public record Challenge(boolean checkedIn, int checkedInCount, int currentStreak, int longestStreak,
+                            List<Streaks.Day> recent) { }
 
     public record NewItem(String title, LocalDate dueOn) { }
 
-    public record NewGoal(String title, String description, String kind, String progress, List<NewItem> items) { }
+    public record NewGoal(String title, String description, String kind, String progress, List<NewItem> items, String cadence) { }
 
     public record GoalChange(String title, String description, Boolean featured, Boolean archived, UUID threadPostId) { }
 }
