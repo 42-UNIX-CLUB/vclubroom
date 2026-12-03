@@ -9,12 +9,31 @@ import { useCommunityModeration, useCommunityPosts, useTopics } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
 import { CommunityPostCard } from "./CommunityPostCard";
 import { CommunityRoom } from "./CommunityRoom";
+import { PeopleView } from "./PeopleView";
 
 /**
  * The feed's Community tab (E32-S01): everyone's posts, newest first, filtered by topic, with a composer on top. With a
  * topic chosen, Chat opens its live room (E32-S02).
  */
 export function CommunityTab() {
+  const [section, setSection] = useState<"posts" | "people">("posts");
+  return (
+    <div className="max-w-2xl space-y-4">
+      <div role="group" aria-label="Community" className="inline-flex rounded-lg border p-0.5">
+        {(["posts", "people"] as const).map((s) => (
+          <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)}
+                  className={cn("rounded-md px-3 py-1 text-sm", section === s ? "bg-muted font-medium" : "text-muted-foreground")}>
+            {s === "posts" ? "Posts and chat" : "People"}
+          </button>
+        ))}
+      </div>
+      {section === "people" ? <PeopleView /> : <PostsAndChat />}
+    </div>
+  );
+}
+
+/** Topics, posts and each topic's live room (E32-S01, E32-S02). */
+function PostsAndChat() {
   const { data: topics } = useTopics();
   const { data: moderation } = useCommunityModeration();
   const [topic, setTopic] = useState("");                         // a slug; "" for every topic
@@ -23,7 +42,7 @@ export function CommunityTab() {
   const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="space-y-4">
       {moderation?.moderator && (
         <p className="text-right text-sm"><Link to="/community/reports" className="underline">Community reports</Link></p>
       )}

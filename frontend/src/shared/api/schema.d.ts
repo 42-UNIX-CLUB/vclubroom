@@ -364,6 +364,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/presence/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["activeNow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/presence": {
         parameters: {
             query: {
@@ -2910,6 +2926,10 @@ export interface components {
             /** Format: date-time */
             expiresAt?: string;
         };
+        ActivePerson: {
+            person?: components["schemas"]["UserSummary"];
+            presence?: components["schemas"]["PresenceView"];
+        };
         PresenceView: {
             /** Format: uuid */
             userId?: string;
@@ -4752,6 +4772,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["MyStatus"];
+                };
+            };
+        };
+    };
+    activeNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ActivePerson"][];
                 };
             };
         };

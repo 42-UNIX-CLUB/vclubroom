@@ -33,13 +33,19 @@ public class PresenceService implements Presence {
     static final Duration HEARTBEAT_TTL = Duration.ofSeconds(150);
     static final int MAX_LOOKUP = 100;
     private static final String KEY = "presence:";
+    /** Everyone's last heartbeat, scored by time: who's around, in one lookup (E32-S05). */
+    private static final String RECENT = "presence-recent";
+    static final int ACTIVE_LIMIT = 50;
 
     private final StringRedisTemplate redis;
     private final NamedParameterJdbcTemplate jdbc;
     private final Blocks blocks;
+    private final pt.vclubroom.identity.api.UserDirectory users;
     private final Clock clock;
 
-    PresenceService(StringRedisTemplate redis, NamedParameterJdbcTemplate jdbc, Blocks blocks, Clock clock) {
+    PresenceService(StringRedisTemplate redis, NamedParameterJdbcTemplate jdbc, Blocks blocks, pt.vclubroom.identity.api.UserDirectory users,
+                    Clock clock) {
+        this.users = users;
         this.redis = redis;
         this.jdbc = jdbc;
         this.blocks = blocks;
@@ -49,6 +55,26 @@ public class PresenceService implements Presence {
     /** The app is open; active: its person used it in the last 10 minutes. */
     public void heartbeat(UUID me, boolean active) {
         redis.opsForValue().set(KEY + me, active ? "active" : "idle", HEARTBEAT_TTL);
+        long now = clock.millis();
+        redis.opsForZSet().add(RECENT, me.toString(), now);
+        redis.opsForZSet().removeRangeByScore(RECENT, 0, now - HEARTBEAT_TTL.toMillis());
+    }
+
+    /**
+     * Who's around now (E32-S05), most recent first: people with a heartbeat, minus the invisible and anyone across a
+     * block. Myself left out.
+     */
+    @Transactional(readOnly = true)
+    public List<ActivePerson> activeNow(UUID me) {
+        long now = clock.millis();
+        var recent = redis.opsForZSet().reverseRangeByScore(RECENT, now - HEARTBEAT_TTL.toMillis(), Double.MAX_VALUE, 0, ACTIVE_LIMIT * 2L);
+        if (recent == null || recent.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = recent.stream().map(UUID::fromString).filter(id -> !id.equals(me)).toList();
+        List<PresenceView> around = of(me, ids).stream().filter(p -> !"OFFLINE".equals(p.state())).limit(ACTIVE_LIMIT).toList();
+        var people = users.findByIds(around.stream().map(PresenceView::userId).toList());
+        return around.stream().filter(p -> people.containsKey(p.userId())).map(p -> new ActivePerson(people.get(p.userId()), p)).toList();
     }
 
     @Transactional(readOnly = true)
