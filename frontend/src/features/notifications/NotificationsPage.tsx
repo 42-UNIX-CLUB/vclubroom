@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { BusyBanner } from "@/features/presence";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs";
@@ -26,6 +27,7 @@ export function NotificationsPage() {
   return (
     <>
       <PageHeader title="Notifications" />
+      <div className="mb-4"><BusyBanner /></div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Tabs value={unreadOnly ? "unread" : "all"} onValueChange={(value) => setUnreadOnly(value === "unread")}>
           <TabsList>
