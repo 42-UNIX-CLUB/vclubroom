@@ -45,6 +45,20 @@ public enum NotificationType {
     public boolean defaultInApp() { return defaultInApp; }
     public boolean defaultEmail() { return defaultEmail; }
 
+    /** The areas of the preferences form (E34-S05), each switched on or off at once. */
+    public enum Group { CLUBS, EVENTS, MESSAGES, GOALS, PEOPLE, ACCOUNT }
+
+    /** Which area a type belongs to, by its name, so new types land in the right area without a list to keep. */
+    public Group group() {
+        String n = name();
+        if (n.startsWith("EVENT_")) return Group.EVENTS;
+        if (n.startsWith("GOAL_")) return Group.GOALS;
+        if (n.equals("NEW_DIRECT_MESSAGE")) return Group.MESSAGES;
+        if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
+        if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")) return Group.ACCOUNT;
+        return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
+    }
+
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */
     public boolean support() { return name().startsWith("SUPPORT_"); }
 }

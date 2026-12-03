@@ -163,7 +163,7 @@ export function ChatRoom({ channel, readFrom }: {
         {isPending ? (
           <Skeleton className="h-16" aria-hidden="true" />
         ) : messages.length === 0 && waiting.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi!</p>
+          <p className="py-8 text-center text-sm text-muted-foreground">No messages yet. Say hi.</p>
         ) : (
           <ol aria-label="Messages" className="space-y-3">
             {messages.map((message) => {

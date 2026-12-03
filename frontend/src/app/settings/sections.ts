@@ -1,0 +1,46 @@
+import {
+  BellIcon, CalendarDaysIcon, CodeXmlIcon, LockIcon, type LucideIcon, PlugIcon, SunMoonIcon, UserIcon, UsersIcon,
+} from "lucide-react";
+
+/** The eight Settings pages (E34-S05, U-09), grouped as the index shows them. */
+export const SECTIONS: { group: string; items: { path: string; title: string; about: string; icon: LucideIcon }[] }[] = [
+  {
+    group: "You",
+    items: [
+      { path: "profile", title: "Profile", about: "Bio, banner, accent colour, links", icon: UserIcon },
+      { path: "privacy", title: "Privacy and people", about: "Friends, who can message you, blocked people", icon: UsersIcon },
+    ],
+  },
+  {
+    group: "App",
+    items: [
+      { path: "notifications", title: "Notifications", about: "In app and email, by area", icon: BellIcon },
+      { path: "appearance", title: "Appearance", about: "Light, dark or your device's theme", icon: SunMoonIcon },
+      { path: "security", title: "Account and security", about: "Two-factor sign-in, password", icon: LockIcon },
+    ],
+  },
+  {
+    group: "Connections",
+    items: [
+      { path: "calendar", title: "Calendar", about: "Your events in your calendar app", icon: CalendarDaysIcon },
+      { path: "apps", title: "Connected apps", about: "Apps that can use your account", icon: PlugIcon },
+      { path: "developer", title: "Developer", about: "Tokens and your own apps", icon: CodeXmlIcon },
+    ],
+  },
+];
+
+/** Where the old one-page anchors (/settings#tokens, still in older notifications and emails) live now. */
+export const OLD_ANCHORS: Record<string, string> = {
+  profile: "/settings/profile",
+  friends: "/settings/privacy#friends",
+  messaging: "/settings/privacy#messaging",
+  blocked: "/settings/privacy#blocked",
+  theme: "/settings/appearance",
+  notifications: "/settings/notifications",
+  calendar: "/settings/calendar",
+  "authorized-apps": "/settings/apps",
+  tokens: "/settings/developer#tokens",
+  apps: "/settings/developer#apps",
+  security: "/settings/security",
+  password: "/settings/security#password",
+};
