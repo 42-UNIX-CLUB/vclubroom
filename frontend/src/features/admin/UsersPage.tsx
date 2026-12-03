@@ -17,7 +17,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser } from "./api";
+import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
@@ -37,6 +37,7 @@ export function UsersPage() {
   const resetTwoFactor = useResetUserTwoFactor();
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
+  const [preparing, setPreparing] = useState<AdminUser | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
@@ -75,6 +76,9 @@ export function UsersPage() {
                       {user.twoFactorEnabled
                         ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
                         : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
+                      {user.expectedFortyTwoLogin && (
+                        <Badge variant="outline" title="Their first Login with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
+                      )}
                       {disabled && <Badge variant="destructive">Disabled</Badge>}
                       {self && <Badge variant="secondary">You</Badge>}
                     </p>
@@ -93,6 +97,9 @@ export function UsersPage() {
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
                       {user.provider === "LOCAL" && (
                         <Button variant="ghost" size="sm" onClick={() => setResetting(user)}><KeyRoundIcon aria-hidden="true" /> Reset password</Button>
+                      )}
+                      {!user.fortyTwoLogin && (
+                        <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
                       <Button variant="ghost" size="sm" onClick={() => setConfirm({
                         title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
@@ -119,6 +126,7 @@ export function UsersPage() {
       </ul>
       {creating && <CreateAccountDialog onClose={() => setCreating(false)} />}
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
+      {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
                      confirmLabel={confirm?.label ?? ""} onConfirm={() => confirm!.run()} onClose={() => setConfirm(null)} />
     </>
@@ -148,9 +156,11 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => temporaryPassword());
   const [admin, setAdmin] = useState(false);
+  const [fortyTwo, setFortyTwo] = useState("");
 
   function onCreate() {
-    create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin }, {
+    create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin,
+      ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
         onClose();
@@ -179,12 +189,44 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <PasswordField id="new-password" value={password} onChange={setPassword} />
+        <Field>
+          <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
+          <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
+          <p className="text-xs text-muted-foreground">Their first Login with 42 with this login lands in this account, with everything you set up.</p>
+        </Field>
         <label className="flex items-center gap-3 text-sm">
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
         </label>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!username.trim() || !displayName.trim() || password.length < 10 || create.isPending} onClick={onCreate}>Create account</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** E37-S02: the 42 login an account is prepared for; empty clears it. */
+function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const expect = useExpectFortyTwoLogin();
+  const [login, setLogin] = useState(user.expectedFortyTwoLogin ?? "");
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
+          <DialogDescription>Their first Login with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
+        </DialogHeader>
+        <Field>
+          <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>
+          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
+        </Field>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button disabled={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
+            onSuccess: () => { toast.success(login.trim() ? `Waiting for ${login.trim()} to log in with 42.` : "No longer waiting for a 42 login."); onClose(); },
+            onError: (e) => toast.error(e.message),
+          })}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
