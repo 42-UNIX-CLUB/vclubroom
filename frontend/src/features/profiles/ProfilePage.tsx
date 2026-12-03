@@ -51,19 +51,21 @@ export function ProfilePage() {
     <div className="max-w-2xl space-y-8">
       {person.active && (
         <div aria-hidden="true" className="-mb-4 h-28 overflow-hidden rounded-xl sm:h-36" style={{ backgroundColor: accentOf(look?.accent).fill }}>
-          {look?.bannerUrl && <img src={look.bannerUrl} alt="" className="size-full object-cover" />}
+          {/* No banner: the accent with a pixel dither (as clubs have), never a flat block. */}
+          {look?.bannerUrl ? <img src={look.bannerUrl} alt="" className="size-full object-cover" />
+            : <div className="size-full [background-image:repeating-conic-gradient(rgb(255_255_255/0.14)_0_25%,transparent_0_50%)] [background-size:8px_8px]" />}
         </div>
       )}
       <header className="flex flex-wrap items-center gap-4">
-        <span className="relative">
+        <span className="relative rounded-xl bg-background p-1">
           <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
           {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
         </span>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold">{name}</h1>
+          <h1 className="text-2xl font-extrabold break-words">{name}</h1>
           {person.active && <CustomStatus presence={presence} className="block" />}
           <p className="text-sm text-muted-foreground">
-            @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
+            <span className="font-mono text-xs">@{person.login}</span>{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
           {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>
@@ -100,8 +102,8 @@ export function ProfilePage() {
           )}
           {pinned && (
             <section aria-labelledby="profile-pinned" className="space-y-2">
-              <h2 id="profile-pinned" className="text-lg font-semibold">Pinned</h2>
-              <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border p-4 text-sm hover:bg-muted/50">
+              <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
+              <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border bg-card p-4 text-sm hover:bg-muted/50">
                 <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                 <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {pinned.replyCount ?? 0} replies</span>
               </Link>
@@ -109,13 +111,13 @@ export function ProfilePage() {
           )}
           <BadgeList userId={profile.person?.id} />
           <section aria-labelledby="profile-clubs" className="space-y-3">
-            <h2 id="profile-clubs" className="text-lg font-semibold">Clubs</h2>
+            <h2 id="profile-clubs" className="text-lg font-bold">Clubs</h2>
             {profile.clubs?.length ? (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {profile.clubs.map((club) => (
                   <li key={club.id}>
                     <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
-                          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-accent">
+                          className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50">
                       <ClubAvatar name={club.name ?? ""} size="sm" />
                       <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}
