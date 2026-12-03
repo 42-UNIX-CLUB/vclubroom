@@ -1,5 +1,6 @@
 package pt.vclubroom.chat;
 
+import static org.hamcrest.Matchers.hasSize;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.notNullValue;
@@ -153,5 +154,28 @@ class ChatIntegrationTests {
         clubs.archive(new Actor(UUID.randomUUID(), true), clubId, "Done");
         say(member, "anyone?", UUID.randomUUID())
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHANNEL_WRITE_DENIED"));
+    }
+
+    /** E34-S04: "Busy now": channels with activity in the last hour, busiest first; a quiet club has none. */
+    @Test
+    void busyNowListsLivelyChannelsBusiestFirst() throws Exception {
+        mvc.perform(get("/api/clubs/{id}/busy", clubId).with(user(member, false))).andExpect(jsonPath("$", hasSize(0)));
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(founder, false))).andReturn().getResponse().getContentAsString();
+        String forum = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'FORUM')].id").getFirst();
+        send(post("/api/channels/{id}/posts", forum), founder, "{\"title\":\"Welcome\",\"body\":\"Hi all\"}").andExpect(status().isCreated());
+        say(founder, "hi", UUID.randomUUID()).andExpect(status().isCreated());
+        say(member, "hello", UUID.randomUUID()).andExpect(status().isCreated());
+        say(member, "ready?", UUID.randomUUID()).andExpect(status().isCreated());
+
+        mvc.perform(get("/api/clubs/{id}/busy", clubId).with(user(stranger, false)))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$", hasSize(2)))
+            .andExpect(jsonPath("$[0].channelId").value(lounge))                       // two people beat one
+            .andExpect(jsonPath("$[0].kind").value("CHAT"))
+            .andExpect(jsonPath("$[0].messagesLastHour").value(3))
+            .andExpect(jsonPath("$[0].peopleLastHour").value(2))
+            .andExpect(jsonPath("$[0].spaceSlug").isNotEmpty())
+            .andExpect(jsonPath("$[1].channelId").value(forum))
+            .andExpect(jsonPath("$[1].messagesLastHour").value(1));
     }
 }

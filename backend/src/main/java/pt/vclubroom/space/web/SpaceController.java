@@ -42,6 +42,12 @@ class SpaceController {
         return queries.spacesOf(clubId, me.actor(), includeArchived);
     }
 
+    /** E34-S04: "Busy now" on the club Home. */
+    @GetMapping("/api/clubs/{clubId}/busy")
+    List<pt.vclubroom.space.application.BusyChannel> busy(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId) {
+        return queries.busy(clubId, me.actor());
+    }
+
     @GetMapping("/api/spaces/{spaceId}")
     SpaceView space(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("spaceId") UUID spaceId) {
         return queries.space(spaceId, me.actor());
