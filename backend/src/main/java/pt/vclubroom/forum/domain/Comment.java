@@ -41,6 +41,9 @@ public class Comment {
     @Column(name = "deleted_by")
     private UUID deletedBy;
 
+    @Column(name = "system_kind")
+    private String systemKind;
+
     protected Comment() {
         // JPA
     }
@@ -60,8 +63,22 @@ public class Comment {
         return c;
     }
 
+    /** E36-S03: a system row about someone (a goal's milestone), top-level, never edited or replied to. */
+    public static Comment system(Post post, UUID aboutId, String kind, String body, Instant now) {
+        Comment c = reply(post, null, aboutId, body, now);
+        c.systemKind = kind;
+        return c;
+    }
+
+    public String systemKind() {
+        return systemKind;
+    }
+
     public void edit(UUID editor, String newBody, Instant now) {
         requireNotDeleted();
+        if (systemKind != null) {
+            throw new BusinessRuleException("CANNOT_EDIT_SYSTEM", "This row is written by Clubroom.");
+        }
         if (!authorId.equals(editor)) {
             throw new BusinessRuleException("NOT_AUTHOR", "Only the author can edit this comment.");
         }

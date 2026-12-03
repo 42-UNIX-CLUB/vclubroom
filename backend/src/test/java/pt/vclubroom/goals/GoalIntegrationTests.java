@@ -281,4 +281,53 @@ class GoalIntegrationTests {
         mvc.perform(get("/api/me/goals/today").with(user(ana.id(), false))).andExpect(jsonPath("$", hasSize(0)));
         mvc.perform(get("/api/goals/{id}", goalId).with(user(owner.id(), false))).andExpect(jsonPath("$.joiners").value(0));
     }
+
+    /**
+     * E36-S03: finishing marks each milestone in the goal's thread and announces the finished goal in the club's chat,
+     * once even after an undo and redo, and earns badges, which their owner can hide.
+     */
+    @Test
+    void finishingMarksTheThreadAnnouncesInChatAndEarnsBadges() throws Exception {
+        User owner = person("Olga");
+        User ana = person("Ana");
+        User rui = person("Rui");
+        UUID clubId = club(owner, ana, rui);
+        String spaces = mvc.perform(get("/api/clubs/{id}/spaces", clubId).with(user(owner.id(), false))).andReturn().getResponse().getContentAsString();
+        String forum = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'FORUM')].id").getFirst();
+        String lounge = JsonPath.<List<String>>read(spaces, "$[0].channels[?(@.type == 'CHAT')].id").getFirst();
+        String thread = JsonPath.read(as(owner, post("/api/channels/{id}/posts", forum), "{\"title\":\"Dune\",\"body\":\"Let's talk\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        String far = LocalDate.now().plusDays(10).toString();
+        String created = goal(owner, clubId, "PERSONAL", far, far);
+        String goalId = JsonPath.read(created, "$.id");
+        as(owner, patch("/api/goals/{id}", goalId), "{\"threadPostId\":\"" + thread + "\"}").andExpect(status().isOk());
+        String first = JsonPath.read(created, "$.items[0].id");
+        String second = JsonPath.read(created, "$.items[1].id");
+
+        as(ana, put("/api/goal-items/{id}/done", first), "").andExpect(status().isOk());
+        as(ana, put("/api/goal-items/{id}/done", second), "").andExpect(status().isOk());
+        as(ana, delete("/api/goal-items/{id}/done", second), "").andExpect(status().isOk());
+        as(ana, put("/api/goal-items/{id}/done", second), "").andExpect(status().isOk());       // undo and redo: nothing twice
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            mvc.perform(get("/api/posts/{id}/comments", thread).with(user(rui.id(), false)))
+                .andExpect(jsonPath("$.items[?(@.systemKind == 'GOAL_MILESTONE')]", hasSize(2)))
+                .andExpect(jsonPath("$.items[?(@.systemKind == 'GOAL_MILESTONE')].body", org.hamcrest.Matchers.hasItem("finished Part 1")));
+            mvc.perform(get("/api/channels/{id}/messages", lounge).with(user(rui.id(), false)))
+                .andExpect(jsonPath("$.items[?(@.systemKind == 'GOAL_FINISHED')]", hasSize(1)))
+                .andExpect(jsonPath("$.items[?(@.systemKind == 'GOAL_FINISHED')].author.id", org.hamcrest.Matchers.hasItem(ana.id().toString())));
+        });
+        String row = JsonPath.<List<String>>read(mvc.perform(get("/api/posts/{id}/comments", thread).with(user(ana.id(), false)))
+            .andReturn().getResponse().getContentAsString(), "$.items[?(@.systemKind == 'GOAL_MILESTONE')].id").getFirst();
+        as(ana, patch("/api/comments/{id}", row), "{\"body\":\"edited\"}").andExpect(status().is4xxClientError());
+
+        mvc.perform(get("/api/users/{id}/badges", ana.id()).with(user(rui.id(), false)))
+            .andExpect(jsonPath("$.badges[*].kind", org.hamcrest.Matchers.containsInAnyOrder("FIRST_FINISH", "EARLY_BIRD")))
+            .andExpect(jsonPath("$.badges[0].clubId").value(clubId.toString()))
+            .andExpect(jsonPath("$.badges[?(@.kind == 'EARLY_BIRD')].goalTitle", org.hamcrest.Matchers.hasItem("Read Dune")))
+            .andExpect(jsonPath("$.shown").doesNotExist());
+        as(ana, put("/api/me/badges/settings"), "{\"shown\":false}").andExpect(jsonPath("$.shown").value(false))
+            .andExpect(jsonPath("$.badges", hasSize(2)));                                       // I still see mine
+        mvc.perform(get("/api/users/{id}/badges", ana.id()).with(user(rui.id(), false))).andExpect(jsonPath("$.badges", hasSize(0)));
+    }
 }

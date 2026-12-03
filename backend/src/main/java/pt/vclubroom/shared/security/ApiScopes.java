@@ -35,7 +35,7 @@ public final class ApiScopes {
                 "/api/channels/{channelId}/posts/**", "/api/posts/**",
                 "/api/comments/**", "/api/reactions"),
             area(ApiArea.CHAT, "/api/clubs/{clubId}/chat-unread", "/api/channels/{channelId}/messages/**", "/api/messages/**"),
-            area(ApiArea.CLUBS, "/api/goals/**", "/api/goal-items/**", "/api/me/goal-deadlines", "/api/me/goals/**"),
+            area(ApiArea.CLUBS, "/api/goals/**", "/api/goal-items/**", "/api/me/goal-deadlines", "/api/me/goals/**", "/api/users/{userId}/badges", "/api/me/badges/**"),
             area(ApiArea.CLUBS, "/api/clubs/**", "/api/spaces/**", "/api/channels/**", "/api/ownership-invitations/**",
                 "/api/reports/**",
                 "/api/invite-links/**",

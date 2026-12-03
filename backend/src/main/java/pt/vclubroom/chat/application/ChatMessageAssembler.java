@@ -32,7 +32,7 @@ class ChatMessageAssembler {
             .map(m -> new ChatMessageView(m.id(), m.channelId(), m.era(), authors.get(m.authorId()),
                 m.isDeleted() ? null : m.body(),
                 m.isDeleted() ? List.of() : m.mediaIds().stream().map(media::get).filter(Objects::nonNull).toList(),
-                m.clientNonce(), m.isDeleted(), m.createdAt(), m.editedAt()))
+                m.clientNonce(), m.isDeleted(), m.createdAt(), m.editedAt(), m.systemKind()))
             .toList();
     }
 

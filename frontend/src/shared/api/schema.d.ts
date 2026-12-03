@@ -2593,6 +2593,40 @@ export interface paths {
         patch: operations["changeGoal"];
         trace?: never;
     };
+    "/api/users/{userId}/badges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["badges"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/badges/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["badgeSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/goals/{goalId}/leaderboard": {
         parameters: {
             query?: never;
@@ -3558,6 +3592,23 @@ export interface components {
             longestStreak?: number;
             me?: boolean;
         };
+        GoalBadge: {
+            /** @enum {string} */
+            kind?: "FIRST_FINISH" | "FINISHER" | "EARLY_BIRD" | "STREAK_7" | "STREAK_30" | "STREAK_100";
+            /** Format: uuid */
+            clubId?: string;
+            clubSlug?: string;
+            clubName?: string;
+            /** Format: date-time */
+            earnedAt?: string;
+            goalTitle?: string;
+            cadence?: string;
+        };
+        GoalBadges: {
+            /** @description Only to the person themselves: whether they show their badges */
+            shown?: boolean;
+            badges?: components["schemas"]["GoalBadge"][];
+        };
         GoalLeaderboard: {
             top?: components["schemas"]["GoalLeaderboardEntry"][];
             me?: components["schemas"]["GoalLeaderboardEntry"];
@@ -3716,6 +3767,8 @@ export interface components {
             parentId?: string;
         };
         CommentResponse: {
+            /** @description E36-S03: a row the platform writes (GOAL_MILESTONE, GOAL_FINISHED) */
+            systemKind?: string;
             /** Format: uuid */
             id?: string;
             /** Format: uuid */
@@ -4102,6 +4155,8 @@ export interface components {
             clientNonce: string;
         };
         ChatMessageView: {
+            /** @description E36-S03: a row the platform writes (GOAL_MILESTONE, GOAL_FINISHED) */
+            systemKind?: string;
             /** Format: int64 */
             id?: number;
             /** Format: uuid */
@@ -4790,6 +4845,54 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    badges: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalBadges"];
+                };
+            };
+        };
+    };
+    badgeSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    shown: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["GoalBadges"];
+                };
+            };
+        };
+    };
     adminClubReports: {
         parameters: {
             query?: {
