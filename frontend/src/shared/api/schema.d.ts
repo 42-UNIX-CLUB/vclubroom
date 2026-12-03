@@ -1833,6 +1833,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{userId}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["followStats"];
+        put: operations["follow"];
+        post?: never;
+        delete: operations["unfollow"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{userId}/friendship": {
         parameters: {
             query?: never;
@@ -2929,6 +2947,13 @@ export interface components {
         ActivePerson: {
             person?: components["schemas"]["UserSummary"];
             presence?: components["schemas"]["PresenceView"];
+        };
+        FollowStats: {
+            /** Format: int64 */
+            followers?: number;
+            /** Format: int64 */
+            following?: number;
+            followedByMe?: boolean;
         };
         PresenceView: {
             /** Format: uuid */
@@ -4556,6 +4581,7 @@ export interface operations {
             query?: {
                 topic?: string;
                 before?: string;
+                following?: boolean;
             };
             header?: never;
             path?: never;
@@ -4792,6 +4818,72 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ActivePerson"][];
+                };
+            };
+        };
+    };
+    followStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowStats"];
+                };
+            };
+        };
+    };
+    follow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowStats"];
+                };
+            };
+        };
+    };
+    unfollow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["FollowStats"];
                 };
             };
         };

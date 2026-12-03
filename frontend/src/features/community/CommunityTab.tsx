@@ -38,8 +38,9 @@ function PostsAndChat() {
   const { data: moderation } = useCommunityModeration();
   const [topic, setTopic] = useState("");                         // a slug; "" for every topic
   const [view, setView] = useState<"posts" | "chat">("posts");
+  const [following, setFollowing] = useState(false);              // E32-S07: only people I follow
   const current = topics?.find((t) => t.slug === topic);
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic);
+  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useCommunityPosts(topic, following);
   const posts = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
   return (
     <div className="space-y-4">
@@ -54,6 +55,11 @@ function PostsAndChat() {
             {t.name}
           </button>
         ))}
+        <button type="button" aria-pressed={following} onClick={() => setFollowing((f) => !f)}
+                className={cn("rounded-full border border-dashed px-3 py-1 text-sm transition-colors hover:bg-muted",
+                  following && "border-solid border-primary bg-primary/10")}>
+          Following
+        </button>
       </div>
       {current && (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -72,7 +78,8 @@ function PostsAndChat() {
       <CommunityComposer topics={topics} topicId={current?.id}
                          placeholder={current ? `Post in ${current.name}…` : "What's on your mind?"} />
       {isPending ? <Skeleton className="h-40" /> : posts.length === 0 ? (
-        <EmptyState icon={UsersRoundIcon} title="No posts yet" description="Be the first: say hello to everyone." />
+        <EmptyState icon={UsersRoundIcon} title="No posts yet"
+                    description={following ? "Nobody you follow has posted here yet. Find people in the People view." : "Be the first: say hello to everyone."} />
       ) : (
         <>
           <ul aria-label="Community posts" className="divide-y rounded-xl border">

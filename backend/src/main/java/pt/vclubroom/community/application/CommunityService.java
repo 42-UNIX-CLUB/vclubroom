@@ -46,9 +46,12 @@ public class CommunityService {
     private final MediaCatalog media;
     private final UserDirectory users;
     private final Blocks blocks;
+    private final pt.vclubroom.social.api.Follows follows;
     private final Clock clock;
 
-    CommunityService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, UserDirectory users, Blocks blocks, Clock clock) {
+    CommunityService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, UserDirectory users, Blocks blocks,
+                     pt.vclubroom.social.api.Follows follows, Clock clock) {
+        this.follows = follows;
         this.jdbc = jdbc;
         this.media = media;
         this.users = users;
@@ -68,12 +71,21 @@ public class CommunityService {
             (rs, n) -> topic(rs));
     }
 
-    /** Posts (not replies), newest first; in one topic when topic is a slug. */
+    /** Posts (not replies), newest first; in one topic when topic is a slug; following: only people I follow (E32-S07). */
     @Transactional(readOnly = true)
     public CommunityPage posts(UUID me, String topic, Instant before) {
+        return posts(me, topic, before, false);
+    }
+
+    @Transactional(readOnly = true)
+    public CommunityPage posts(UUID me, String topic, Instant before, boolean following) {
         var params = new MapSqlParameterSource("before", Timestamp.from(before == null ? clock.instant() : before))
             .addValue("hidden", array(hiddenFrom(me))).addValue("limit", PAGE);
         String where = "root_id is null and deleted_at is null and hidden_at is null and created_at < :before and not (author_id = any(cast(:hidden as uuid[])))";
+        if (following) {
+            where += " and author_id = any(cast(:followed as uuid[]))";
+            params.addValue("followed", array(follows.followeesOf(me)));
+        }
         if (topic != null && !topic.isBlank()) {
             where += " and topic_id = (select id from community.topics where slug = :topic)";
             params.addValue("topic", topic);

@@ -7,7 +7,10 @@ import { PeopleView } from "./PeopleView";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn() } }));
 vi.mock("@/features/auth", () => ({ useMe: () => ({ data: { id: "me" } }) }));
-vi.mock("@/features/friends", () => ({ FriendButton: ({ name }: { name: string }) => <button type="button">Add {name}</button> }));
+vi.mock("@/features/friends", () => ({
+  FriendButton: ({ name }: { name: string }) => <button type="button">Add {name}</button>,
+  FollowButton: ({ name }: { name: string }) => <button type="button">Follow {name}</button>,
+}));
 vi.mock("@/features/conversations", () => ({ MessageButton: () => <button type="button">Message</button> }));
 
 const ana = { id: "u1", login: "ana", displayName: "Ana" };
@@ -35,6 +38,7 @@ describe("PeopleView (E32-S05)", () => {
     expect(within(active).getByText("📚 Exams")).toBeTruthy();
     expect(within(active).getByRole("button", { name: "Add Ana" })).toBeTruthy();
     expect(within(active).getByRole("button", { name: "Message" })).toBeTruthy();
+    expect(within(active).getByRole("button", { name: "Follow Ana" })).toBeTruthy();
   });
 
   it("finds people by name or login, without buttons for myself", async () => {
