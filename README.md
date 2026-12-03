@@ -2,7 +2,7 @@
 
 > Discover, join and run 42 Portugal's student clubs, and keep them alive across generations.
 
-**Live demo:** <https://42clubroom.ensui.dev> · **Team:** UNIX_CLUB (see [Team](#team))
+**Live demo:** <https://clubroom.ft-unix.club> · **Team:** UNIX_CLUB (see [Team](#team))
 
 ![Join a club in 3 clicks](docs/assets/join-flow.gif)
 
