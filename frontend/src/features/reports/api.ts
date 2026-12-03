@@ -48,3 +48,11 @@ export function useDecideReport() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["reports"] }),
   });
 }
+
+/** E34-S06: open reports about club content across every club, one row per reported item, longest waiting first. */
+export function useAdminClubContentReports() {
+  return useQuery({
+    queryKey: [...keys.admin, "club-content"],
+    queryFn: async () => (await api.GET("/api/admin/reports/club-content", { params: { query: { size: 50 } } })).data,
+  });
+}

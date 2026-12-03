@@ -1,14 +1,83 @@
+import { ExternalLinkIcon } from "lucide-react";
+import { Link } from "react-router";
+import { toast } from "sonner";
+import { formatRelative } from "@/shared/lib/dates";
+import { Button } from "@/shared/ui/button";
+import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
-import { useAdminReports } from "./api";
+import { Skeleton } from "@/shared/ui/skeleton";
+import { useAdminClubContentReports, useAdminReports, useDecideReport } from "./api";
 import { ReportQueue } from "./ReportQueue";
 
-/** Admin › Reports (E25-S02): reports about people. */
+/**
+ * /admin/reports (E34-S06, U-10): one place for every open report. Club content from every club first (its moderators
+ * can decide too), then reports about people and direct messages.
+ */
 export function AdminReportsPage() {
   const { data, isPending } = useAdminReports();
   return (
     <>
-      <PageHeader title="Reports" description="Reports about people. Reports about content in a club go to its moderators." />
-      <ReportQueue reports={data} isPending={isPending} />
+      <PageHeader title="Reports" description="Every open report, longest waiting first." />
+      <div className="space-y-10">
+        <ClubContentQueue />
+        <section aria-labelledby="people-reports" className="space-y-3">
+          <h2 id="people-reports" className="text-lg font-bold">People and direct messages</h2>
+          <ReportQueue reports={data} isPending={isPending} />
+        </section>
+      </div>
     </>
+  );
+}
+
+function ClubContentQueue() {
+  const { data, isPending } = useAdminClubContentReports();
+  const decide = useDecideReport();
+  const rows = data?.items ?? [];
+
+  async function settle(reportIds: string[], handled: boolean) {
+    try {
+      for (const reportId of reportIds) await decide.mutateAsync({ reportId, handled });
+      toast.success(handled ? "Marked as handled. The reporters are told." : "Dismissed.");
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  }
+
+  return (
+    <section aria-labelledby="club-reports" className="space-y-3">
+      <h2 id="club-reports" className="text-lg font-bold">Club content{rows.length > 0 && ` (${data?.totalElements ?? rows.length})`}</h2>
+      {isPending ? <Skeleton className="h-24" /> : rows.length === 0 ? (
+        <EmptyState pose="nap" title="Nothing reported" description="Posts, comments and chat messages reported in any club show up here." />
+      ) : (
+        <ul className="divide-y rounded-xl border bg-card">
+          {rows.map((row) => {
+            const r = row.report ?? {};
+            const ids = row.reportIds ?? (r.id ? [r.id] : []);
+            return (
+              <li key={r.id} className="space-y-2 p-4">
+                <p className="font-mono text-xs text-muted-foreground">
+                  <Link to={`/c/${row.clubSlug}`} className="hover:underline">{row.clubName}</Link>
+                  {" · "}{(r.targetType ?? "").toLowerCase().replaceAll("_", " ")}
+                  {" · "}{row.reporters ?? 1} {(row.reporters ?? 1) === 1 ? "report" : "reports"}
+                  {row.firstReportedAt && ` · since ${formatRelative(row.firstReportedAt)}`}
+                </p>
+                <p className="font-semibold">{r.reason}</p>
+                {r.excerpt && <p className="line-clamp-3 text-sm break-words text-muted-foreground">{r.excerpt}</p>}
+                {r.deleted && <p className="text-sm text-muted-foreground">Already removed.</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                  {r.link && !r.deleted && (
+                    <Link to={r.link} className="mr-auto inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline">
+                      Open <ExternalLinkIcon aria-hidden="true" className="size-4" />
+                    </Link>
+                  )}
+                  <Button variant="outline" size="sm" disabled={decide.isPending} onClick={() => settle(ids, false)}>Dismiss</Button>
+                  <Button size="sm" disabled={decide.isPending} onClick={() => settle(ids, true)}>Mark handled</Button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
   );
 }

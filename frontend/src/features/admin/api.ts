@@ -24,6 +24,27 @@ export function useAdminClubs(status: ClubStatusFilter) {
 }
 
 /** Number shown on the "Approvals" badge of the admin navigation. */
+/** E34-S06: active clubs nobody owns any more, for the owner rescue. */
+export function useOwnerlessClubs() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "clubs", "ownerless"],
+    queryFn: async () => (await api.GET("/api/admin/clubs", { params: { query: { status: "ACTIVE", ownerless: true, size: 100 } } })).data,
+    // Only what the server marks as ownerless: an older server ignores the filter and would list every club.
+    select: (page) => ({ ...page, items: (page?.items ?? []).filter((club) => club.ownerless === true) }),
+  });
+}
+
+/** E34-S06, the owner rescue: make someone an owner of a club (AdminOwnershipController). */
+export function useAssignOwner() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ clubId, userId }: { clubId: string; userId: string }) => {
+      await api.POST("/api/admin/clubs/{clubId}/owners", { params: { path: { clubId } }, body: { userId } });
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+  });
+}
+
 export function usePendingClubCount(): number {
   return useAdminClubs("PENDING_APPROVAL").data?.totalElements ?? 0;
 }

@@ -55,8 +55,23 @@ describe("routes", () => {
     })) as never);
     const router = renderApp("/admin", admin);
     // The admin chunk loads lazily; on a cold first run Vite transforms it on demand, which can take over a second.
-    expect(await screen.findByRole("heading", { name: "Club approvals" }, { timeout: 5000 })).toBeTruthy();
-    await waitFor(() => expect(router.state.location.pathname).toBe("/admin/approvals"));
+    // E34-S06: the Overview says what needs an admin; with nothing waiting, that nothing does.
+    expect(await screen.findByRole("heading", { name: "Needs you" }, { timeout: 5000 })).toBeTruthy();
+    expect(await screen.findByText("Nothing waits for you. All caught up.")).toBeTruthy();
+    expect(router.state.location.pathname).toBe("/admin");
+  });
+
+  it("keeps the admin pages in the admin console, and old people links working (E34-S06)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({
+      data: path === "/api/users/{userId}" ? { id: "u7", login: "carla" }
+        : path === "/api/me/ownership-invitations" || path === "/api/admin/audit/actions" ? [] : { items: [], page: 0, size: 100, totalElements: 0 },
+    })) as never);
+    const router = renderApp("/admin/users?user=u7", admin);
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe("/admin/people?q=carla"), { timeout: 5000 });
+    cleanup();
+    renderApp("/admin/audit", admin);
+    expect(await screen.findByRole("navigation", { name: "Admin" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByText("Page not found")).toBeNull();
   });
 
   it("sends old feed links to Home and Community (E34-S03)", async () => {

@@ -1,44 +1,87 @@
-import { NavLink, Outlet } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { useAdminClubContentReports } from "@/features/reports";
 import { cn } from "@/shared/lib/utils";
-import { Badge } from "@/shared/ui/badge";
-import { usePendingClubCount, usePendingRevivalCount } from "./api";
+import { useOwnerlessClubs, usePendingClubCount, usePendingRevivalCount } from "./api";
+import { useHealthState } from "./OpsCard";
 
-const PAGES = [
-  { path: "approvals", label: "Approvals" },
-  { path: "revivals", label: "Revivals" },
-  { path: "clubs", label: "Clubs" },
-  { path: "users", label: "Users" },
-  { path: "campus-groups", label: "Campus groups" },
+/** Sections by job (E34-S06, U-10). `also` lists the pages that belong to a section. */
+const SECTIONS: { path: string; label: string; also?: string[] }[] = [
+  { path: "", label: "Overview" },
+  { path: "clubs", label: "Clubs", also: ["approvals", "revivals"] },
+  { path: "people", label: "People", also: ["users"] },
   { path: "reports", label: "Reports" },
-  { path: "audit", label: "Audit log" },
   { path: "apps", label: "Apps" },
+  { path: "campus-groups", label: "Campus groups" },
   { path: "community", label: "Community" },
+  { path: "health", label: "Health" },
+  { path: "audit", label: "Audit log" },
 ];
 
-/** Admin console frame (E15-S01): side navigation with the badges of what waits for a decision. */
+/** The Clubs section's own tabs: what waits for a decision, then every club. */
+const CLUB_PAGES = [
+  { path: "approvals", label: "To approve" },
+  { path: "revivals", label: "Revivals" },
+  { path: "clubs", label: "All clubs" },
+];
+
+/**
+ * Admin console frame (E15-S01, E34-S06): a rail on laptops, scrolling tabs on phones, each section with a count of
+ * what waits in it.
+ */
 export function AdminLayout() {
-  const pendingApprovals = usePendingClubCount();
-  const pendingRevivals = usePendingRevivalCount();
+  const { pathname } = useLocation();
+  const page = pathname.replace(/^\/admin\/?/, "").split("/")[0] ?? "";
+  const approvals = usePendingClubCount();
+  const revivals = usePendingRevivalCount();
+  const { data: reports } = useAdminClubContentReports();
+  const { data: ownerless } = useOwnerlessClubs();
+  const health = useHealthState();
+  const orphans = ownerless?.items?.length ?? 0;
+  const counts: Record<string, number> = {
+    clubs: approvals + revivals + orphans,
+    reports: reports?.totalElements ?? reports?.items?.length ?? 0,
+  };
+  const clubCounts: Record<string, number> = { approvals, revivals, clubs: orphans };
+  const current = SECTIONS.find(({ path, also }) => path === page || also?.includes(page))?.path ?? "";
+
   return (
-    <div className="grid gap-6 md:grid-cols-[12rem_1fr]">
-      <nav aria-label="Admin" className="flex flex-col gap-1">
-        <p className="px-3 pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Admin console</p>
-        {PAGES.map(({ path, label }) => (
-          <NavLink
-            key={path}
-            to={`/admin/${path}`}
-            className={({ isActive }) => cn(
-              "flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted",
-              isActive ? "bg-muted text-foreground" : "text-muted-foreground",
-            )}
-          >
-            {label}
-            {path === "approvals" && pendingApprovals > 0 && <Badge aria-label={`${pendingApprovals} pending`}>{pendingApprovals}</Badge>}
-            {path === "revivals" && pendingRevivals > 0 && <Badge aria-label={`${pendingRevivals} pending revivals`}>{pendingRevivals}</Badge>}
-          </NavLink>
-        ))}
+    <div className="lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-10">
+      <nav aria-label="Admin" className="-mx-4 mb-6 overflow-x-auto border-b px-4 lg:mx-0 lg:mb-0 lg:border-0 lg:px-0">
+        <p className="hidden px-3 pb-3 font-display text-[28px] leading-none lg:block">Admin</p>
+        <ul className="flex gap-1 lg:flex-col">
+          {SECTIONS.map(({ path, label }) => {
+            const n = counts[path] ?? 0;
+            const warn = path === "health" && health === "late";
+            const active = current === path;
+            return (
+              <li key={label} className="shrink-0">
+                <Link to={`/admin/${path}`} aria-current={active ? "page" : undefined}
+                         aria-label={n > 0 ? `${label}, ${n} waiting` : warn ? `${label}, something is late` : undefined}
+                         className={cn(
+                           "relative flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-semibold outline-none focus-visible:outline-2 focus-visible:outline-ring lg:min-h-10",
+                           active ? "text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:bg-primary lg:bg-muted lg:after:hidden"
+                             : "text-muted-foreground hover:text-foreground lg:hover:bg-muted",
+                         )}>
+                  {label}
+                  {n > 0 && <span aria-hidden="true" className="ml-auto min-w-5 rounded-sm bg-destructive px-1 text-center text-[11px] leading-5 font-bold text-white">{n}</span>}
+                  {warn && <span aria-hidden="true" className="ml-auto rounded-sm bg-destructive px-1.5 text-[11px] leading-5 font-bold text-white">!</span>}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
-      <section>
+      <section className="min-w-0">
+        {current === "clubs" && (
+          <nav aria-label="Clubs" className="mb-4 flex flex-wrap gap-2">
+            {CLUB_PAGES.map(({ path, label }) => (
+              <NavLink key={path} to={`/admin/${path}`}
+                       className={({ isActive }) => cn("rounded-md px-3 py-1.5 text-sm font-semibold", isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground")}>
+                {label}{(clubCounts[path] ?? 0) > 0 && ` (${clubCounts[path]})`}
+              </NavLink>
+            ))}
+          </nav>
+        )}
         <Outlet />
       </section>
     </div>
