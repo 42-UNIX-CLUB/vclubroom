@@ -40,11 +40,14 @@ class ClubAdminController {
     }
 
     @GetMapping("/clubs")
-    PageResponse<ClubResponse> list(@RequestParam(name = "status", defaultValue = "PENDING_APPROVAL") ClubStatus status,
-                                    @RequestParam(name = "page", defaultValue = "0") int page,
-                                    @RequestParam(name = "size", defaultValue = "20") int size) {
-        var result = queries.byStatus(status, page, size);
-        return new PageResponse<>(result.items().stream().map(ClubResponse::from).toList(),
+    PageResponse<pt.vclubroom.club.web.dto.AdminClubResponse> list(
+            @RequestParam(name = "status", defaultValue = "PENDING_APPROVAL") ClubStatus status,
+            @RequestParam(name = "ownerless", defaultValue = "false") boolean ownerless,            // E34-S06: orphaned clubs only
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "20") int size) {
+        var result = queries.byStatusWithOwners(status, ownerless, page, size);
+        return new PageResponse<>(result.items().stream()
+                .map(e -> new pt.vclubroom.club.web.dto.AdminClubResponse(ClubResponse.from(e.getKey()), e.getValue())).toList(),
             result.page(), result.size(), result.totalElements());
     }
 

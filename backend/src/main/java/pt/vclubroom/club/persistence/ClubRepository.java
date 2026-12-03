@@ -27,6 +27,8 @@ public interface ClubRepository extends JpaRepository<Club, UUID> {
 
     Page<Club> findByStatus(ClubStatus status, Pageable pageable);
 
+    List<Club> findByStatus(ClubStatus status, org.springframework.data.domain.Sort sort);
+
     List<Club> findByFounderIdAndStatusInOrderByCreatedAtDesc(UUID founderId, Collection<ClubStatus> statuses);
 
     List<Club> findByIdIn(Collection<UUID> ids);

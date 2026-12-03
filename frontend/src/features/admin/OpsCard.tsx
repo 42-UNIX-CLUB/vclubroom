@@ -13,6 +13,18 @@ const TRACKER_LATE_MS = 10 * 60_000;
  * and the ticket tracker (E17-S04). Healthy, it says so in one line. Emails being retried are worth a look, not an alarm;
  * a stuck listener, an email given up after 5 attempts or a tracker out of reach is late, and the card says which.
  */
+/** How the platform is doing, as the health card judges it: late (look now), retrying (worth a look) or ok. */
+export function useHealthState(): "late" | "retrying" | "ok" | "unknown" {
+  const { data } = useOps();
+  if (!data) return "unknown";
+  const now = Date.now();
+  const stuck = (data.outbox ?? []).some((l) => l.oldest && now - new Date(l.oldest).getTime() > STUCK_AFTER_MS);
+  const older = (iso: string | undefined, ms: number) => !!iso && now - new Date(iso).getTime() > ms;
+  const trackerLate = older(data.tickets?.oldestUnsent, TRACKER_LATE_MS) || older(data.tickets?.lastRead, TRACKER_LATE_MS);
+  if (stuck || !!data.emails?.failed || trackerLate) return "late";
+  return data.emails?.retrying ? "retrying" : "ok";
+}
+
 export function OpsCard() {
   const { data, isError } = useOps();
   const outbox = data?.outbox ?? [];
@@ -28,7 +40,7 @@ export function OpsCard() {
   const retrying = !!emails?.retrying;
 
   return (
-    <Card size="sm" className="mb-6">
+    <Card size="sm">
       <CardHeader>
         <CardTitle className="flex items-center gap-2"><ActivityIcon className="size-4" aria-hidden="true" /> Platform health</CardTitle>
         <CardDescription className="flex items-center gap-1.5">

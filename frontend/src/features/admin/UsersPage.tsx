@@ -1,5 +1,6 @@
 import { KeyRoundIcon, SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
+import { useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";
@@ -22,13 +23,14 @@ import { temporaryPassword } from "./temporaryPassword";
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
 
 /**
- * /admin/users (E15-S02): every account, searchable. Admins create local accounts (D-09), make or unmake admins,
+ * /admin/people, formerly /admin/users (E15-S02, E34-S06): every account, searchable. Admins create local accounts (D-09), make or unmake admins,
  * disable or enable accounts, and reset local passwords. Each change logs that person out everywhere (BR-24).
  * Your own row has no actions: another admin changes your role or status.
  */
 export function UsersPage() {
   const { data: me } = useMe();
-  const [query, setQuery] = useState("");
+  const [params] = useSearchParams();
+  const [query, setQuery] = useState(params.get("q") ?? "");   // /admin/people?q=login, from a notification
   const { data, isPending } = useAdminUsers(useDeferredValue(query.trim()));
   const update = useUpdateUser();
   const revokeTokens = useRevokeUserTokens();
@@ -49,10 +51,10 @@ export function UsersPage() {
 
   return (
     <>
-      <PageHeader title="Users" actions={<Button onClick={() => setCreating(true)}><UserPlusIcon aria-hidden="true" /> New local account</Button>} />
+      <PageHeader title="People" actions={<Button onClick={() => setCreating(true)}><UserPlusIcon aria-hidden="true" /> New local account</Button>} />
       <div className="relative mb-4 max-w-sm">
         <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input aria-label="Search users" placeholder="Login or name" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <Input aria-label="Search users" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       {isPending && <Skeleton className="h-24" />}
       {data?.items?.length === 0 && <EmptyState icon={UsersIcon} title="Nobody matches" />}

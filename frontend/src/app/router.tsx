@@ -105,16 +105,20 @@ export const routes: RouteObject[] = [
               {
                 lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminLayout })),
                 children: [
-                  { index: true, element: <Navigate to="approvals" replace /> },
+                  { index: true, lazy: () => import("@/features/admin").then((m) => ({ Component: m.OverviewPage })) },
                   { path: "approvals", lazy: () => import("@/features/admin").then((m) => ({ Component: m.ApprovalQueuePage })) },
                   { path: "revivals", lazy: () => import("@/features/admin").then((m) => ({ Component: m.RevivalQueuePage })) },
                   { path: "clubs", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminClubsPage })) },
-                  { path: "users", lazy: () => import("@/features/admin").then((m) => ({ Component: m.UsersPage })) },
+                  { path: "people", lazy: () => import("@/features/admin").then((m) => ({ Component: m.UsersPage })) },
+                  { path: "people/:id", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
+                  // Before E34-S06: /admin/users, and /admin/users?user=<id> from older lockout notifications
+                  { path: "users", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
                   { path: "campus-groups", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CampusGroupsPage })) },
                   { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.AdminReportsPage })) },
-                  { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
                   { path: "apps", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminAppsPage })) },
                   { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
+                  { path: "health", lazy: () => import("@/features/admin").then((m) => ({ Component: m.HealthPage })) },
+                  { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
                 ],
               },
             ],

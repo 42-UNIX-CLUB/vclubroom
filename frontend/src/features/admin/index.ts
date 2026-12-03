@@ -5,5 +5,8 @@ export { AdminLayout } from "./AdminLayout";
 export { AuditLogPage } from "./AuditLogPage";
 export { ApprovalQueuePage } from "./ApprovalQueuePage";
 export { CampusGroupsPage } from "./CampusGroupsPage";
+export { HealthPage } from "./HealthPage";
+export { OverviewPage } from "./OverviewPage";
+export { PersonRedirect } from "./PersonRedirect";
 export { RevivalQueuePage } from "./RevivalQueuePage";
 export { UsersPage } from "./UsersPage";
