@@ -39,6 +39,9 @@ class ClubCardProjectorModuleTests {
     @MockitoBean
     MediaCatalog mediaCatalog;                 // from module "media" (E04-S04: the card's image URLs)
 
+    @MockitoBean
+    pt.vclubroom.club.api.ClubCatalog clubCatalog;   // from module "club" (E04-S05: old addresses)
+
     @Autowired
     ClubCardRepository cards;
 

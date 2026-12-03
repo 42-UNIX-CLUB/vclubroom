@@ -58,6 +58,22 @@ export function useUpdateClub(clubId: string) {
   });
 }
 
+/** E04-S05: a new address for the club; the old one keeps working. */
+export function useChangeClubSlug(clubId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (slug: string) => {
+      const { data, error } = await api.PUT("/api/clubs/{clubId}/slug", { params: { path: { clubId } }, body: { slug } });
+      if (error) throw error;
+      return data as Club;
+    },
+    onSuccess: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["club"] }),
+      queryClient.invalidateQueries({ queryKey: ["public"] }),
+    ]),
+  });
+}
+
 /** Ask to bring an archived club back (E14-S02); an admin decides. */
 export function useRequestRevival(clubId: string) {
   return useMutation({

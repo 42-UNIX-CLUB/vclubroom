@@ -1,12 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { toast } from "sonner";
+import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uploadMedia } from "@/features/media";
 import { api } from "@/shared/api/client";
 import { ClubSettingsProfile } from "./ClubSettingsProfile";
 
-vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PATCH: vi.fn() } }));
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PATCH: vi.fn(), PUT: vi.fn() } }));
 vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("./currentClub", () => ({
@@ -29,7 +30,7 @@ afterEach(() => {
 });
 
 function renderProfile() {
-  render(<QueryClientProvider client={new QueryClient()}><ClubSettingsProfile /></QueryClientProvider>);
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/c/photo-club/settings/profile"]}><ClubSettingsProfile /></MemoryRouter></QueryClientProvider>);
 }
 
 describe("ClubSettingsProfile", () => {
@@ -60,5 +61,19 @@ describe("ClubSettingsProfile", () => {
 
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/clubs/{clubId}",
       { params: { path: { clubId: "c1" } }, body: { avatarMediaId: "m1" } }));
+  });
+
+  it("changes the address (E04-S05), refusing what isn't a valid address", async () => {
+    vi.mocked(api.PUT).mockResolvedValue({ data: { slug: "photo-walks" } } as never);
+    renderProfile();
+    const address = await screen.findByLabelText("Club address");
+    const button = screen.getByRole("button", { name: "Change address" });
+    fireEvent.change(address, { target: { value: "Photo_Walks" } });
+    expect(screen.getByText(/Use lowercase letters/)).toBeTruthy();
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(address, { target: { value: "photo-walks" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/clubs/{clubId}/slug", { params: { path: { clubId: "c1" } }, body: { slug: "photo-walks" } }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Address changed. Old links still work."));
   });
 });

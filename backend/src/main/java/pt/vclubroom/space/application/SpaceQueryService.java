@@ -23,8 +23,15 @@ public class SpaceQueryService {
     private final ChannelRepository channels;
     private final ClubCatalog clubs;
     private final SpaceAccessEvaluator access;
+    private final org.springframework.beans.factory.ObjectProvider<pt.vclubroom.space.spi.ChannelActivitySource> activity;
+    private final java.time.Clock clock;
 
-    SpaceQueryService(SpaceRepository spaces, ChannelRepository channels, ClubCatalog clubs, SpaceAccessEvaluator access) {
+    static final int BUSY_LIMIT = 5;
+
+    SpaceQueryService(SpaceRepository spaces, ChannelRepository channels, ClubCatalog clubs, SpaceAccessEvaluator access,
+                      org.springframework.beans.factory.ObjectProvider<pt.vclubroom.space.spi.ChannelActivitySource> activity, java.time.Clock clock) {
+        this.activity = activity;
+        this.clock = clock;
         this.spaces = spaces;
         this.channels = channels;
         this.clubs = clubs;
@@ -38,6 +45,25 @@ public class SpaceQueryService {
             .filter(space -> includeArchived || !space.isArchived())
             .map(space -> view(space, access.evaluate(space, actor, club), includeArchived))
             .filter(view -> view != null)
+            .toList();
+    }
+
+    /**
+     * "Busy now" (E34-S04): the readable, unarchived channels with activity in the last hour, busiest first, at most 5.
+     * Quiet channels are left out, so an empty list means a quiet club.
+     */
+    public List<BusyChannel> busy(UUID clubId, Actor actor) {
+        List<ChannelView> readable = spacesOf(clubId, actor, false).stream().flatMap(s -> s.channels().stream()).toList();
+        java.time.Instant since = clock.instant().minus(java.time.Duration.ofHours(1));
+        java.util.Map<UUID, pt.vclubroom.space.spi.ChannelActivitySource.Activity> found = new java.util.HashMap<>();
+        for (var source : activity.orderedStream().toList()) {
+            found.putAll(source.since(readable.stream().filter(c -> c.type() == source.type()).map(ChannelView::id).toList(), since));
+        }
+        return readable.stream().filter(c -> found.containsKey(c.id()))
+            .map(c -> new BusyChannel(c.id(), c.spaceId(), c.spaceSlug(), c.spaceName(), c.slug(), c.name(), c.type(),
+                found.get(c.id()).items(), found.get(c.id()).people()))
+            .sorted(java.util.Comparator.comparingInt(BusyChannel::peopleLastHour).thenComparingInt(BusyChannel::messagesLastHour).reversed())
+            .limit(BUSY_LIMIT)
             .toList();
     }
 
