@@ -66,6 +66,9 @@ class NotificationModuleTests {
     @MockitoBean
     pt.vclubroom.community.api.CommunityContent community;
 
+    @MockitoBean
+    pt.vclubroom.social.api.Presence presence;
+
     @Autowired
     JdbcTemplate jdbc;
 

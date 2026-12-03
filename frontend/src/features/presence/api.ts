@@ -1,0 +1,54 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api } from "@/shared/api/client";
+import type { components } from "@/shared/api/schema";
+
+export type Presence = components["schemas"]["PresenceView"];
+export type MyStatus = components["schemas"]["MyStatus"];
+
+const keys = {
+  all: ["presence"] as const,
+  of: (ids: string[]) => ["presence", "of", ...ids] as const,
+  mine: ["presence", "mine"] as const,
+};
+
+/** Presence of these people (E32-S06), refreshed every minute; up to 100 at a time. */
+export function usePresence(userIds: (string | undefined)[]) {
+  const ids = [...new Set(userIds.filter((id): id is string => !!id))].sort().slice(0, 100);
+  return useQuery({
+    queryKey: keys.of(ids),
+    queryFn: async () => {
+      const data = (await api.GET("/api/presence", { params: { query: { userIds: ids } } })).data;
+      return new Map((Array.isArray(data) ? data : []).map((p) => [p.userId ?? "", p]));
+    },
+    enabled: ids.length > 0,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+export function useMyStatus(enabled = true) {
+  return useQuery({
+    queryKey: keys.mine,
+    queryFn: async () => (await api.GET("/api/me/status")).data as MyStatus,
+    enabled,
+  });
+}
+
+export function useSaveStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (status: MyStatus) => {
+      const { data, error } = await api.PUT("/api/me/status", { body: status });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't change your status.");
+      return data as MyStatus;
+    },
+    onSuccess: (data) => {
+      queryClient.setQueryData(keys.mine, data);
+      void queryClient.invalidateQueries({ queryKey: ["presence", "of"] });
+    },
+  });
+}
+
+export async function sendHeartbeat(active: boolean) {
+  await api.PUT("/api/me/presence", { body: { active } });
+}
