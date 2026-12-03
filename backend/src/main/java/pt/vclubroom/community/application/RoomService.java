@@ -53,7 +53,13 @@ public class RoomService {
         return "/topic/community/" + topicId + "/messages";
     }
 
-    private record Row(long id, UUID topicId, UUID authorId, String body, Instant createdAt, boolean deleted) { }
+    private record Row(long id, UUID topicId, UUID authorId, String body, Instant createdAt, boolean deleted, boolean hidden) { }
+
+    private static Row row(java.sql.ResultSet rs) throws java.sql.SQLException {
+        return new Row(rs.getLong("id"), rs.getObject("topic_id", UUID.class), rs.getObject("author_id", UUID.class),
+            rs.getString("body"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null,
+            rs.getTimestamp("hidden_at") != null);
+    }
 
     @Transactional(readOnly = true)
     public RoomPage history(UUID me, String topicSlug, Long before) {
@@ -67,8 +73,7 @@ public class RoomService {
             new MapSqlParameterSource("topic", topicId).addValue("before", before == null ? Long.MAX_VALUE : before)
                 .addValue("hidden", "{" + hidden.stream().map(UUID::toString).collect(Collectors.joining(",")) + "}")
                 .addValue("limit", PAGE),
-            (rs, n) -> new Row(rs.getLong("id"), rs.getObject("topic_id", UUID.class), rs.getObject("author_id", UUID.class),
-                rs.getString("body"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null));
+            (rs, n) -> row(rs));
         List<Row> ascending = new ArrayList<>(rows);
         Collections.reverse(ascending);
         return new RoomPage(views(ascending), rows.size() == PAGE ? rows.getLast().id() : null);
@@ -89,7 +94,7 @@ public class RoomService {
         jdbc.update("insert into community.room_messages (topic_id, author_id, body, created_at) values (:topic, :author, :body, :at)",
             new MapSqlParameterSource("topic", topicId).addValue("author", me).addValue("body", text).addValue("at", Timestamp.from(now)),
             key, new String[] {"id"});
-        RoomMessageView view = views(List.of(new Row(key.getKey().longValue(), topicId, me, text, now, false))).getFirst();
+        RoomMessageView view = views(List.of(new Row(key.getKey().longValue(), topicId, me, text, now, false, false))).getFirst();
         realtime.toTopic(topic(topicId), "message.created", view);
         return view;
     }
@@ -98,19 +103,18 @@ public class RoomService {
     @Transactional
     public void delete(UUID me, long messageId) {
         Row row = jdbc.query("select * from community.room_messages where id = :id", new MapSqlParameterSource("id", messageId),
-                (rs, n) -> new Row(rs.getLong("id"), rs.getObject("topic_id", UUID.class), rs.getObject("author_id", UUID.class),
-                    rs.getString("body"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("deleted_at") != null))
+                (rs, n) -> row(rs))
             .stream().findFirst().orElseThrow(() -> new NotFoundException("ROOM_MESSAGE_NOT_FOUND", "Message not found"));
         if (!row.authorId().equals(me)) {
             throw new ForbiddenException("ROOM_MESSAGE_NOT_YOURS", "You can only delete your own messages.");
         }
-        if (row.deleted()) {
+        if (row.deleted() || row.hidden()) {
             return;
         }
         jdbc.update("update community.room_messages set deleted_at = :at where id = :id",
             new MapSqlParameterSource("at", Timestamp.from(clock.instant())).addValue("id", messageId));
         realtime.toTopic(topic(row.topicId()), "message.deleted",
-            views(List.of(new Row(row.id(), row.topicId(), row.authorId(), null, row.createdAt(), true))).getFirst());
+            views(List.of(new Row(row.id(), row.topicId(), row.authorId(), null, row.createdAt(), true, false))).getFirst());
     }
 
     /** The topic behind a slug; sending needs it not archived. */
@@ -122,7 +126,7 @@ public class RoomService {
 
     private List<RoomMessageView> views(List<Row> rows) {
         Map<UUID, UserSummary> people = rows.isEmpty() ? Map.of() : users.findByIds(rows.stream().map(Row::authorId).collect(Collectors.toSet()));
-        return rows.stream().map(r -> new RoomMessageView(r.id(), r.topicId(), people.get(r.authorId()), r.deleted() ? null : r.body(),
-            r.createdAt(), r.deleted())).toList();
+        return rows.stream().map(r -> new RoomMessageView(r.id(), r.topicId(), people.get(r.authorId()),
+            r.deleted() || r.hidden() ? null : r.body(), r.createdAt(), r.deleted() || r.hidden(), r.hidden())).toList();
     }
 }

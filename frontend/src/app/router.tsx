@@ -60,6 +60,7 @@ export const routes: RouteObject[] = [
                   },
                 ],
               },
+              { path: "community/reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.CommunityReportsPage })) },
               { path: "community/posts/:postId", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityThreadPage })) },
               { path: "feed", lazy: () => import("@/features/feed").then((m) => ({ Component: m.FeedPage })) },
               { path: "messages", lazy: () => import("@/features/conversations").then((m) => ({ Component: m.MessagesPage })) },

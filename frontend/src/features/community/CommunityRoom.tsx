@@ -1,15 +1,19 @@
-import { Trash2Icon } from "lucide-react";
+import { ShieldXIcon, Trash2Icon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { useBlocks } from "@/features/profiles";
+import { ReportButton } from "@/features/reports";
 import { formatTime } from "@/shared/lib/dates";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useDeleteRoomMessage, useRoomHistory, useSendRoomMessage } from "./api";
+import {
+  MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useCommunityModeration, useDeleteRoomMessage, useRemoveRoomMessage, useRoomHistory,
+  useSendRoomMessage,
+} from "./api";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive, and a line to write in. Messages by
@@ -24,6 +28,8 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const [live, setLive] = useState<RoomMessage[]>([]);
   const send = useSendRoomMessage(slug);
   const remove = useDeleteRoomMessage();
+  const moderate = useRemoveRoomMessage();
+  const { data: moderation } = useCommunityModeration();
   const [text, setText] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -71,7 +77,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
               {m.createdAt ? formatTime(m.createdAt) : ""}
             </time>
             <div className="min-w-0 flex-1 break-words">
-              {m.deleted ? <span className="text-muted-foreground italic">This message was deleted.</span> : (
+              {m.deleted ? (
+                <span className="text-muted-foreground italic">{m.hidden ? "Removed by a moderator." : "This message was deleted."}</span>
+              ) : (
                 <>
                   <PersonLink login={m.author?.login} name={m.author?.displayName ?? m.author?.login} className="mr-1.5 font-medium" />
                   <span className="whitespace-pre-wrap">{m.body}</span>
@@ -83,6 +91,17 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
                       onClick={() => remove.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) })}>
                 <Trash2Icon aria-hidden="true" className="size-3.5" />
               </Button>
+            )}
+            {!m.deleted && m.author?.id !== me?.id && (
+              <span className="flex opacity-60 group-hover:opacity-100">
+                <ReportButton targetType="ROOM_MESSAGE" targetId={String(m.id)} variant="icon" />
+                {moderation?.moderator && (
+                  <Button variant="ghost" size="icon" aria-label="Remove message as moderator" className="size-6"
+                          onClick={() => moderate.mutate(m.id ?? 0, { onError: (e) => toast.error(e.message) })}>
+                    <ShieldXIcon aria-hidden="true" className="size-3.5" />
+                  </Button>
+                )}
+              </span>
             )}
           </div>
         ))}

@@ -22,8 +22,11 @@ public class AuthorizedAppService {
     /** Scopes beside the API's areas that people consent to: first-party platforms' sign-in (E28-S03). */
     public static final List<String> FIRST_PARTY_SCOPES = List.of("uc-os:connect");
 
-    /** Sign-in scopes every app may ask for (E31): "openid" gives it an ID token with the standard claims. */
-    public static final List<String> APP_SIGN_IN_SCOPES = List.of("openid");
+    /**
+     * Sign-in scopes every app may ask for (E31): "openid" gives it an ID token with the standard claims, and
+     * "clubs:roles" adds my clubs and roles (membership's SignInClaims).
+     */
+    public static final List<String> APP_SIGN_IN_SCOPES = List.of("openid", "clubs:roles");
 
     private final JdbcTemplate jdbc;
 
@@ -37,7 +40,7 @@ public class AuthorizedAppService {
         Set<String> asked = new LinkedHashSet<>(known());
         asked.retainAll(Set.of(scope == null ? new String[0] : scope.trim().split("\\s+")));
         if (asked.stream().anyMatch(FIRST_PARTY_SCOPES::contains)) {
-            asked.removeAll(APP_SIGN_IN_SCOPES);            // a first-party sign-in scope already says it (E28-S03)
+            asked.remove("openid");                         // a first-party sign-in scope already says it (E28-S03)
         }
         return jdbc.query("""
                 select rc.id, rc.client_id, rc.client_name, a.description, a.homepage_url,
@@ -94,7 +97,7 @@ public class AuthorizedAppService {
         }
         Set<String> granted = new LinkedHashSet<>(Arrays.stream(authorities.split(",")).map(a -> a.replaceFirst("^SCOPE_", "")).toList());
         boolean firstParty = granted.stream().anyMatch(FIRST_PARTY_SCOPES::contains);   // which already says sign-in
-        return known().stream().filter(granted::contains).filter(s -> !(firstParty && APP_SIGN_IN_SCOPES.contains(s))).toList();
+        return known().stream().filter(granted::contains).filter(s -> !(firstParty && "openid".equals(s))).toList();
     }
 
     /** What may be shown and consented to: apps' sign-in (E31), the API's areas, then first-party sign-in scopes. */

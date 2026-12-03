@@ -96,7 +96,7 @@ Tests: `./mvnw verify` in `backend/` (Testcontainers needs Docker), and `npm run
 
 ## Contributing
 
-1. **Access:** ask the team for this repository, the design docs ([`42-UNIX-CLUB/vclubroom-docs`](https://github.com/42-UNIX-CLUB/vclubroom-docs), private) and an account on the team's Forgejo, [`tickets.ensui.dev`](https://tickets.ensui.dev/) (registration is closed).
+1. **Access:** ask the team for this repository, the design docs ([`FT-UNIX/vclubroom-docs`](https://github.com/FT-UNIX/vclubroom-docs), private) and an account on the team's Forgejo, [`tickets.ensui.dev`](https://tickets.ensui.dev/) (registration is closed).
 2. **Rules:** read [CONTRIBUTING.md](CONTRIBUTING.md) (branches, commits, pull requests), and enable the Git hooks once per clone: `git config core.hooksPath .githooks`.
 3. **Work:** pick an issue on the board of [`vclubroom/vclubroom`](https://tickets.ensui.dev/vclubroom/vclubroom) in Forgejo, branch from `main`, and open a pull request. The design docs explain each module (`docs/README.md` there), and most stories have a step-by-step guide (`implementation/guide/stories/`).
 

@@ -63,6 +63,9 @@ class NotificationModuleTests {
     @MockitoBean
     RsvpQuery rsvps;
 
+    @MockitoBean
+    pt.vclubroom.community.api.CommunityContent community;
+
     @Autowired
     JdbcTemplate jdbc;
 
