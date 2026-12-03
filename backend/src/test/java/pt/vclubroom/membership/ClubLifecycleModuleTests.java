@@ -28,6 +28,10 @@ import pt.vclubroom.membership.persistence.MembershipRepository;
 @Import(TestcontainersConfiguration.class)
 class ClubLifecycleModuleTests {
 
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    pt.vclubroom.audit.api.AuditTrail audit;
+
+
     @MockitoBean
     ClubCatalog clubCatalog;                   // from module "club": mocked, because the club module is not started
 

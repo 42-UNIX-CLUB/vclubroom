@@ -42,16 +42,16 @@ export function SettingsPage() {
           <h2 id="blocked-heading" className="text-lg font-semibold">Blocked people</h2>
           <BlockedPeople />
         </section>
-        <section aria-labelledby="theme-heading" className="space-y-3">
-          <h2 id="theme-heading" className="text-lg font-semibold">Theme Toggle</h2>
+        <section id="theme" aria-labelledby="theme-heading" className="space-y-3">
+          <h2 id="theme-heading" className="text-lg font-semibold">Theme</h2>
           <ThemeToggle />
         </section>
-        <section aria-labelledby="notifications-heading" className="space-y-3">
+        <section id="notifications" aria-labelledby="notifications-heading" className="space-y-3">
           <h2 id="notifications-heading" className="text-lg font-semibold">Notifications</h2>
           <p className="text-sm text-muted-foreground">Choose how you hear about each thing. Changes are saved as you make them.</p>
           <PreferencesForm />
         </section>
-        <section aria-labelledby="calendar-heading" className="space-y-3">
+        <section id="calendar" aria-labelledby="calendar-heading" className="space-y-3">
           <h2 id="calendar-heading" className="text-lg font-semibold">Calendar app</h2>
           <CalendarFeedPanel />
         </section>
@@ -72,7 +72,7 @@ export function SettingsPage() {
           <TwoFactorPanel />
         </section>
         {me?.provider === "LOCAL" && (
-          <section aria-labelledby="password-heading" className="space-y-3">
+          <section id="password" aria-labelledby="password-heading" className="space-y-3">
             <h2 id="password-heading" className="text-lg font-semibold">Password</h2>
             <PasswordForm />
           </section>

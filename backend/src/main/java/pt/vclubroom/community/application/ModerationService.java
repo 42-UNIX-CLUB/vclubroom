@@ -36,10 +36,12 @@ public class ModerationService implements CommunityContent {
     private final UserDirectory users;
     private final RealtimePublisher realtime;
     private final ApplicationEventPublisher events;
+    private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
 
     ModerationService(NamedParameterJdbcTemplate jdbc, UserDirectory users, RealtimePublisher realtime, ApplicationEventPublisher events,
-                      Clock clock) {
+                      pt.vclubroom.audit.api.AuditTrail audit, Clock clock) {
+        this.audit = audit;
         this.jdbc = jdbc;
         this.users = users;
         this.realtime = realtime;
@@ -98,6 +100,8 @@ public class ModerationService implements CommunityContent {
             new MapSqlParameterSource("at", Timestamp.from(now)).addValue("by", actor.userId()).addValue("id", postId));
         events.publishEvent(new CommunityContentRemoved((UUID) row.get("author_id"), "POST", postId.toString(), (String) row.get("topic"),
             excerpt((String) row.get("body")), actor.userId(), now));
+        audit.record(actor.userId(), "COMMUNITY_POST_REMOVED", "COMMUNITY_POST", postId.toString(), excerpt((String) row.get("body")),
+            java.util.Map.of("authorId", row.get("author_id").toString()));                                       // E35
     }
 
     @Transactional
@@ -119,6 +123,8 @@ public class ModerationService implements CommunityContent {
             users.findById(authorId).orElse(null), null, ((Timestamp) row.get("created_at")).toInstant(), true, true));
         events.publishEvent(new CommunityContentRemoved(authorId, "MESSAGE", Long.toString(messageId), (String) row.get("topic"),
             excerpt((String) row.get("body")), actor.userId(), now));
+        audit.record(actor.userId(), "ROOM_MESSAGE_REMOVED", "ROOM_MESSAGE", Long.toString(messageId), excerpt((String) row.get("body")),
+            java.util.Map.of("authorId", authorId.toString()));
     }
 
     @Override

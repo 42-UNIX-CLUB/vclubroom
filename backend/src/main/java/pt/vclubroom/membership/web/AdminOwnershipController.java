@@ -22,21 +22,32 @@ class AdminOwnershipController {
 
     private final OwnershipService ownership;
 
-    AdminOwnershipController(OwnershipService ownership) {
+    private final pt.vclubroom.audit.api.AuditTrail audit;
+    private final pt.vclubroom.club.api.ClubCatalog clubs;
+
+    AdminOwnershipController(OwnershipService ownership, pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.club.api.ClubCatalog clubs) {
         this.ownership = ownership;
+        this.audit = audit;
+        this.clubs = clubs;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
+@org.springframework.transaction.annotation.Transactional
     void assign(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                 @Valid @RequestBody AssignOwnerRequest request) {
         ownership.assignOwner(me.actor(), clubId, request.userId());
+        audit.record(me.userId(), "CLUB_OWNER_ADDED", "CLUB", clubId.toString(), clubs.findById(clubId).map(c -> c.name()).orElse(null),
+            java.util.Map.of("userId", request.userId().toString()));                                                    // E35
     }
 
     @DeleteMapping("/{userId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+@org.springframework.transaction.annotation.Transactional
     void remove(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("clubId") UUID clubId,
                 @PathVariable("userId") UUID userId) {
         ownership.removeOwner(me.actor(), clubId, userId);
+        audit.record(me.userId(), "CLUB_OWNER_REMOVED", "CLUB", clubId.toString(), clubs.findById(clubId).map(c -> c.name()).orElse(null),
+            java.util.Map.of("userId", userId.toString()));
     }
 }

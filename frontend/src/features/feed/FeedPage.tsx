@@ -1,4 +1,5 @@
 import { CalendarIcon, MessageSquareTextIcon, NewspaperIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
+import ReactMarkdown from "react-markdown";
 import { Link, useSearchParams } from "react-router";
 import { CommunityTab } from "@/features/community";
 import { formatDateTime } from "@/shared/lib/dates";
@@ -44,7 +45,12 @@ function FeedCard({ item }: { item: FeedItem }) {
         {hasTitle && (
           <Link to={item.link ?? "#"} className="block font-medium break-words hover:underline">{item.title}</Link>
         )}
-        {item.kind === "POSTED" && item.excerpt && <p className="line-clamp-2 text-sm text-muted-foreground break-words">{item.excerpt}</p>}
+        {item.kind === "POSTED" && item.excerpt && (
+          // Excerpts are Markdown: show their words, not the ** and _ around them.
+          <p className="line-clamp-2 text-sm text-muted-foreground break-words">
+            <ReactMarkdown allowedElements={[]} unwrapDisallowed>{item.excerpt}</ReactMarkdown>
+          </p>
+        )}
         <p className="text-xs text-muted-foreground"><time dateTime={item.at}>{item.at ? formatDateTime(item.at) : ""}</time></p>
       </div>
     </li>

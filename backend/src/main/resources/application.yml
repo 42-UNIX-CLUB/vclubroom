@@ -22,7 +22,7 @@ spring:
     # One schema per module (no cross-schema FKs). Flyway creates them only on an empty database;
     # db/migration/shared creates them too, so databases migrated before this list existed get them as well.
     create-schemas: true
-    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community
+    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit
     default-schema: public   # flyway_schema_history and event_publication stay in public
 
   jpa:
@@ -207,7 +207,7 @@ app:
     campus-groups-enabled: true
   mail:
     transport: ${MAIL_TRANSPORT:smtp}   # smtp | log (log = print emails instead of sending, for offline dev)
-    from: ${MAIL_FROM:Virtual Clubroom <no-reply@localhost>}   # demo: Virtual Clubroom <no-reply@42clubroom.ensui.dev>
+    from: ${MAIL_FROM:Virtual Clubroom <no-reply@localhost>}   # demo: Virtual Clubroom <no-reply@clubroom.ft-unix.club>
     reply-to: ${MAIL_REPLY_TO:}
     support-from: ${MAIL_SUPPORT_FROM:Virtual Clubroom Support <support@localhost>}   # E17: emails about your tickets
     poll-interval: PT30S                # how often EmailDispatchJob looks for emails to send
