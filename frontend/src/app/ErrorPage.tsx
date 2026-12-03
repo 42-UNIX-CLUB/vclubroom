@@ -1,4 +1,3 @@
-import { TriangleAlertIcon } from "lucide-react";
 import { isRouteErrorResponse, Link, useRouteError } from "react-router";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -13,7 +12,7 @@ export function ErrorPage() {
         <NotFoundPage />
       ) : (
         <EmptyState
-          icon={TriangleAlertIcon}
+          pose="confused"
           title="Something went wrong"
           description="An unexpected error stopped this page. Try again, or go back home."
           action={
