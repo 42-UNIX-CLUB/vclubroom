@@ -218,3 +218,15 @@ export function useRepost() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community"] }),
   });
 }
+
+/** Pins one of my posts to my profile, or unpins (postId null) (E32-S09). */
+export function usePinToProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (postId: string | null) => {
+      const { error } = await api.PUT("/api/me/pinned-community-post", { body: { postId } });
+      if (error) throw new Error((error as { detail?: string }).detail ?? "Couldn't pin it.");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["community", "pinned"] }),
+  });
+}

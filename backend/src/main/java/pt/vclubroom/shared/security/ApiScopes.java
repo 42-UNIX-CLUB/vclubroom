@@ -19,7 +19,8 @@ public final class ApiScopes {
     /** Never with a token, whatever its scopes. */
     private static final List<PathPattern> NOT_FOR_TOKENS = patterns(
         "/api/admin/**", "/api/auth/**", "/api/me/password", "/api/me/two-factor/**", "/api/me/blocks/**", "/api/me/friends/**",
-        "/api/me/friend-requests/**", "/api/users/{userId}/friendship", "/api/users/{userId}/follow", "/api/me/activity-sharing", "/api/me/feed", "/api/conversations/**",
+        "/api/me/friend-requests/**", "/api/users/{userId}/friendship", "/api/users/{userId}/follow", "/api/users/{userId}/look", "/api/me/look",
+        "/api/users/{userId}/pinned-community-post", "/api/me/pinned-community-post", "/api/me/activity-sharing", "/api/me/feed", "/api/conversations/**",
         "/api/conversation-messages/**", "/api/me/messaging", "/api/users/{userId}/can-message", "/api/me/tokens/**",
         "/api/me/apps/**", "/api/me/authorized-apps/**", "/api/oauth/**", "/api/community/**",
         "/api/me/presence", "/api/me/status", "/api/presence", "/api/presence/**");

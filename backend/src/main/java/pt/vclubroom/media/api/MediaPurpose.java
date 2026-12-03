@@ -9,7 +9,8 @@ public enum MediaPurpose {
     CHAT_ATTACHMENT(false, EnumSet.allOf(MediaKind.class)),
     CLUB_AVATAR(true, EnumSet.of(MediaKind.IMAGE)),
     CLUB_BANNER(true, EnumSet.of(MediaKind.IMAGE)),
-    EVENT_COVER(true, EnumSet.of(MediaKind.IMAGE));
+    EVENT_COVER(true, EnumSet.of(MediaKind.IMAGE)),
+    PROFILE_BANNER(true, EnumSet.of(MediaKind.IMAGE));          // E32-S09
 
     private final boolean publicAccess;
     private final Set<MediaKind> allowedKinds;
