@@ -11,6 +11,7 @@ import { safeReturnTo } from "@/shared/lib/safeReturnTo";
 import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/shared/ui/field";
+import { Duck } from "@/shared/ui/Duck";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { Input } from "@/shared/ui/input";
 import { Separator } from "@/shared/ui/separator";
@@ -53,6 +54,10 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm py-10">
+      <div className="mb-4 flex flex-col items-center gap-2 text-center">
+        <Duck pose="idle" size={80} />
+        <p className="font-display text-[34px] leading-none">Come on in</p>
+      </div>
       <Card>
         <CardHeader>
           <CardTitle className="text-xl">Log in to Virtual Clubroom</CardTitle>

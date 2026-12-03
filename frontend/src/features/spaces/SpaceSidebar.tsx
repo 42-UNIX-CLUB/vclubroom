@@ -50,7 +50,7 @@ export function SpaceSidebar({ clubId, clubSlug }: { clubId: string; clubSlug: s
     <nav aria-label="Spaces" className="mt-4 space-y-4">
       {spaces.map((space) => (
         <div key={space.id}>
-          <p className="flex items-center gap-1.5 px-3 pb-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          <p className="flex items-center gap-1.5 px-3 pb-1 font-mono text-xs text-muted-foreground lowercase">
             {space.name}
             {space.readLevel !== "PUBLIC" && (
               <>
