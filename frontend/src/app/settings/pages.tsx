@@ -1,0 +1,110 @@
+import type { ReactNode } from "react";
+import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
+import { CalendarFeedPanel } from "@/features/calendar";
+import { MessagingSettingsForm } from "@/features/conversations";
+import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
+import { ActivitySharingForm } from "@/features/feed";
+import { FriendsPanel } from "@/features/friends";
+import { PreferencesForm } from "@/features/notifications";
+import { BioForm, BlockedPeople, ProfileLookForm } from "@/features/profiles";
+import { PageHeader } from "@/shared/ui/PageHeader";
+import { ThemeToggle } from "@/shared/ui/ThemeToggle";
+
+/** One part of a Settings page; `id` keeps deep links (/settings/privacy#blocked) working. */
+function Part({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-heading`} className="scroll-mt-20 space-y-3">
+      <h2 id={`${id}-heading`} className="text-lg font-bold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function ProfileSettings() {
+  const { data: me } = useMe();
+  return (
+    <>
+      <PageHeader title="Profile" description="What people see on your profile page." />
+      {me?.login && (
+        <div className="space-y-8">
+          <BioForm login={me.login} />
+          {me.id && <ProfileLookForm userId={me.id} />}
+        </div>
+      )}
+    </>
+  );
+}
+
+export function PrivacySettings() {
+  return (
+    <>
+      <PageHeader title="Privacy and people" description="Who you're connected to, and who can reach you." />
+      <div className="space-y-10">
+        <Part id="friends" title="Friends"><FriendsPanel /><ActivitySharingForm /></Part>
+        <Part id="messaging" title="Messages"><MessagingSettingsForm /></Part>
+        <Part id="blocked" title="Blocked people"><BlockedPeople /></Part>
+      </div>
+    </>
+  );
+}
+
+export function NotificationSettings() {
+  return (
+    <>
+      <PageHeader title="Notifications" description="Where each kind of news reaches you. Saved as you go." />
+      <PreferencesForm />
+    </>
+  );
+}
+
+export function AppearanceSettings() {
+  return (
+    <>
+      <PageHeader title="Appearance" />
+      <ThemeToggle />
+    </>
+  );
+}
+
+export function SecuritySettings() {
+  const { data: me } = useMe();
+  return (
+    <>
+      <PageHeader title="Account and security" />
+      <div className="space-y-10">
+        <Part id="two-factor" title="Two-factor sign-in"><TwoFactorPanel /></Part>
+        {me?.provider === "LOCAL" && <Part id="password" title="Password"><PasswordForm /></Part>}
+      </div>
+    </>
+  );
+}
+
+export function CalendarSettings() {
+  return (
+    <>
+      <PageHeader title="Calendar" />
+      <CalendarFeedPanel />
+    </>
+  );
+}
+
+export function ConnectedAppsSettings() {
+  return (
+    <>
+      <PageHeader title="Connected apps" description="Apps you allowed to use your account. Remove one to cut its access." />
+      <AuthorizedAppsPanel />
+    </>
+  );
+}
+
+export function DeveloperSettings() {
+  return (
+    <>
+      <PageHeader title="Developer" description="Use the Virtual Clubroom API from your own scripts and apps." />
+      <div className="space-y-10">
+        <Part id="tokens" title="Tokens"><TokensPanel /></Part>
+        <Part id="apps" title="Your apps"><AppsPanel /></Part>
+      </div>
+    </>
+  );
+}
