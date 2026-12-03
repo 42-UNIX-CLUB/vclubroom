@@ -2656,6 +2656,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/reports/club-content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adminClubReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/reports": {
         parameters: {
             query?: never;
@@ -3526,6 +3542,8 @@ export interface components {
             slug?: string;
         };
         ClubResponse: {
+            /** @description Admin lists only (E34-S06): the club has no active owner */
+            ownerless?: boolean;
             /** Format: uuid */
             id?: string;
             slug?: string;
@@ -4177,6 +4195,25 @@ export interface components {
             /** Format: date-time */
             occurredAt?: string;
         };
+        AdminClubReport: {
+            report?: components["schemas"]["ReportView"];
+            clubSlug?: string;
+            clubName?: string;
+            /** Format: int32 */
+            reporters?: number;
+            /** Format: date-time */
+            firstReportedAt?: string;
+            reportIds?: string[];
+        };
+        PageResponseAdminClubReport: {
+            items?: components["schemas"]["AdminClubReport"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            totalElements?: number;
+        };
         ReportView: {
             /** Format: uuid */
             id?: string;
@@ -4377,6 +4414,29 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    adminClubReports: {
+        parameters: {
+            query?: {
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseAdminClubReport"];
+                };
+            };
+        };
+    };
     busy: {
         parameters: {
             query?: never;
@@ -9219,6 +9279,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "PENDING_APPROVAL" | "ACTIVE" | "REJECTED" | "ARCHIVED";
+                /** @description E34-S06: orphaned clubs only */
+                ownerless?: boolean;
                 page?: number;
                 size?: number;
             };

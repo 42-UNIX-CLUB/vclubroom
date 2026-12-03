@@ -37,10 +37,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
            """)
     List<User> search(@Param("q") String query, Limit limit);
 
-    /** The admin list: every account, whatever its status; an empty query lists them all. */
+    /** The admin list: every account, whatever its status; an empty query lists them all. Email too (E34-S06). */
     @Query("""
            select u from User u
            where :q = '' or lower(u.login) like lower(concat(:q, '%')) or lower(u.displayName) like lower(concat('%', :q, '%'))
+              or lower(u.email) like lower(concat('%', :q, '%'))
            """)
     Page<User> searchAll(@Param("q") String query, Pageable pageable);
 }

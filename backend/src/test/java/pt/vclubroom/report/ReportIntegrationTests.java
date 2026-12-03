@@ -206,4 +206,49 @@ class ReportIntegrationTests {
         send(get("/api/clubs/{id}/reports", clubId), mod, "").andExpect(status().isOk())
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(hasItem("Treasurer — secret budget talk"))));
     }
+
+    /**
+     * E34-S06: the admins' queue across clubs: one row per reported item with how many reported it and every report id;
+     * admins decide club reports too. Also people search by email and the orphaned-club filter, for the same console.
+     */
+    @Test
+    void adminsSeeReportedClubContentAcrossClubsAndOrphanedClubs() throws Exception {
+        User admin = person("Ada Admin", PlatformRole.ADMIN);
+        User third = person("Tia Third", PlatformRole.USER);
+        send(post("/api/clubs/{id}/join", clubId), third, "{}").andExpect(status().isCreated());
+        String postId = JsonPath.read(send(post("/api/channels/{id}/posts", forum), member, "{\"title\":\"Buy now\",\"body\":\"cheap\"}")
+            .andReturn().getResponse().getContentAsString(), "$.id");
+        report(founder, "POST", postId).andExpect(status().isCreated());
+        report(third, "POST", postId).andExpect(status().isCreated());
+
+        String queue = send(get("/api/admin/reports/club-content").param("size", "100"), admin, "").andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString();
+        String row = "$.items[?(@.report.targetId == '" + postId + "')]";
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<Integer>>read(queue, row + ".reporters")).containsExactly(2);
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<String>>read(queue, row + ".clubSlug")).hasSize(1).doesNotContainNull();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<String>>read(queue, row + ".report.link")).hasSize(1).doesNotContainNull();
+        List<String> ids = JsonPath.<List<List<String>>>read(queue, row + ".reportIds").getFirst();
+        org.assertj.core.api.Assertions.assertThat(ids).hasSize(2);
+        send(get("/api/admin/reports/club-content"), founder, "").andExpect(status().isForbidden());
+        for (String id : ids) {
+            send(post("/api/reports/{id}/handled", id), admin, "").andExpect(status().isNoContent());
+        }
+        String after = send(get("/api/admin/reports/club-content").param("size", "100"), admin, "").andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(JsonPath.<List<Object>>read(after, row)).isEmpty();
+
+        // People: search by part of an email.
+        send(get("/api/admin/users").param("query", third.email().substring(0, third.email().indexOf('@'))), admin, "")
+            .andExpect(jsonPath("$.items[*].id", hasItem(third.id().toString())));
+
+        // Clubs: once its owners are gone, the club is flagged and listed under ownerless.
+        String slug = JsonPath.read(send(get("/api/clubs/{id}", clubId), admin, "").andReturn().getResponse().getContentAsString(), "$.slug");
+        send(get("/api/admin/clubs").param("status", "ACTIVE").param("ownerless", "true").param("size", "100"), admin, "")
+            .andExpect(jsonPath("$.items[?(@.id == '" + clubId + "')]", hasSize(0)));
+        jdbcTemplate.update("""
+            delete from membership.membership_roles mr using membership.club_roles r
+            where mr.role_id = r.id and r.club_id = ? and r.system_role = 'OWNER'""", clubId);
+        send(get("/api/admin/clubs").param("status", "ACTIVE").param("ownerless", "true").param("size", "100"), admin, "")
+            .andExpect(jsonPath("$.items[?(@.id == '" + clubId + "')].ownerless", hasItem(true)))
+            .andExpect(jsonPath("$.items[?(@.id == '" + clubId + "')].slug", hasItem(slug)));
+    }
 }

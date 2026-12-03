@@ -53,6 +53,14 @@ class ReportController {
         return reports.adminQueue();
     }
 
+    /** E34-S06: reported club content across all clubs, one row per item, the longest-waiting first. */
+    @GetMapping("/api/admin/reports/club-content")
+    pt.vclubroom.shared.web.PageResponse<pt.vclubroom.report.application.AdminClubReport> adminClubReports(
+            @org.springframework.web.bind.annotation.RequestParam(name = "page", defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(name = "size", defaultValue = "20") int size) {
+        return reports.adminClubQueue(page, size);
+    }
+
     @PostMapping("/api/reports/{reportId}/dismiss")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void dismissReport(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("reportId") UUID reportId) {

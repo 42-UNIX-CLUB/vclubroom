@@ -36,6 +36,9 @@ class ClubApprovalModuleTests {
     private final Actor admin = new Actor(UUID.randomUUID(), true);
 
     @MockitoBean
+    pt.vclubroom.club.spi.ClubOwnerDirectory owners;                        // from module "membership" (E34-S06)
+
+    @MockitoBean
     UserDirectory users;                                                   // RevivalService names requesters (E14-S02)
 
     @MockitoBean
