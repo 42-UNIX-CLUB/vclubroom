@@ -20,6 +20,11 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
     access: "know who you are",
     description: "Your account id, username and name, and how you signed in. Nothing in your clubs or messages.",
   },
+  "clubs:roles": {
+    area: "Your clubs",
+    access: "know your roles",
+    description: "Which clubs you're in, whether you own them, and your roles and permissions in each. Nothing posted in them.",
+  },
   "uc-os:connect": {
     area: "Sign-in",
     access: "know who you are",

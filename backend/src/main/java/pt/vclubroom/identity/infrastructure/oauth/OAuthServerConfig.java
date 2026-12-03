@@ -116,7 +116,8 @@ class OAuthServerConfig {
      * place of Spring Authorization Server's own session time: when the sign-in completed, after the code step.
      */
     @Bean
-    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims(UserRepository users, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+    OAuth2TokenCustomizer<JwtEncodingContext> idTokenClaims(UserRepository users, org.springframework.jdbc.core.JdbcTemplate jdbc,
+                                                            java.util.List<pt.vclubroom.identity.api.SignInClaims> moduleClaims) {
         return context -> {
             if (!OidcParameterNames.ID_TOKEN.equals(context.getTokenType().getValue())) {
                 return;
@@ -158,6 +159,11 @@ class OAuthServerConfig {
                     }
                 }
             });
+            for (pt.vclubroom.identity.api.SignInClaims extra : moduleClaims) {                   // E31-S02, e.g. "clubs"
+                if (authorization.getAuthorizedScopes().contains(extra.scope())) {
+                    context.getClaims().claim(extra.claim(), extra.valueFor(userId));
+                }
+            }
             if (authorization.getAttribute(SignInStampingAuthorizations.AMR) instanceof String amr) {
                 // An ArrayList: the ID token's claims are stored with the authorization, whose JSON reads back only
                 // allow-listed types (not List.of's).
