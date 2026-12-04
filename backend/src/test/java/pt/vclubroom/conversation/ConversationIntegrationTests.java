@@ -459,4 +459,29 @@ class ConversationIntegrationTests {
         as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"mediaIds\":[" + many + "]}")
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TOO_MANY_ATTACHMENTS"));
     }
+
+    /** E38-S03: mentions are tokens of people in the group; the views name them; only they get a mention notification. */
+    @Test
+    void mentionsInAGroupNotifyOnlyThePeopleMentioned() throws Exception {
+        User ada = person("Ada Mention");
+        User bob = person("Bob Mention");
+        User cy = person("Cy Mention");
+        User eve = person("Eve Outside");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        String id = group(ada, "Crew", bob, cy);
+
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"hey <@" + bob.id() + "> look\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.body").value("hey <@" + bob.id() + "> look"))
+            .andExpect(jsonPath("$.mentions[0].id").value(bob.id().toString()))
+            .andExpect(jsonPath("$.mentions[0].login").value(bob.login()));
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"and <@" + eve.id() + ">\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MENTION_NOT_IN_CONVERSATION"));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(bob, get("/api/notifications"))
+            .andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(1)))
+            .andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')].title").value(org.hamcrest.Matchers.hasItem("Ada Mention mentioned you in Crew"))));
+        as(cy, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(0)));
+    }
 }

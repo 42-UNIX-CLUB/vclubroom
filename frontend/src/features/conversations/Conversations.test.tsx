@@ -151,6 +151,23 @@ describe("ConversationPage (E27-S02)", () => {
     expect(await screen.findByText("Sent a photo")).toBeTruthy();
   });
 
+  it("suggests the group's people after @ and sends the pick as a mention (E38-S03)", async () => {
+    const cy = { id: "u-cy", login: "cy", displayName: "Cy Lopes" };
+    const group = { ...conversation, kind: "GROUP", title: "Crew", people: [bob, cy] };
+    backend({ ...answers, "/api/conversations/{conversationId}": group });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("combobox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "hi @lo", selectionStart: 6 } });
+    const options = await screen.findByRole("listbox", { name: "People to mention" });
+    expect(within(options).getAllByRole("option").map((o) => o.textContent)).toEqual(["Cy Lopes@cy"]);   // display name match
+    fireEvent.keyDown(box, { key: "Enter" });                                                         // picks, doesn't send
+    expect(api.POST).not.toHaveBeenCalledWith("/api/conversations/{conversationId}/messages", expect.anything());
+    await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("hi @cy "));
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
+      { params: { path: { conversationId: "c1" } }, body: { body: "hi <@u-cy>", mediaIds: [] } }));
+  });
+
   it("lets me edit and delete only my own messages", async () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);

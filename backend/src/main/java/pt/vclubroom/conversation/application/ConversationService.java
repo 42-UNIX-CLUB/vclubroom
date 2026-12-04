@@ -318,6 +318,7 @@ public class ConversationService {
             throw new InvalidRequestException("TOO_MANY_ATTACHMENTS", "Up to " + MAX_ATTACHMENTS + " attachments per message.");
         }
         String text = attached.isEmpty() || (body != null && !body.isBlank()) ? cleaned(body) : "";
+        requireMentionsOfParticipants(me, conversationId, text);
         if (replyToId != null && byId(replyToId).filter(m -> m.conversationId().equals(conversationId) && !m.system()).isEmpty()) {
             throw new InvalidRequestException("REPLY_NOT_FOUND", "The message you're replying to isn't in this conversation.");
         }
@@ -337,7 +338,9 @@ public class ConversationService {
             id, now, conversationId, me);                                 // what I write, I've read
         DirectMessageView view = pushMessage(me, others, "message.created", id);
         Map<String, Object> c = jdbc.queryForMap("select kind, title from conversation.conversations where id = ?", conversationId);
-        events.publishEvent(new DirectMessageSent(id, conversationId, me, others, "GROUP".equals(c.get("kind")), (String) c.get("title")));
+        boolean group = "GROUP".equals(c.get("kind"));
+        Set<UUID> mentioned = group ? Mentions.in(text).stream().filter(others::contains).collect(Collectors.toSet()) : Set.of();
+        events.publishEvent(new DirectMessageSent(id, conversationId, me, others, group, (String) c.get("title"), mentioned));
         return view;
     }
 
@@ -348,7 +351,9 @@ public class ConversationService {
         if (!canWrite(me, message.conversationId(), others)) {
             throw notAllowed();
         }
-        jdbc.update("update conversation.messages set body = ?, edited_at = ? where id = ?", cleaned(body), now(), messageId);
+        String text = cleaned(body);
+        requireMentionsOfParticipants(me, message.conversationId(), text);
+        jdbc.update("update conversation.messages set body = ?, edited_at = ? where id = ?", text, now(), messageId);
         return pushMessage(me, others, "message.updated", messageId);
     }
 
@@ -459,6 +464,19 @@ public class ConversationService {
             .forEach(other -> realtime.toUser(other, QUEUE, "conversation.typing", view));
     }
 
+    /** E38-S03: only people in the conversation can be mentioned (myself included, harmlessly). */
+    private void requireMentionsOfParticipants(UUID me, UUID conversationId, String text) {
+        Set<UUID> mentioned = Mentions.in(text);
+        if (mentioned.isEmpty()) {
+            return;
+        }
+        Set<UUID> people = otherParticipants(me, conversationId);
+        people.add(me);
+        if (!people.containsAll(mentioned)) {
+            throw new InvalidRequestException("MENTION_NOT_IN_CONVERSATION", "You can only mention people in this conversation.");
+        }
+    }
+
     private void requireParticipant(UUID me, UUID conversationId) {
         Boolean in = jdbc.queryForObject("""
             select exists (select 1 from conversation.participants where conversation_id = ? and user_id = ? and left_at is null)""",
@@ -508,6 +526,7 @@ public class ConversationService {
         Map<UUID, pt.vclubroom.media.api.MediaView> files = media.resolve(messages.stream()
             .filter(m -> m.deletedAt() == null).flatMap(m -> m.mediaIds().stream()).toList());
         Set<UUID> authorIds = messages.stream().map(Message::authorId).collect(Collectors.toSet());
+        messages.stream().filter(m -> m.deletedAt() == null).forEach(m -> authorIds.addAll(Mentions.in(m.body())));
         quoted.values().forEach(q -> authorIds.add(q.authorId()));
         Map<UUID, UserSummary> authors = users.findByIds(authorIds);
 
@@ -534,11 +553,14 @@ public class ConversationService {
         return messages.stream().map(m -> {
             Message q = m.replyToId() == null ? null : quoted.get(m.replyToId());
             DirectMessageView.ReplyPreview reply = q == null ? null : new DirectMessageView.ReplyPreview(q.id(), authors.get(q.authorId()),
-                q.deletedAt() == null ? preview(q.body()) : null, q.deletedAt() != null);
+                q.deletedAt() == null ? preview(Mentions.plain(q.body(), authors)) : null, q.deletedAt() != null);
+            List<UserSummary> mentions = m.deletedAt() != null ? List.of()
+                : Mentions.in(m.body()).stream().map(authors::get).filter(java.util.Objects::nonNull).toList();
             return new DirectMessageView(m.id(), m.conversationId(), authors.get(m.authorId()),
                 m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system(), reply,
                 counts.getOrDefault(m.id(), Map.of()), mine.getOrDefault(m.id(), List.of()),
-                m.deletedAt() != null ? List.of() : m.mediaIds().stream().map(files::get).filter(java.util.Objects::nonNull).toList());
+                m.deletedAt() != null ? List.of() : m.mediaIds().stream().map(files::get).filter(java.util.Objects::nonNull).toList(),
+                mentions);
         }).toList();
     }
 
