@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAnimated, nameFrom, problemWith } from "./prepare";
+import { isAnimated, nameFrom, problemWith, typedName } from "./prepare";
 
 const bytes = (...parts: (string | number[])[]) =>
   new Uint8Array(parts.flatMap((p) => (typeof p === "string" ? [...p].map((c) => c.charCodeAt(0)) : p)));
@@ -20,5 +20,6 @@ describe("emoji images (E39-S01)", () => {
     expect(problemWith(new File([new Uint8Array(300 * 1024)], "a.png", { type: "image/png" }))).toBe("Emoji can be up to 256 KB.");
     expect(problemWith(new File(["x"], "a.png", { type: "image/png" }))).toBeNull();
     expect(nameFrom("Party Parrot!.gif")).toBe("party_parrot");
+    expect(typedName("Party Parrot-2!")).toBe("party_parrot_2");                                  // mapped, not swallowed
   });
 });

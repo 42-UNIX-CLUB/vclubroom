@@ -11,7 +11,8 @@ vi.mock("@/features/media", () => ({ uploadMedia: vi.fn() }));
 vi.mock("./prepare", async (original) => ({ ...(await original<typeof import("./prepare")>()), prepareEmoji: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-const parrot = { id: "e1", name: "party_parrot", url: "https://files.example/p.gif", posterUrl: "https://files.example/p.png", animated: true };
+const parrot = { id: "e1", name: "party_parrot", url: "https://files.example/p.gif", posterUrl: "https://files.example/p.png", animated: true,
+  addedBy: { id: "u-ana", login: "ana", displayName: "Ana" }, addedAt: "2026-12-03T10:00:00Z" };
 
 function renderSet(canManage: boolean, emoji = [parrot]) {
   vi.mocked(api.GET).mockResolvedValue({ data: { emoji, canManage, max: 50 } } as never);
@@ -39,6 +40,7 @@ describe("EmojiSettings (E39-S01)", () => {
 
   it("adds an animated emoji with its poster, and removes one after a confirmation", async () => {
     renderSet(true, [parrot]);
+    expect(await screen.findByText(/^Added by Ana · /)).toBeTruthy();
     vi.mocked(prepareEmoji).mockResolvedValue({ file: new File(["a"], "cat.gif", { type: "image/gif" }),
       poster: new File(["p"], "cat-poster.png", { type: "image/png" }), animated: true, previewUrl: "blob:x" });
     vi.mocked(uploadMedia).mockResolvedValueOnce("m-anim").mockResolvedValueOnce("m-poster");

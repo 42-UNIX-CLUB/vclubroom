@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { useOutletContext } from "react-router";
 import { toast } from "sonner";
 import { uploadMedia } from "@/features/media";
+import { formatDate } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { EmptyState } from "@/shared/ui/EmptyState";
@@ -10,7 +11,7 @@ import { Input } from "@/shared/ui/input";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type Emoji, useAddEmoji, useEmojiSet, useRemoveEmoji } from "./api";
 import { EmojiImage } from "./EmojiImage";
-import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji } from "./prepare";
+import { NAME_RULE, nameFrom, prepareEmoji, type PreparedEmoji, typedName } from "./prepare";
 
 /** Club settings › Emoji (E39-S01): whoever holds Manage emoji adds and removes the club's emoji. */
 export function ClubEmojiSettings() {
@@ -50,7 +51,14 @@ export function EmojiSettings({ clubId }: { clubId: string | null }) {
           {emoji.map((e) => (
             <li key={e.id} className="flex items-center gap-2 rounded-lg border p-2">
               <EmojiImage emoji={e} still className="size-8" />
-              <span className="min-w-0 flex-1 truncate font-mono text-sm">:{e.name}:</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-sm">:{e.name}:</span>
+                {e.addedBy && (
+                  <span className="block truncate text-xs text-muted-foreground">
+                    Added by {e.addedBy.displayName ?? e.addedBy.login}{e.addedAt && ` · ${formatDate(e.addedAt)}`}
+                  </span>
+                )}
+              </span>
               {data?.canManage && (
                 <Button variant="ghost" size="icon" className="size-11 sm:size-8" aria-label={`Remove :${e.name}:`} onClick={() => setRemoving(e)}>
                   <Trash2Icon />
@@ -126,7 +134,7 @@ function AddEmojiForm({ clubId }: { clubId: string | null }) {
             <span aria-hidden="true" className="font-mono text-muted-foreground">:</span>
             <Input aria-label="Name" placeholder="party_parrot" maxLength={32} className="font-mono" value={name}
                    aria-invalid={name.length > 0 && !nameOk}
-                   onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))} />
+                   onChange={(e) => setName(typedName(e.target.value))} />
             <span aria-hidden="true" className="font-mono text-muted-foreground">:</span>
           </div>
           <p className="text-xs text-muted-foreground">2 to 32 characters: a to z, 0 to 9 and _.</p>

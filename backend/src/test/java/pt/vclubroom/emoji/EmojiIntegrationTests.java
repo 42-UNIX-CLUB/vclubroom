@@ -118,7 +118,10 @@ class EmojiIntegrationTests {
 
         mvc.perform(get("/api/clubs/{id}/emoji", clubId).with(user(ana.id(), false)))
             .andExpect(jsonPath("$.emoji[0].name").value("party_parrot")).andExpect(jsonPath("$.canManage").value(false))
+            .andExpect(jsonPath("$.emoji[0].addedBy").doesNotExist())                                   // managers only
             .andExpect(jsonPath("$.max").value(50));
+        mvc.perform(get("/api/clubs/{id}/emoji", clubId).with(user(owner.id(), false)))
+            .andExpect(jsonPath("$.emoji[0].addedBy.displayName").value("Olga")).andExpect(jsonPath("$.emoji[0].addedAt").isNotEmpty());
         mvc.perform(get("/api/clubs/{id}/emoji", clubId).with(user(outsider.id(), false))).andExpect(status().isForbidden());
 
         String id = JsonPath.read(created, "$.id");

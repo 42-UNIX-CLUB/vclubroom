@@ -41,20 +41,23 @@ public class EmojiService {
     private final ClubCatalog clubs;
     private final MediaCatalog media;
     private final AuditTrail audit;
+    private final pt.vclubroom.identity.api.UserDirectory users;
     private final Clock clock;
 
-    EmojiService(JdbcTemplate jdbc, ClubAuthorization members, ClubCatalog clubs, MediaCatalog media, AuditTrail audit, Clock clock) {
+    EmojiService(JdbcTemplate jdbc, ClubAuthorization members, ClubCatalog clubs, MediaCatalog media, AuditTrail audit,
+                 pt.vclubroom.identity.api.UserDirectory users, Clock clock) {
         this.jdbc = jdbc;
         this.members = members;
         this.clubs = clubs;
         this.media = media;
         this.audit = audit;
+        this.users = users;
         this.clock = clock;
     }
 
     public record NewEmoji(String name, UUID mediaId, UUID posterId, boolean animated) { }
 
-    private record Row(UUID id, UUID clubId, String name, UUID mediaId, UUID posterId, boolean animated) { }
+    private record Row(UUID id, UUID clubId, String name, UUID mediaId, UUID posterId, boolean animated, UUID createdBy, Instant createdAt) { }
 
     /** A club's set (its members and admins), or the Community's (clubId null: anyone signed in), by name. */
     @Transactional(readOnly = true)
@@ -65,7 +68,7 @@ public class EmojiService {
                 throw new ForbiddenException("NOT_A_MEMBER", "Only the club's members see its emoji.");
             }
         }
-        return views(rows(clubId));
+        return views(rows(clubId), canManage(actor, clubId));
     }
 
     @Transactional
@@ -101,7 +104,7 @@ public class EmojiService {
         }
         audit.record(actor.userId(), "EMOJI_ADDED", "EMOJI", id.toString(), ":" + name + ":",
             clubId == null ? Map.of("set", "community") : Map.of("clubId", clubId.toString()));
-        return views(List.of(new Row(id, clubId, name, request.mediaId(), request.posterId(), request.animated()))).get(0);
+        return views(List.of(new Row(id, clubId, name, request.mediaId(), request.posterId(), request.animated(), actor.userId(), now())), true).get(0);
     }
 
     /** Whoever manages the set removes one; admins remove any. Where it was used, it shows as :name: from then on. */
@@ -136,15 +139,18 @@ public class EmojiService {
 
     private static Row row(java.sql.ResultSet rs) throws java.sql.SQLException {
         return new Row(rs.getObject("id", UUID.class), rs.getObject("club_id", UUID.class), rs.getString("name"),
-            rs.getObject("media_id", UUID.class), rs.getObject("poster_id", UUID.class), rs.getBoolean("animated"));
+            rs.getObject("media_id", UUID.class), rs.getObject("poster_id", UUID.class), rs.getBoolean("animated"),
+            rs.getObject("created_by", UUID.class), rs.getTimestamp("created_at").toInstant());
     }
 
-    private List<EmojiView> views(List<Row> rows) {
+    private List<EmojiView> views(List<Row> rows, boolean manager) {
         List<UUID> ids = rows.stream().<UUID>mapMulti((r, out) -> { out.accept(r.mediaId()); if (r.posterId() != null) out.accept(r.posterId()); }).toList();
         Map<UUID, MediaView> files = ids.isEmpty() ? Map.of() : media.resolve(ids);
+        var adders = manager && !rows.isEmpty() ? users.findByIds(rows.stream().map(Row::createdBy).collect(java.util.stream.Collectors.toSet()))
+            : Map.<UUID, pt.vclubroom.identity.api.UserSummary>of();
         return rows.stream().filter(r -> files.containsKey(r.mediaId())).map(r -> new EmojiView(r.id(), r.clubId(), r.name(),
             files.get(r.mediaId()).url(), r.posterId() == null || !files.containsKey(r.posterId()) ? null : files.get(r.posterId()).url(),
-            r.animated())).filter(Objects::nonNull).toList();
+            r.animated(), manager ? adders.get(r.createdBy()) : null, manager ? r.createdAt() : null)).filter(Objects::nonNull).toList();
     }
 
     private Instant now() {

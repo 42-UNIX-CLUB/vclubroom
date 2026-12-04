@@ -4167,6 +4167,9 @@ export interface components {
             url?: string;
             posterUrl?: string;
             animated?: boolean;
+            addedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            addedAt?: string;
         };
         EmojiSet: {
             emoji?: components["schemas"]["EmojiView"][];

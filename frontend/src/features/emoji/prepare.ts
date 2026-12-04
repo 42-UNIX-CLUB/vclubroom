@@ -85,3 +85,8 @@ export function nameFrom(fileName: string): string {
 }
 
 export const NAME_RULE = /^[a-z0-9_]{2,32}$/;
+
+/** What the name field keeps while typing: capitals become lower case, spaces and hyphens become _, the rest goes. */
+export function typedName(text: string): string {
+  return text.toLowerCase().replace(/[\s-]/g, "_").replace(/[^a-z0-9_]/g, "").slice(0, 32);
+}
