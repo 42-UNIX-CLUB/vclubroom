@@ -172,22 +172,14 @@ public class OAuthAppService {
     }
 
     /**
-     * E31-S03: a trusted app (a club platform such as UC.OS) may ask for platform:identity, the first-party claims. The
-     * scope is added to or removed from its registered client; people still consent to it.
+     * U-23: "trusted" is now only a Verified mark (admins checked the app), shown on the consent screen and in Connected
+     * apps. It no longer adds claims or scopes: every app asks for platform:identity the same way and gets it by consent.
      */
     @Transactional
     public AppView setTrusted(String appId, boolean trusted) {
-        RegisteredClient client = clients.findById(appId);
-        if (client == null || jdbc.update("update identity.oauth_apps set trusted = ? where id = ?", trusted, appId) == 0) {
+        if (jdbc.update("update identity.oauth_apps set trusted = ? where id = ?", trusted, appId) == 0) {
             throw new pt.vclubroom.shared.error.NotFoundException("APP_NOT_FOUND", "App not found");
         }
-        clients.save(RegisteredClient.from(client).scopes(scopes -> {
-            if (trusted) {
-                scopes.add(AuthorizedAppService.PLATFORM_SCOPE);
-            } else {
-                scopes.remove(AuthorizedAppService.PLATFORM_SCOPE);
-            }
-        }).build());
         return view(appId).orElseThrow();
     }
 

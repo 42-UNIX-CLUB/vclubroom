@@ -21,9 +21,10 @@ describe("AuthorizedAppsPanel", () => {
   it("lists the apps let in with what they may do, and removes one's access after confirming", async () => {
     renderPanel([{ appId: "a-1", name: "Club stats", homepageUrl: "https://stats.example", scopes: ["profile:read", "forum:read", "forum:write"] }]);
 
-    const item = await screen.findByRole("listitem", {}, { timeout: 3000 });
+    const item = (await screen.findByRole("link", { name: "Club stats" }, { timeout: 3000 })).closest("li") as HTMLElement;
     expect(within(item).getByRole("link", { name: "Club stats" })).toBeTruthy();
-    expect(item.textContent).toContain("Profile: read · Forum: read, write");
+    expect(item.textContent).toContain("Read your profile");
+    expect(item.textContent).toContain("Create, change and delete your forum");
 
     fireEvent.click(within(item).getByRole("button", { name: "Remove access" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove access" }));

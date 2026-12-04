@@ -4986,6 +4986,8 @@ export interface components {
             description?: string;
         };
         ConsentRequestView: {
+            verified?: boolean;
+            fortyTwoLogin?: string;
             clientId?: string;
             name?: string;
             description?: string;
@@ -5072,6 +5074,7 @@ export interface components {
             blockedAt?: string;
         };
         AuthorizedAppView: {
+            verified?: boolean;
             appId?: string;
             name?: string;
             homepageUrl?: string;
