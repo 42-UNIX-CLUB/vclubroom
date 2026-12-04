@@ -36,7 +36,7 @@ export function ConsentPage() {
   if (!clientId || !state) {
     return <Notice>This page is part of signing in to an app. Start again from the app.</Notice>;
   }
-  if (loggedOut) return <Notice>You're logged out. Go back to the app and sign in again with your own account.</Notice>;
+  if (loggedOut) return <Notice>You're logged out. Go back to the app and log in again with your own account.</Notice>;
   if (isPending) return <FullPageSpinner />;
   if (isError || !request) return <Notice>This app doesn't exist any more.</Notice>;
 
