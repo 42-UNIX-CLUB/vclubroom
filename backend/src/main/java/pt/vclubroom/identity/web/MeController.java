@@ -45,6 +45,13 @@ class MeController {
         userDirectory.changeBio(me.userId(), request.bio());
     }
 
+    /** E37-S02: the one-time welcome was seen. */
+    @org.springframework.web.bind.annotation.PostMapping("/welcome-seen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void welcomeSeen(@AuthenticationPrincipal AuthenticatedUser me) {
+        userDirectory.welcomeSeen(me.userId());
+    }
+
     /** Local accounts only (E15-S02): this browser stays logged in, the others are logged out. */
     @PutMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)

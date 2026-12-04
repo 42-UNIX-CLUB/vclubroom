@@ -37,7 +37,14 @@ public class LocalAccountService {
     static final int MIN_PASSWORD = 10;
     static final int MAX_PASSWORD_BYTES = 72;                                  // all bcrypt reads; it refuses more
 
-    public record NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin) { }
+    public record NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin,
+                                  String expectedFortyTwoLogin) {
+        public NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin) {
+            this(login, displayName, email, temporaryPassword, admin, null);
+        }
+    }
+
+    private static final java.util.regex.Pattern FT_LOGIN = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{0,31}");
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -46,10 +53,13 @@ public class LocalAccountService {
     private final AuthorizedAppService authorizedApps;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
                         AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
-                        Clock clock) {
+                        Clock clock,
+                        org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
@@ -82,7 +92,37 @@ public class LocalAccountService {
         String email = account.email() == null || account.email().isBlank() ? null : account.email().strip();
         User user = User.createLocal(login, account.displayName().strip(), email, encode(account.temporaryPassword()),
             account.admin() ? PlatformRole.ADMIN : PlatformRole.USER, clock.instant());
+        String expected = expectedLogin(account.expectedFortyTwoLogin(), null);
+        if (expected != null) {
+            user.expectFortyTwoLogin(expected, clock.instant());                          // E37-S02
+        }
         return view(users.save(user));
+    }
+
+    /** E37-S02: set, change or clear (blank) the 42 login an account is prepared for. */
+    @Transactional
+    public AdminUserView expectFortyTwoLogin(UUID userId, String login) {
+        User user = load(userId);
+        user.expectFortyTwoLogin(expectedLogin(login, userId), clock.instant());          // FORTY_TWO_ALREADY_LINKED
+        return view(user);
+    }
+
+    /** null for blank; otherwise a 42-style login no other account has linked or is prepared for. */
+    private String expectedLogin(String raw, UUID self) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String login = raw.strip().toLowerCase();
+        if (!FT_LOGIN.matcher(login).matches()) {
+            throw new InvalidRequestException("INVALID_FORTY_TWO_LOGIN", "Use the person's 42 login: lowercase letters, digits and dashes.");
+        }
+        if (users.existsByFtLoginIgnoreCase(login)) {
+            throw new ConflictException("FORTY_TWO_LINKED_ELSEWHERE", "Another account is already linked to the 42 login " + login + ".");
+        }
+        users.findPreparedFor(login).filter(other -> !other.id().equals(self)).ifPresent(other -> {
+            throw new ConflictException("FORTY_TWO_ALREADY_EXPECTED", "Another account is already prepared for " + login + ".");
+        });
+        return login;
     }
 
     /** Role and/or status; never your own, so an admin can't lock themselves out by mistake. */
@@ -123,12 +163,16 @@ public class LocalAccountService {
     /** The owner of a local account; their other browsers are logged out, this one stays. */
     @Transactional
     public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId) {
-        User user = requireLocal(load(userId));
+        User user = load(userId);
+        if (user.passwordHash() == null) {
+            throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
+        }
         if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.passwordHash())) {
             throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
     }
 
     private User load(UUID userId) {
@@ -140,6 +184,10 @@ public class LocalAccountService {
             throw new BusinessRuleException("NOT_LOCAL_ACCOUNT", "This account logs in with 42 and has no password here.");
         }
         return user;
+    }
+
+    String encodeForSignInMethods(String password) {
+        return encode(password);
     }
 
     private String encode(String password) {
@@ -159,6 +207,6 @@ public class LocalAccountService {
 
     private static AdminUserView view(User u, boolean twoFactorEnabled) {
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
-            u.createdAt(), u.lastLoginAt(), twoFactorEnabled);
+            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin());
     }
 }

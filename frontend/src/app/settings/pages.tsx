@@ -1,5 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
+import { api } from "@/shared/api/client";
+import { PasswordForm, SignInMethodsCard, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
 import { MessagingSettingsForm } from "@/features/conversations";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
@@ -70,14 +72,21 @@ export function AppearanceSettings() {
   );
 }
 
+/** Changing a password, for accounts that have one (E37-S01: 42 accounts too, once they set one). */
+function PasswordPart() {
+  const { data } = useQuery({ queryKey: ["sign-in-methods"], queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data });
+  if (!data?.passwordSet) return null;
+  return <Part id="password" title="Change password"><PasswordForm /></Part>;
+}
+
 export function SecuritySettings() {
-  const { data: me } = useMe();
   return (
     <>
       <PageHeader title="Account and security" />
       <div className="space-y-10">
+        <Part id="sign-in-methods" title="Sign-in methods"><SignInMethodsCard /></Part>
         <Part id="two-factor" title="Two-factor sign-in"><TwoFactorPanel /></Part>
-        {me?.provider === "LOCAL" && <Part id="password" title="Password"><PasswordForm /></Part>}
+        <PasswordPart />
       </div>
     </>
   );

@@ -10,7 +10,8 @@ vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), PUT: vi.fn() } }));
 function renderAt(path: string, provider: "LOCAL" | "FORTY_TWO" = "LOCAL") {
   vi.mocked(api.GET).mockImplementation(((p: string) => Promise.resolve({
     data: p === "/api/me" ? { id: "u1", login: "nina", provider, admin: false }
-      : p === "/api/me/two-factor" ? { available: true, enabled: true } : [],
+      : p === "/api/me/two-factor" ? { available: true, enabled: true }
+      : p === "/api/me/sign-in-methods" ? { passwordSet: provider === "LOCAL", fortyTwoLinked: provider === "FORTY_TWO" } : [],
   })) as never);
   const router = createMemoryRouter([{
     path: "/settings", element: <SettingsLayout />, children: [
@@ -47,13 +48,14 @@ describe("Settings (E34-S05)", () => {
     expect(screen.getByRole("heading", { name: "Your apps" })).toBeTruthy();    // E20-S04
   });
 
-  it("offers a password change to local accounts only", async () => {
+  it("offers a password change to accounts with a password only (E37-S01)", async () => {
     renderAt("/settings/security", "LOCAL");
-    expect(await screen.findByRole("heading", { name: "Password" }, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Change password" }, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Sign-in methods" })).toBeTruthy();
     cleanup();
     renderAt("/settings/security", "FORTY_TWO");
     expect(await screen.findByRole("heading", { name: "Two-factor sign-in" })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.queryByRole("heading", { name: "Password" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Change password" })).toBeNull();
   });
 });

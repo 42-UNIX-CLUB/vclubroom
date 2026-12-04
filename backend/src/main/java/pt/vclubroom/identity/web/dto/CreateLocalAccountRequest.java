@@ -7,9 +7,9 @@ import pt.vclubroom.identity.application.LocalAccountService;
 
 public record CreateLocalAccountRequest(@NotBlank @Size(max = 30) String username, @NotBlank @Size(max = 100) String displayName,
                                         @Email @Size(max = 320) String email, @NotBlank @Size(max = 128) String temporaryPassword,
-                                        boolean admin) {
+                                        boolean admin, @Size(max = 64) String expectedFortyTwoLogin) {
 
     public LocalAccountService.NewLocalAccount toAccount() {
-        return new LocalAccountService.NewLocalAccount(username, displayName, email, temporaryPassword, admin);
+        return new LocalAccountService.NewLocalAccount(username, displayName, email, temporaryPassword, admin, expectedFortyTwoLogin);
     }
 }

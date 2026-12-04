@@ -78,6 +78,18 @@ describe("UsersPage", () => {
       { body: { username: "omar", displayName: "Omar Staff", email: undefined, temporaryPassword: password, admin: false } }));
   });
 
+  it("prepares a new account for someone's 42 login (E37-S02)", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /New local account/ }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Login"), { target: { value: "ana" } });
+    fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Ana Silva" } });
+    fireEvent.change(within(dialog).getByLabelText("Their 42 login (optional)"), { target: { value: "ASilva" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users",
+      { body: expect.objectContaining({ username: "ana", expectedFortyTwoLogin: "asilva" }) }));
+  });
+
   it("revokes someone's personal access tokens after confirming", async () => {
     renderPage();
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Revoke tokens" }));

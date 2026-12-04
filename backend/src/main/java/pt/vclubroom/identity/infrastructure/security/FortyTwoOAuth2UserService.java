@@ -22,8 +22,11 @@ public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRe
     private final DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
     private final FortyTwoProfileMapper mapper;
     private final UserProvisioningService provisioning;
+    private final pt.vclubroom.identity.application.SignInMethodsService signInMethods;
 
-    public FortyTwoOAuth2UserService(FortyTwoProfileMapper mapper, UserProvisioningService provisioning) {
+    public FortyTwoOAuth2UserService(FortyTwoProfileMapper mapper, UserProvisioningService provisioning,
+                                     pt.vclubroom.identity.application.SignInMethodsService signInMethods) {
+        this.signInMethods = signInMethods;
         this.mapper = mapper;
         this.provisioning = provisioning;
     }
@@ -34,7 +37,8 @@ public class FortyTwoOAuth2UserService implements OAuth2UserService<OAuth2UserRe
         FortyTwoProfile profile = mapper.map(raw.getAttributes());
         ProvisionedUser user;
         try {
-            user = provisioning.provisionFromFortyTwo(profile);
+            java.util.Optional<java.util.UUID> linking = FortyTwoLinkIntent.current();     // E37-S01: from Settings
+            user = linking.isPresent() ? signInMethods.completeLink(linking.get(), profile) : provisioning.provisionFromFortyTwo(profile);
         } catch (ConflictException e) {
             throw new OAuth2AuthenticationException(new OAuth2Error("login_conflict"), e.getMessage());
         }

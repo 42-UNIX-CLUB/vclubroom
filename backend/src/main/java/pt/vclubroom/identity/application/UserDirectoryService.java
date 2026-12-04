@@ -109,6 +109,12 @@ public class UserDirectoryService implements UserDirectory {
             .orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
     }
 
+    /** E37-S02: the welcome after an admin-prepared account's first Login with 42 was seen. */
+    @Transactional
+    public void welcomeSeen(UUID userId) {
+        users.findById(userId).ifPresent(User::welcomeSeen);
+    }
+
     @Transactional
     public void recordLogin(UUID userId) {
         users.findById(userId).ifPresent(u -> u.recordLogin(clock.instant()));
@@ -121,6 +127,6 @@ public class UserDirectoryService implements UserDirectory {
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
         return new MeResponse(u.id(), u.login(), u.displayName(), u.email(), u.avatarUrl(),
-            u.provider().name(), u.isAdmin(), setupRequired);
+            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin());
     }
 }

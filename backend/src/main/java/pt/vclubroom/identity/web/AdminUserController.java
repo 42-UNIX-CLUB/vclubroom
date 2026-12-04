@@ -70,8 +70,15 @@ class AdminUserController {
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status());
-        audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), java.util.Map.of(
-            "role", String.valueOf(updated.role()), "status", String.valueOf(updated.status())));
+        if (request.platformRole() != null || request.status() != null) {
+            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), java.util.Map.of(
+                "role", String.valueOf(updated.role()), "status", String.valueOf(updated.status())));
+        }
+        if (request.expectedFortyTwoLogin() != null) {                                       // E37-S02
+            updated = accounts.expectFortyTwoLogin(userId, request.expectedFortyTwoLogin());
+            audit.record(me.userId(), updated.expectedFortyTwoLogin() == null ? "USER_42_EXPECTATION_CLEARED" : "USER_42_EXPECTED",
+                "USER", userId.toString(), updated.login(), java.util.Map.of("fortyTwoLogin", String.valueOf(updated.expectedFortyTwoLogin())));
+        }
         return updated;
     }
 
