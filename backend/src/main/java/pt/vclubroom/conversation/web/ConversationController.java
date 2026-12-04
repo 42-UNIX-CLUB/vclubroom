@@ -30,7 +30,7 @@ class ConversationController {
 
     record RenameRequest(String title) { }
 
-    record DirectMessageRequest(String body, Long replyToId) { }
+    record DirectMessageRequest(String body, Long replyToId, List<UUID> mediaIds) { }
 
     record ReadUpTo(Long lastSeenMessageId) { }
 
@@ -96,7 +96,7 @@ class ConversationController {
     DirectMessageView sendDirectMessage(@AuthenticationPrincipal AuthenticatedUser me,
                                         @PathVariable("conversationId") UUID conversationId, @RequestBody DirectMessageRequest request) {
         return conversations.send(me.userId(), conversationId, request == null ? null : request.body(),
-            request == null ? null : request.replyToId());
+            request == null ? null : request.replyToId(), request == null ? null : request.mediaIds());
     }
 
     @PatchMapping("/api/conversation-messages/{messageId}")

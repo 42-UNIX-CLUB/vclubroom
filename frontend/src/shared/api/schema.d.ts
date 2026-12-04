@@ -3949,6 +3949,7 @@ export interface components {
             announceFinish?: boolean;
         };
         MediaView: {
+            name?: string;
             /** Format: uuid */
             id?: string;
             /** @enum {string} */
@@ -4212,6 +4213,7 @@ export interface components {
                 [key: string]: number;
             };
             myReactions?: string[];
+            media?: components["schemas"]["MediaView"][];
         };
         ReplyPreview: {
             /** Format: int64 */
@@ -4228,6 +4230,7 @@ export interface components {
             body?: string;
             /** Format: int64 */
             replyToId?: number;
+            mediaIds?: string[];
         };
         CreateClubRequest: {
             name: string;

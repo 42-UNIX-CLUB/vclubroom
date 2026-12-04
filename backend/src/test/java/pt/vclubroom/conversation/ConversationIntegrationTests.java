@@ -421,4 +421,42 @@ class ConversationIntegrationTests {
         String after = as(bob, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString();
         org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<List<Boolean>>read(after, "$[?(@.body == 'Yes!')].replyTo.deleted")).containsExactly(true);
     }
+
+    @Autowired
+    pt.vclubroom.media.persistence.MediaObjectRepository mediaObjects;
+
+    private UUID readyPhoto(UUID owner) {
+        var photo = pt.vclubroom.media.domain.MediaObject.pending(owner, pt.vclubroom.media.api.MediaPurpose.CHAT_ATTACHMENT,
+            pt.vclubroom.media.api.MediaKind.IMAGE, "image/png", 1000, "photo.png", "media-private", Instant.now());
+        photo.markReady(1000, "image/png");
+        return mediaObjects.save(photo).id();
+    }
+
+    /** E38-S02: attachments with chat's upload; a message needs text or an attachment; up to 10. */
+    @Test
+    void picturesTravelWithTheirMessage() throws Exception {
+        User ada = person("Ada Photos");
+        User bob = person("Bob Photos");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        UUID photo = readyPhoto(ada.id());
+
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"\",\"mediaIds\":[\"" + photo + "\"]}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media[0].id").value(photo.toString()))
+            .andExpect(jsonPath("$.media[0].url").isNotEmpty());
+        as(bob, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$[0].media[0].id").value(photo.toString()));
+
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"  \"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MESSAGE_BODY_INVALID"));
+        UUID bobs = readyPhoto(bob.id());                                                   // someone else's upload
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"mediaIds\":[\"" + bobs + "\"]}")
+            .andExpect(status().is4xxClientError());
+        StringBuilder many = new StringBuilder();
+        for (int n = 0; n < 11; n++) {
+            many.append(n == 0 ? "" : ",").append('"').append(UUID.randomUUID()).append('"');
+        }
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"mediaIds\":[" + many + "]}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TOO_MANY_ATTACHMENTS"));
+    }
 }

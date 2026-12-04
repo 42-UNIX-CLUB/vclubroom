@@ -137,7 +137,7 @@ export function useSendDirectMessage(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     // E38-S01: a reply names the message it answers.
-    mutationFn: async (input: string | { body: string; replyToId?: number }) => {
+    mutationFn: async (input: string | { body: string; replyToId?: number; mediaIds?: string[] }) => {
       const message = typeof input === "string" ? { body: input } : input;
       return (await api.POST("/api/conversations/{conversationId}/messages", {
         params: { path: { conversationId: id } }, body: message,
