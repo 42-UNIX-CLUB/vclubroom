@@ -91,7 +91,8 @@ export function ConversationPage() {
                 </div>
               )}
               <MessageRow message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id}
-                          canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined} />
+                          canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
+                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} />
             </li>
           ))}
         </ol>
@@ -106,7 +107,7 @@ export function ConversationPage() {
               <span className="min-w-0 flex-1 truncate">
                 Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {replyingTo.body}
               </span>
-              <Button variant="ghost" size="icon" className="size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+              <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
                 <XIcon />
               </Button>
             </div>
@@ -128,7 +129,18 @@ export function ConversationPage() {
 }
 
 /** E38-S01: what a reply answers; a click jumps to it (when it's loaded) and flashes it. */
-function ReplyQuote({ reply }: { reply: NonNullable<DirectMessage["replyTo"]> }) {
+function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["replyTo"]>; loaded: boolean }) {
+  const text = (
+    <>
+      <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
+      <span className="font-medium">{reply.author?.displayName ?? "Someone"}</span>
+      {": "}{reply.deleted ? <span className="italic">Message removed</span> : reply.body}
+    </>
+  );
+  const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
+  if (!loaded) {                                            // not on screen: plain text, not a dead button (design review)
+    return <p className={look} title="Older message, scroll up to find it">{text}</p>;
+  }
   const jump = () => {
     const target = document.getElementById(`dm-${reply.id}`);
     if (!target) return;
@@ -137,17 +149,12 @@ function ReplyQuote({ reply }: { reply: NonNullable<DirectMessage["replyTo"]> })
     setTimeout(() => target.classList.remove("bg-primary/10"), 1500);
   };
   return (
-    <button type="button" onClick={jump}
-            className="block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground hover:bg-muted">
-      <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
-      <span className="font-medium">{reply.author?.displayName ?? "Someone"}</span>
-      {": "}{reply.deleted ? <span className="italic">Message removed</span> : reply.body}
-    </button>
+    <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>
   );
 }
 
-function MessageRow({ message, conversationId, mine, canEdit, onReply }: {
-  message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean; onReply?: () => void;
+function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded }: {
+  message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
 }) {
   const change = useChangeDirectMessage(conversationId);
   const react = useReactToDirectMessage(conversationId);
@@ -164,7 +171,7 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply }: {
           {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
           {message.editedAt && !message.deleted && " · edited"}
         </p>
-        {message.replyTo && <ReplyQuote reply={message.replyTo} />}
+        {message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}
         {message.deleted ? (
           <p className="text-sm text-muted-foreground italic">Message removed</p>
         ) : draft !== null ? (
@@ -183,17 +190,17 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply }: {
           <div className="flex items-start gap-2">
             <p className="min-w-0 flex-1 text-sm whitespace-pre-wrap break-words">{message.body}</p>
             {onReply && (
-              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 <Button variant="ghost" size="icon" className="size-7" aria-label="Reply" onClick={onReply}><CornerUpLeftIcon /></Button>
               </span>
             )}
             {!mine && (
-              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 <ReportButton targetType="DIRECT_MESSAGE" targetId={String(message.id)} variant="icon" />
               </span>
             )}
             {mine && (
-              <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+              <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 {canEdit && (
                   <Button variant="ghost" size="icon" className="size-7" aria-label="Edit message" onClick={() => setDraft(message.body ?? "")}>
                     <PencilIcon />
