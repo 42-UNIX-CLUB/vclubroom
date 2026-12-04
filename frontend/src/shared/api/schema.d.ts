@@ -3190,6 +3190,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit/actors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["auditActors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/audit/actions": {
         parameters: {
             query?: never;
@@ -4620,6 +4636,7 @@ export interface components {
         };
         UpdateUserRequest: {
             expectedFortyTwoLogin?: string;
+            reason?: string;
             /** @enum {string} */
             platformRole?: "USER" | "ADMIN";
             /** @enum {string} */
@@ -5424,6 +5441,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    auditActors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
                 };
             };
         };
@@ -6582,6 +6619,7 @@ export interface operations {
     auditLog: {
         parameters: {
             query?: {
+                target?: string;
                 action?: string;
                 actor?: string;
                 from?: string;
@@ -11228,7 +11266,9 @@ export interface operations {
     };
     resetTwoFactor: {
         parameters: {
-            query?: never;
+            query?: {
+                reason?: string;
+            };
             header?: never;
             path: {
                 userId: string;
@@ -11248,7 +11288,9 @@ export interface operations {
     };
     revokeTokens: {
         parameters: {
-            query?: never;
+            query?: {
+                reason?: string;
+            };
             header?: never;
             path: {
                 userId: string;

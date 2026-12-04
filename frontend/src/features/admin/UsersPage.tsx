@@ -1,11 +1,11 @@
 import { KeyRoundIcon, SearchIcon, UserPlusIcon, UsersIcon } from "lucide-react";
 import { useDeferredValue, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useSearchParams, Link } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { formatDate } from "@/shared/lib/dates";
 import { Badge } from "@/shared/ui/badge";
-import { Button } from "@/shared/ui/button";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import {
@@ -20,7 +20,7 @@ import { Switch } from "@/shared/ui/switch";
 import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 
-type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
+type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
 
 /**
  * /admin/people, formerly /admin/users (E15-S02, E34-S06): every account, searchable. Admins create local accounts (D-09), make or unmake admins,
@@ -48,7 +48,8 @@ export function UsersPage() {
       : change.platformRole === "ADMIN"
         ? [`Make ${name} an admin?`, "They are logged out everywhere, and have admin rights when they log in again."]
         : [`Remove ${name}'s admin rights?`, "They are logged out everywhere, and log in again as a regular user."];
-    setConfirm({ title, description, label, run: () => update.mutateAsync({ userId: user.id ?? "", ...change }) });
+    const withReason = change.status === "DISABLED" || change.platformRole === "USER";          // U-21
+    setConfirm({ title, description, label, withReason, run: (reason) => update.mutateAsync({ userId: user.id ?? "", ...change, reason }) });
   }
 
   return (
@@ -105,11 +106,13 @@ export function UsersPage() {
                       {!user.fortyTwoLogin && (
                         <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
+                      <Link to={`/admin/audit?person=${user.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>See audit log</Link>
                       <Button variant="ghost" size="sm" onClick={() => setConfirm({
                         title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",
                         label: "Revoke tokens",
-                        run: () => revokeTokens.mutateAsync(user.id ?? ""),
+                        withReason: true,
+                        run: (reason) => revokeTokens.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                       })}>Revoke tokens</Button>
                       {user.twoFactorEnabled && (
                         <Button variant="ghost" size="sm" onClick={() => setConfirm({
@@ -117,7 +120,8 @@ export function UsersPage() {
                           description: "Their authenticator app and recovery codes stop working, and they sign in with their password alone until they set it up again. They get an email saying so. Only do this when they've lost their phone and you're sure it's them asking."
                             + (user.role === "ADMIN" ? " As an administrator, they'll have to set it up again before using admin rights." : ""),
                           label: "Reset second factor",
-                          run: () => resetTwoFactor.mutateAsync(user.id ?? ""),
+                          withReason: true,
+                          run: (reason) => resetTwoFactor.mutateAsync({ userId: user.id ?? "", reason: reason ?? "" }),
                         })}>Reset second factor</Button>
                       )}
                     </div>
@@ -133,7 +137,8 @@ export function UsersPage() {
       {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
       {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
       <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
-                     confirmLabel={confirm?.label ?? ""} onConfirm={() => confirm!.run()} onClose={() => setConfirm(null)} />
+                     confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} onConfirm={(reason) => confirm!.run(reason)}
+                     onClose={() => setConfirm(null)} />
     </>
   );
 }

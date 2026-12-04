@@ -157,8 +157,8 @@ export function useExpectFortyTwoLogin() {
 export function useUpdateUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, platformRole, status }: { userId: string; platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }) =>
-      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { platformRole, status } })).data as AdminUser,
+    mutationFn: async ({ userId, platformRole, status, reason }: { userId: string; platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED"; reason?: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { platformRole, status, reason } })).data as AdminUser,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
 }
@@ -174,8 +174,8 @@ export function useResetPassword() {
 /** Every personal access token of someone stops working (E20-S02). */
 export function useRevokeUserTokens() {
   return useMutation({
-    mutationFn: async (userId: string) => {
-      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId } } });
+    mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
+      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId }, query: { reason } } });
     },
   });
 }
@@ -184,8 +184,8 @@ export function useRevokeUserTokens() {
 export function useResetUserTwoFactor() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) => {
-      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId } } });
+    mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
+      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId }, query: { reason } } });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
@@ -260,7 +260,15 @@ export function useOps() {
 }
 
 export type AuditEntry = components["schemas"]["AuditEntry"];
-export type AuditFilters = { action?: string; actor?: string; from?: string; to?: string };
+export type AuditFilters = { action?: string; actor?: string; target?: string; from?: string; to?: string };
+
+/** U-21: every admin who appears in the log, for the filter. */
+export function useAuditActors() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "audit-actors"],
+    queryFn: async () => (await api.GET("/api/admin/audit/actors")).data ?? [],
+  });
+}
 
 /** The audit log (E35-S02), newest first, 50 at a time. */
 export function useAuditLog(filters: AuditFilters) {
