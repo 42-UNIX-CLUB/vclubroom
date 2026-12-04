@@ -1,0 +1,73 @@
+import { useMutation } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link } from "react-router";
+import { api } from "@/shared/api/client";
+import { Button } from "@/shared/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/ui/card";
+import { Field, FieldLabel } from "@/shared/ui/field";
+import { Input } from "@/shared/ui/input";
+import { Textarea } from "@/shared/ui/textarea";
+
+const WHAT = [
+  ["LOST_42", "I lost access to my 42 account"],
+  ["NO_PASSWORD", "I never set a password and 42 login doesn't work"],
+  ["FORGOT_PASSWORD", "I forgot my password"],
+  ["OTHER", "Something else"],
+] as const;
+
+/** /cant-log-in (E37-S06): a support ticket for someone who can't sign in; the team answers by email. */
+export function CantLogInPage() {
+  const [form, setForm] = useState({ fortyTwoLogin: "", displayName: "", email: "", what: "LOST_42", proof: "" });
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value });
+  const send = useMutation({ mutationFn: async () => { await api.POST("/api/public/support/cant-log-in", { body: form }); } });
+  return (
+    <div className="mx-auto max-w-md py-10">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-xl">Can't log in</CardTitle>
+          <CardDescription>Tell us who you are and what happened. We'll get back to you by email, usually within a day.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {send.isSuccess ? (
+            <div className="space-y-3 text-sm">
+              <p>Thanks. We've got your ticket and will email {form.email} when someone has looked at it. You don't need to send it again.</p>
+              <Link to="/login" className="underline">Back to log in</Link>
+            </div>
+          ) : (
+            <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send.mutate(); }}>
+              <Field>
+                <FieldLabel htmlFor="cli-42">Your 42 login (if you have one)</FieldLabel>
+                <Input id="cli-42" value={form.fortyTwoLogin} onChange={set("fortyTwoLogin")} maxLength={64} />
+                <p className="text-xs text-muted-foreground">The name you use on the intra, like alogin.</p>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="cli-name">Your Clubroom display name (if different)</FieldLabel>
+                <Input id="cli-name" value={form.displayName} onChange={set("displayName")} maxLength={100} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="cli-email">Email we can reach you at</FieldLabel>
+                <Input id="cli-email" type="email" required value={form.email} onChange={set("email")} maxLength={320} />
+                <p className="text-xs text-muted-foreground">We only use it to answer this ticket.</p>
+              </Field>
+              <fieldset className="space-y-1.5">
+                <legend className="text-sm font-medium">What happened</legend>
+                {WHAT.map(([value, label]) => (
+                  <label key={value} className="flex items-center gap-2 text-sm">
+                    <input type="radio" name="what" value={value} checked={form.what === value} onChange={set("what")} /> {label}
+                  </label>
+                ))}
+              </fieldset>
+              <Field>
+                <FieldLabel htmlFor="cli-proof">Anything that helps us check it's you</FieldLabel>
+                <Textarea id="cli-proof" rows={3} value={form.proof} onChange={set("proof")} maxLength={2000} />
+                <p className="text-xs text-muted-foreground">For example, two clubs you're in, or the last event you went to.</p>
+              </Field>
+              {send.isError && <p role="alert" className="text-sm text-destructive">{send.error.message}</p>}
+              <Button type="submit" className="w-full" disabled={!form.email.trim() || send.isPending}>Send</Button>
+            </form>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
