@@ -4153,6 +4153,8 @@ export interface components {
             editedAt?: string;
         };
         UserSummary: {
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -4612,6 +4614,8 @@ export interface components {
             password: string;
         };
         CreateLocalAccountRequest: {
+            /** @enum {string} */
+            label?: "GUEST" | "PARTNER";
             expectedFortyTwoLogin?: string;
             username: string;
             displayName: string;
@@ -4621,6 +4625,9 @@ export interface components {
             admin?: boolean;
         };
         AdminUserView: {
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
+            labelOverride?: string;
             fortyTwoLogin?: string;
             expectedFortyTwoLogin?: string;
             /** Format: uuid */
@@ -4710,6 +4717,7 @@ export interface components {
             position?: number;
         };
         UpdateUserRequest: {
+            labelOverride?: string;
             expectedFortyTwoLogin?: string;
             reason?: string;
             /** @enum {string} */
@@ -4733,6 +4741,8 @@ export interface components {
             shared?: boolean;
         };
         UserProfile: {
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -5106,6 +5116,8 @@ export interface components {
             createdAt?: string;
         };
         MemberResponse: {
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             userId?: string;
             login?: string;

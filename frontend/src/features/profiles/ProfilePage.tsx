@@ -20,6 +20,7 @@ import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { BadgeList } from "@/features/goals";
 import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -63,7 +64,7 @@ export function ProfilePage() {
           {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
         </span></div>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-extrabold break-words">{name}</h1>
+          <h1 className="text-2xl font-extrabold break-words">{name}<AccountLabel label={person.label} className="ml-2" /></h1>
           {person.active && <CustomStatus presence={presence} className="block" />}
           <p className="text-sm text-muted-foreground">
             <span className="font-mono text-xs">@{person.login}</span>{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}

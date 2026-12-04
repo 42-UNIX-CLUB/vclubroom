@@ -154,6 +154,16 @@ export function useExpectFortyTwoLogin() {
 }
 
 /** Role and/or status; the server ends that person's sessions (BR-24). */
+/** U-16: an admin overrides someone's label; "" goes back to automatic. */
+export function useOverrideLabel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, labelOverride }: { userId: string; labelOverride: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { labelOverride } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 export function useUpdateUser() {
   const queryClient = useQueryClient();
   return useMutation({

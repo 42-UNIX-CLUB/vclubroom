@@ -95,6 +95,11 @@ class AdminUserController {
             }
             audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
         }
+        if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
+            updated = accounts.overrideLabel(userId, request.labelOverride());
+            audit.record(me.userId(), "USER_LABEL_CHANGED", "USER", userId.toString(), updated.login(), java.util.Map.of(
+                "override", updated.labelOverride() == null ? "automatic" : updated.labelOverride()));
+        }
         if (request.expectedFortyTwoLogin() != null) {                                       // E37-S02
             updated = accounts.expectFortyTwoLogin(userId, request.expectedFortyTwoLogin());
             audit.record(me.userId(), updated.expectedFortyTwoLogin() == null ? "USER_42_EXPECTATION_CLEARED" : "USER_42_EXPECTED",
