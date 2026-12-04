@@ -9,13 +9,14 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { useMe } from "@/features/auth";
 import { type DirectMessage, useConversations } from "./api";
+import { plainText } from "./mentions";
 import { conversationName } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
 
 /** The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review). */
 export function preview(message: DirectMessage, myId: string | undefined): string {
   const mine = !!myId && message.author?.id === myId;
-  let text = message.body ?? "";
+  let text = plainText(message.body, message.mentions);
   if (!text) {
     const media = message.media ?? [];
     const kinds = new Set(media.map((m) => m.kind));

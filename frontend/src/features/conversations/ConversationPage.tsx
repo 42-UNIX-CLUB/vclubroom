@@ -18,6 +18,7 @@ import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMess
 import { TypingLine } from "@/shared/realtime/typing";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
 import { MediaPicker, MediaView } from "@/features/media";
+import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPicker, withTokens } from "./mentions";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 
@@ -93,7 +94,7 @@ export function ConversationPage() {
               )}
               <MessageRow message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id}
                           canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
-                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} />
+                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} myId={me?.id} />
             </li>
           ))}
         </ol>
@@ -106,7 +107,7 @@ export function ConversationPage() {
             <div className="flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
               <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
-                Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {replyingTo.body}
+                Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {plainText(replyingTo.body, replyingTo.mentions)}
               </span>
               <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
                 <XIcon />
@@ -114,6 +115,7 @@ export function ConversationPage() {
             </div>
           )}
           <Composer disabled={send.isPending} onTyping={typing.typed}
+                    people={conversation.kind === "GROUP" ? (conversation.people ?? []).filter((p) => p.id !== me?.id) : []}
                     onSend={(body, mediaIds) => {
                       typing.stop();
                       send.mutate({ body, replyToId: replyingTo?.id, mediaIds }, { onError: (e) => toast.error(e.message) });
@@ -154,8 +156,9 @@ function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["reply
   );
 }
 
-function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded }: {
+function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded, myId }: {
   message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
+  myId?: string;
 }) {
   const change = useChangeDirectMessage(conversationId);
   const react = useReactToDirectMessage(conversationId);
@@ -179,7 +182,7 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
           <form className="flex gap-2" onSubmit={(e) => {
             e.preventDefault();
             if (!draft.trim()) return;
-            change.mutate({ messageId: message.id ?? 0, body: draft.trim() }, { onSuccess: () => setDraft(null), onError: (err) => toast.error(err.message) });
+            change.mutate({ messageId: message.id ?? 0, body: withTokens(draft.trim(), message.mentions ?? []) }, { onSuccess: () => setDraft(null), onError: (err) => toast.error(err.message) });
           }}>
             <Textarea aria-label="Edit your message" value={draft} rows={2} onChange={(e) => setDraft(e.target.value)} />
             <div className="flex flex-col gap-1">
@@ -190,7 +193,11 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
         ) : (
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1 space-y-1">
-              {message.body && <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>}
+              {message.body && (
+                <p className="text-sm whitespace-pre-wrap break-words">
+                  <MessageText body={message.body} mentions={message.mentions} myId={myId} />
+                </p>
+              )}
               {!!message.media?.length && (                 // E38-S02: links only the conversation's people get
                 <div className="grid max-w-md gap-2">
                   {message.media.map((media, i) => <MediaView key={media.id ?? i} media={media} />)}
@@ -210,7 +217,7 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
             {mine && (
               <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 {canEdit && (
-                  <Button variant="ghost" size="icon" className="size-7" aria-label="Edit message" onClick={() => setDraft(message.body ?? "")}>
+                  <Button variant="ghost" size="icon" className="size-7" aria-label="Edit message" onClick={() => setDraft(plainText(message.body, message.mentions))}>
                     <PencilIcon />
                   </Button>
                 )}
@@ -238,17 +245,24 @@ const MAX_ATTACHMENTS = 4;
  * Enter sends, Shift+Enter starts a new line (not while an input method is composing). E38-S02: attachments with the
  * club chat's upload; a message needs text or an attachment, and waits for its uploads.
  */
-function Composer({ onSend, onTyping, disabled }: {
-  onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; disabled: boolean;
+function Composer({ onSend, onTyping, disabled, people = [] }: {
+  onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; disabled: boolean; people?: Mentionable[];
 }) {
   const [body, setBody] = useState("");
+  const mentions = useMentionPicker(people);              // E38-S03: groups only
+  const field = useRef<HTMLTextAreaElement>(null);
+  const apply = ({ text, caret }: { text: string; caret: number }) => {
+    setBody(text);
+    requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
+  };
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after sending
   const ready = (!!body.trim() || mediaIds.length > 0) && !uploading && !disabled;
   const send = () => {
     if (!ready) return;
-    onSend(body.trim(), mediaIds);
+    onSend(mentions.toTokens(body.trim()), mediaIds);
+    mentions.reset();
     setBody("");
     setMediaIds([]);
     setPickerKey((key) => key + 1);
@@ -256,9 +270,17 @@ function Composer({ onSend, onTyping, disabled }: {
   return (
     <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <div className="flex items-end gap-2">
-        <Textarea aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
-                  value={body} onChange={(e) => { setBody(e.target.value); if (e.target.value.trim()) onTyping?.(); }}
+        <Textarea ref={field} aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
+                  role={people.length ? "combobox" : undefined} aria-autocomplete={people.length ? "list" : undefined}
+                  aria-expanded={people.length ? mentions.open : undefined} aria-controls={mentions.open ? "mention-options" : undefined}
+                  aria-activedescendant={mentions.open ? `mention-${mentions.options[mentions.active]?.id}` : undefined}
+                  value={body} onChange={(e) => {
+                    setBody(e.target.value);
+                    mentions.changed(e.target.value, e.target.selectionStart ?? e.target.value.length);
+                    if (e.target.value.trim()) onTyping?.();
+                  }}
                   onKeyDown={(e) => {
+                    if (mentions.keyDown(e, body, apply)) return;
                     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                       e.preventDefault();
                       send();
@@ -268,6 +290,7 @@ function Composer({ onSend, onTyping, disabled }: {
           {uploading ? <Loader2Icon className="animate-spin motion-reduce:animate-none" /> : <SendHorizontalIcon />}
         </Button>
       </div>
+      {mentions.open && <MentionOptions options={mentions.options} active={mentions.active} onPick={(who) => apply(mentions.pick(body, who))} />}
       {uploading && <p id="dm-upload-hint" className="text-xs text-muted-foreground">Waiting for uploads</p>}
       <MediaPicker key={pickerKey} purpose="CHAT_ATTACHMENT" max={MAX_ATTACHMENTS}
                    onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
