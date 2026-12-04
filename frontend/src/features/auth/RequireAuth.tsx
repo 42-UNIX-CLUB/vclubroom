@@ -2,6 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { AdminSetupGate } from "./AdminSetupGate";
+import { WelcomeDialog } from "./WelcomeDialog";
 import { useMe } from "./useMe";
 
 /**
@@ -24,5 +25,5 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
   if (setupOpen) return <AdminSetupGate onDone={() => { setSetupDone(true); setSetupOpen(false); }} />;
-  return <>{children}</>;
+  return <>{children}{me.welcomePending && <WelcomeDialog me={me} />}</>;
 }
