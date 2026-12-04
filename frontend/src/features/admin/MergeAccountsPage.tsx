@@ -135,10 +135,11 @@ export function MergeAccountsPage() {
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">
-                  <label htmlFor="merge-confirm">Type <span className="font-mono">{keep.handle}</span> to confirm</label>
+                  <label htmlFor="merge-confirm">Type <span className="rounded bg-muted px-1 font-mono text-sm">{keep.handle}</span> to confirm</label>
                   <Input id="merge-confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs" />
                 </div>
-                <Button variant="destructive" disabled={!matches || !reason.trim() || merge.isPending} onClick={() => void confirm()}>
+                <Button variant="destructive" className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
+                        disabled={!matches || !reason.trim() || merge.isPending} onClick={() => void confirm()}>
                   Merge @{mergeIn.handle} into @{keep.handle}
                 </Button>
               </CardContent>
@@ -156,7 +157,7 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
     <Card size="sm">
       <CardContent className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">{title}</h2>
+          <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
           {onChange && <Button variant="ghost" size="sm" onClick={onChange}>Change</Button>}
         </div>
         <div className="flex items-center gap-3">
@@ -177,7 +178,7 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
           <dt className="text-muted-foreground">Email</dt><dd className="truncate">{side.email ?? "None"}</dd>
           <dt className="text-muted-foreground">42</dt><dd>{side.fortyTwoLogin ? `Linked as ${side.fortyTwoLogin}` : "Not linked"}</dd>
           <dt className="text-muted-foreground">Password</dt><dd>{side.password ? "Set" : "None"}</dd>
-          <dt className="text-muted-foreground">Second factor</dt><dd>{side.twoFactor ? "On" : "Off"}</dd>
+          <dt className="text-muted-foreground">Two-factor</dt><dd>{side.twoFactor ? "On" : "Off"}</dd>
         </dl>
         <p className="text-sm text-muted-foreground">{owns.length > 0 ? owns.join(" · ") : "Nothing else yet."}</p>
         {moves && count(moves, "TOKENS_REVOKED")?.count ? (
@@ -196,7 +197,7 @@ function PickAccount({ keepId, onPick }: { keepId: string; onPick: (id: string) 
   return (
     <Card size="sm">
       <CardContent className="space-y-2">
-        <h2 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">Merge in</h2>
+        <h2 className="text-sm font-medium text-muted-foreground">Merge in</h2>
         <div className="relative">
           <SearchIcon className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
           <Input aria-label="Find the account to merge in" placeholder="Login, name or email" className="pl-8" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -227,9 +228,9 @@ function DryRun({ keep, mergeIn, moves }: { keep: Side; mergeIn: Side; moves: Me
   const tokens = count(moves, "TOKENS_REVOKED");
   const notes: string[] = [];
   if (both?.count) notes.push(`Both are in ${both.names.join(", ")}: one membership stays, with the higher role.`);
-  if (ft?.count) notes.push(`Login with 42 as ${ft.names[0]} will sign in to @${keep.handle}.`);
-  if (count(moves, "SIGN_IN_PASSWORD")?.count) notes.push(`@${mergeIn.handle}'s password will sign in to @${keep.handle}.`);
-  if (count(moves, "TWO_FACTOR")?.count) notes.push(`@${mergeIn.handle}'s second factor moves over: @${keep.handle} has none.`);
+  if (ft?.count) notes.push(`Logging in with 42 as ${ft.names[0]} will open @${keep.handle}.`);
+  if (count(moves, "SIGN_IN_PASSWORD")?.count) notes.push(`Logging in with @${mergeIn.handle}'s password will open @${keep.handle}.`);
+  if (count(moves, "TWO_FACTOR")?.count) notes.push(`@${mergeIn.handle}'s two-factor moves over: @${keep.handle} has none.`);
   if (between?.count) notes.push("Their messages to each other will be deleted.");
   if (joined?.count) notes.push("Conversations with the same person will become one.");
   if (tokens?.count) notes.push(`${tokens.count} access ${tokens.count === 1 ? "token" : "tokens"} of @${mergeIn.handle} will stop working.`);
