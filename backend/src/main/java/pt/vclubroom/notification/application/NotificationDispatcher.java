@@ -63,6 +63,12 @@ public class NotificationDispatcher {
     /** Joins the listener's transaction. */
     @Transactional
     public void dispatch(NotificationDraft draft, Collection<UUID> recipients) {
+        dispatch(draft, recipients, false);
+    }
+
+    /** throughBusy (U-19): emailed even to people who are Busy, e.g. the reminder of an event they're going to. */
+    @Transactional
+    public void dispatch(NotificationDraft draft, Collection<UUID> recipients, boolean throughBusy) {
         if (recipients.isEmpty()) {
             return;
         }
@@ -73,7 +79,8 @@ public class NotificationDispatcher {
         List<UUID> viewRecipients = new ArrayList<>();
         java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile
         preferences.effective(recipients, draft.type()).forEach((userId, preference) -> {
-            var p = busy.contains(userId) && !draft.type().support() ? new PreferenceService.Effective(preference.inApp(), false) : preference;
+            boolean held = !throughBusy && busy.contains(userId) && !draft.type().support();   // U-19: throughBusy
+            var p = held ? new PreferenceService.Effective(preference.inApp(), false) : preference;
             if (!p.inApp() && !p.email()) {
                 return;                                                   // this person muted the type
             }
