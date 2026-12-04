@@ -15,6 +15,7 @@ import {
   MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useCommunityModeration, useDeleteRoomMessage, useRemoveRoomMessage, useRoomHistory,
   useSendRoomMessage,
 } from "./api";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
 /**
  * A topic's live room (E32-S02): its history, then new messages as they arrive, and a line to write in. Messages by
@@ -32,6 +33,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
   const moderate = useRemoveRoomMessage();
   const { data: moderation } = useCommunityModeration();
   const [text, setText] = useState("");
+  const emoji = useEmojiAutocomplete<HTMLInputElement>(text, setText);        // E39-S03
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => setLive([]), [slug]);                   // a new room starts from its own history
@@ -108,8 +110,9 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
         ))}
         <div ref={bottom} />
       </div>
+      {emoji.list && <div className="border-t px-2 pt-2">{emoji.list}</div>}
       <form className="flex gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <Input aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`} value={text} maxLength={MAX_MESSAGE_LENGTH}
+        <Input {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }} aria-label={`Message ${topic.name}`} placeholder={`Message ${topic.name}…`} value={text} maxLength={MAX_MESSAGE_LENGTH}
                onChange={(e) => setText(e.target.value)} />
         <Button type="submit" disabled={!text.trim() || send.isPending}>Send</Button>
       </form>

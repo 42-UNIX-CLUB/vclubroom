@@ -5,11 +5,13 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent } from "@/shared/ui/card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useCreatePost } from "./api";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
 /** Write a post: Markdown text and/or attachments; publishing waits until every upload is done. */
 export function PostComposer({ channelId }: { channelId: string }) {
   const create = useCreatePost(channelId);
   const [body, setBody] = useState("");
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after publishing
@@ -31,12 +33,15 @@ export function PostComposer({ channelId }: { channelId: string }) {
     <Card size="sm">
       <CardContent className="space-y-3">
         <Textarea
+          {...emoji.fieldProps}
+          onKeyDown={(event) => { emoji.onKeyDown(event); }}
           aria-label="Write a post"
           placeholder="Share something with the club… (Markdown works)"
           rows={3}
           value={body}
           onChange={(event) => setBody(event.target.value)}
         />
+        {emoji.list}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <MediaPicker
             key={pickerKey}
