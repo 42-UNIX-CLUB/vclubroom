@@ -176,7 +176,11 @@ public class LocalAccountService {
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        if (user.mergedInto() != null) {
+            throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one and can't be changed.");
+        }
+        return user;
     }
 
     private static User requireLocal(User user) {
@@ -205,8 +209,9 @@ public class LocalAccountService {
         return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
     }
 
-    private static AdminUserView view(User u, boolean twoFactorEnabled) {
+    private AdminUserView view(User u, boolean twoFactorEnabled) {
+        String mergedInto = u.mergedInto() == null ? null : users.findById(u.mergedInto()).map(User::login).orElse(null);  // E37-S04
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
-            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin());
+            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), mergedInto);
     }
 }

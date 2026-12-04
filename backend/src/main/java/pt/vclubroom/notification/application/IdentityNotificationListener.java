@@ -68,6 +68,23 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** E37-S04: both addresses hear about it; the closed account only by email (EmailDispatchJob lets this type through). */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccountMerged e) {
+        String key = "ACCOUNT_MERGED:" + e.mergedId() + ":" + e.at().toEpochMilli();
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your accounts were merged",
+            "An admin merged your other account, " + e.mergedLogin() + ", into this one (" + e.keptLogin() + "). Its clubs, posts, "
+                + "messages and friends are here now, and it can't be used any more. If you didn't ask for this, contact support right away.",
+            "/settings/security", Map.of("mergedLogin", e.mergedLogin()), key), Set.of(e.keptId()));
+        if (!e.tellClosed()) {
+            return;
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your account was merged",
+            "An admin merged this account, " + e.mergedLogin() + ", into your other account, " + e.keptLogin() + ". Log in as "
+                + e.keptLogin() + " from now on: everything is there. If you didn't ask for this, contact support right away.",
+            "/login", Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
+    }
+
     /** E37-S03: the reset link, by email only; never shown in the app. */
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.PasswordResetRequested e) {

@@ -1,6 +1,6 @@
 import { CrownIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
@@ -43,6 +43,9 @@ export function ProfilePage() {
   }
   if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
   const person = profile.person;
+  if (person.login && person.login.toLowerCase() !== login.toLowerCase()) {
+    return <Navigate to={`/u/${person.login}`} replace />;                // E37-S04: a merged account's old link
+  }
   const name = person.displayName ?? person.login ?? "";
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);

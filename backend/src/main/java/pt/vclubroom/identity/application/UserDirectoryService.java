@@ -85,7 +85,9 @@ public class UserDirectoryService implements UserDirectory {
     @Override
     @Transactional(readOnly = true)
     public Optional<UserProfile> profileByLogin(String login) {
-        return users.findByLoginIgnoreCase(login).map(u -> new UserProfile(u.id(), u.login(), u.displayName(),
+        return users.findByLoginIgnoreCase(login)
+            .map(u -> u.mergedInto() == null ? u : users.findById(u.mergedInto()).orElse(u))      // E37-S04: old links lead on
+            .map(u -> new UserProfile(u.id(), u.login(), u.displayName(),
             u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive()));
     }
 

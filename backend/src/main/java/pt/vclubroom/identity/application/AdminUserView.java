@@ -9,5 +9,6 @@ import pt.vclubroom.identity.domain.UserStatus;
 /** A user as the admin console lists them. */
 public record AdminUserView(UUID id, String login, String displayName, String email, AuthProvider provider,
                             PlatformRole role, UserStatus status, Instant createdAt, Instant lastLoginAt,
-                            boolean twoFactorEnabled, String fortyTwoLogin, String expectedFortyTwoLogin) {
+                            boolean twoFactorEnabled, String fortyTwoLogin, String expectedFortyTwoLogin,
+                            String mergedIntoLogin) {
 }

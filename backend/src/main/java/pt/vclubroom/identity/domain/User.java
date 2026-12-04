@@ -87,6 +87,9 @@ public class User {
     @Column(name = "bio")
     private String bio;
 
+    @Column(name = "merged_into")
+    private UUID mergedInto;                                     // E37-S04: closed, merged into this account
+
     @Version
     private Long version;   // null until the first save, so Spring Data persists (not merges) new users
 
@@ -249,4 +252,5 @@ public class User {
     public Instant createdAt() { return createdAt; }
     public Instant lastLoginAt() { return lastLoginAt; }
     public String bio() { return bio; }
+    public UUID mergedInto() { return mergedInto; }
 }

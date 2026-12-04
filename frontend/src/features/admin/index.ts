@@ -6,6 +6,7 @@ export { AuditLogPage } from "./AuditLogPage";
 export { ApprovalQueuePage } from "./ApprovalQueuePage";
 export { CampusGroupsPage } from "./CampusGroupsPage";
 export { HealthPage } from "./HealthPage";
+export { MergeAccountsPage } from "./MergeAccountsPage";
 export { OverviewPage } from "./OverviewPage";
 export { PersonRedirect } from "./PersonRedirect";
 export { RevivalQueuePage } from "./RevivalQueuePage";
