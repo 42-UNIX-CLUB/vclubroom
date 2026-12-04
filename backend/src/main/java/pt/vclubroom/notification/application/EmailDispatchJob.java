@@ -49,7 +49,8 @@ class EmailDispatchJob {
         Instant now = clock.instant();
         for (Notification n : notifications.claimPendingEmails(MAX_ATTEMPTS, now, BATCH)) {
             UserContact contact = users.contactOf(n.recipientId()).orElse(null);
-            if (contact == null || !contact.active() || contact.email() == null || contact.email().isBlank()) {
+            if (contact == null || (!contact.active() && n.type() != pt.vclubroom.notification.domain.NotificationType.ACCOUNT_MERGED)   // E37-S04: the closed account is told
+                || contact.email() == null || contact.email().isBlank()) {
                 n.emailSkipped();
                 continue;
             }

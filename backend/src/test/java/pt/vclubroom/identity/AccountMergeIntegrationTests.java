@@ -1,0 +1,214 @@
+package pt.vclubroom.identity;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.hasItem;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static pt.vclubroom.TestRequests.user;
+import static pt.vclubroom.TestRequests.xsrf;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionTemplate;
+import pt.vclubroom.TestRequests;
+import pt.vclubroom.TestcontainersConfiguration;
+import pt.vclubroom.club.api.JoinPolicy;
+import pt.vclubroom.club.application.ClubService;
+import pt.vclubroom.club.application.CreateClubCommand;
+import pt.vclubroom.club.persistence.ClubRepository;
+import pt.vclubroom.identity.api.PlatformRole;
+import pt.vclubroom.identity.domain.FortyTwoProfile;
+import pt.vclubroom.identity.domain.User;
+import pt.vclubroom.identity.persistence.UserRepository;
+import pt.vclubroom.membership.api.ClubAuthorization;
+import pt.vclubroom.shared.security.Actor;
+
+/** E37-S04: an admin merges a duplicate account into the one the person keeps, after a dry run that changes nothing. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class AccountMergeIntegrationTests {
+
+    private static final UUID ADMIN = UUID.randomUUID();
+
+    @Autowired
+    MockMvc mvc;
+
+    @Autowired
+    UserRepository users;
+
+    @Autowired
+    ClubService clubs;
+
+    @Autowired
+    ClubRepository clubRepository;
+
+    @Autowired
+    ClubAuthorization authorization;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    ObjectMapper json;
+
+    private ResultActions as(User who, MockHttpServletRequestBuilder request, String body) throws Exception {
+        return mvc.perform(request.with(user(who.id(), false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private ResultActions admin(MockHttpServletRequestBuilder request, String body) throws Exception {
+        return mvc.perform(request.with(user(ADMIN, true)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    private User local(String name) {
+        String login = "mrg-" + TestRequests.suffix();
+        return users.save(User.createLocal(login, name, login + "@example.test", "{noop}x-password-1", PlatformRole.USER, Instant.now()));
+    }
+
+    private User student(String name) {
+        String login = "stu" + TestRequests.suffix();
+        return users.save(User.registerFromFortyTwo(new FortyTwoProfile(System.nanoTime(), login, login + "@student.42lisboa.com", name,
+            null, null, null, false, false, List.of(), List.of()), Instant.now(), false));
+    }
+
+    private UUID club(User founder, User... members) throws Exception {
+        UUID id = clubs.requestCreation(new Actor(founder.id(), false),
+            new CreateClubCommand("Merge club " + TestRequests.suffix(), null, null, "Games", List.of())).id();
+        clubs.approve(new Actor(UUID.randomUUID(), true), id);
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isOwner(id, founder.id()));
+        tx.executeWithoutResult(s -> clubRepository.findById(id).orElseThrow().changeJoinPolicy(JoinPolicy.OPEN, Instant.now()));
+        for (User m : members) {
+            as(m, post("/api/clubs/{id}/join", id), "{}").andExpect(status().isCreated());
+        }
+        return id;
+    }
+
+    private void befriend(User a, User b) throws Exception {
+        as(a, post("/api/me/friend-requests"), "{\"userId\":\"" + b.id() + "\"}").andExpect(status().isOk());
+        as(b, post("/api/me/friend-requests"), "{\"userId\":\"" + a.id() + "\"}").andExpect(jsonPath("$.status").value("FRIENDS"));
+    }
+
+    private String talk(User from, User to, String text) throws Exception {
+        String id = json.readTree(as(from, post("/api/conversations"), "{\"userIds\":[\"" + to.id() + "\"]}")
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        as(from, post("/api/conversations/{id}/messages", id), "{\"body\":\"" + text + "\"}").andExpect(status().isCreated());
+        return id;
+    }
+
+    private int count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Integer.class, args);
+    }
+
+    private int activeMemberships(UUID userId, UUID clubId) {
+        return count("select count(*) from membership.memberships where user_id = ? and club_id = ? and status = 'ACTIVE'", userId, clubId);
+    }
+
+    @Test
+    void aDuplicateIsMergedIntoTheAccountThatStays() throws Exception {
+        User keep = local("Ana Keep");
+        User dup = student("Ana Dup");
+        User cy = local("Cy");
+        User eve = local("Eve");
+        UUID owned = club(dup, keep);                      // dup owns it, keep is a member: keep becomes an owner
+        UUID both = club(cy, keep, dup);                   // both in it: one membership stays
+        UUID onlyDup = club(cy, dup);
+        UUID removedDup = club(cy, keep, dup);             // dup was removed: keep is removed too (sanctions carry over)
+        as(cy, delete("/api/clubs/{c}/members/{u}", removedDup, dup.id()), "").andExpect(status().is2xxSuccessful());
+        befriend(dup, cy);
+        befriend(keep, cy);
+        befriend(keep, dup);
+        talk(dup, cy, "from the other account");
+        String kept = talk(keep, cy, "from the kept account");
+        talk(keep, dup, "talking to myself");
+        as(dup, put("/api/me/blocks/{id}", eve.id()), "").andExpect(status().is2xxSuccessful());
+
+        admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.blockers").isEmpty())
+            .andExpect(jsonPath("$.keep.login").value(keep.login()))
+            .andExpect(jsonPath("$.mergeIn.fortyTwoLogin").value(dup.login()))
+            .andExpect(jsonPath("$.moves[?(@.key == 'CLUBS_BOTH')].count", hasItem(2)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'OWNED_CLUBS')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'RESTRICTIONS')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_JOINED')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'CONVERSATIONS_BETWEEN')].count", hasItem(1)))
+            .andExpect(jsonPath("$.moves[?(@.key == 'SIGN_IN_42')].names[0]").value(dup.login()));
+        assertThat(activeMemberships(dup.id(), onlyDup)).isEqualTo(1);           // the dry run wrote nothing
+        assertThat(activeMemberships(keep.id(), removedDup)).isEqualTo(1);
+
+        String body = "{\"mergeInId\":\"%s\",\"confirmLogin\":\"%s\",\"reason\":%s}";
+        admin(post("/api/admin/users/{id}/merge", keep.id()), body.formatted(dup.id(), keep.login(), "\" \""))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        admin(post("/api/admin/users/{id}/merge", keep.id()), body.formatted(dup.id(), dup.login(), "\"T-7\""))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CONFIRMATION_MISMATCH"));
+        admin(post("/api/admin/users/{id}/merge", keep.id()), body.formatted(dup.id(), keep.login().toUpperCase(), "\"T-7, same person\""))
+            .andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("select merged_into from identity.users where id = ?", UUID.class, dup.id())).isEqualTo(keep.id());
+        assertThat(jdbc.queryForObject("select status from identity.users where id = ?", String.class, dup.id())).isEqualTo("DISABLED");
+        assertThat(jdbc.queryForObject("select ft_login from identity.users where id = ?", String.class, keep.id())).isEqualTo(dup.login());
+        assertThat(jdbc.queryForObject("select password_hash from identity.users where id = ?", String.class, keep.id())).isEqualTo("{noop}x-password-1");
+        assertThat(authorization.isOwner(owned, keep.id())).isTrue();
+        assertThat(activeMemberships(keep.id(), owned)).isEqualTo(1);
+        assertThat(activeMemberships(keep.id(), both)).isEqualTo(1);
+        assertThat(activeMemberships(keep.id(), onlyDup)).isEqualTo(1);
+        assertThat(activeMemberships(keep.id(), removedDup)).isZero();
+        assertThat(count("select count(*) from membership.memberships where user_id = ?", dup.id())).isZero();
+        assertThat(count("select count(*) from social.friendships where user_a = least(?::uuid, ?::uuid) and user_b = greatest(?::uuid, ?::uuid)",
+            keep.id(), cy.id(), keep.id(), cy.id())).isEqualTo(1);
+        assertThat(count("select count(*) from social.friendships where user_a = ? or user_b = ?", dup.id(), dup.id())).isZero();
+        assertThat(count("select count(*) from conversation.messages where conversation_id = ?::uuid", kept)).isEqualTo(2);
+        assertThat(count("select count(*) from conversation.conversations where direct_key like ?", "%" + dup.id() + "%")).isZero();
+        assertThat(count("select count(*) from identity.blocks where blocker_id = ? and blocked_id = ?", keep.id(), eve.id())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            select details->>'reason' from audit.entries where action = 'ACCOUNT_MERGED' and target_id = ?""", String.class, keep.id().toString()))
+            .isEqualTo("T-7, same person");
+
+        as(cy, get("/api/users/by-login/{login}/profile", dup.login()), "")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.person.login").value(keep.login()));     // old links lead on
+        admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", dup.id().toString()), "")
+            .andExpect(jsonPath("$.blockers[0]").value("ALREADY_MERGED"));
+        admin(patch("/api/admin/users/{id}", dup.id()), "{\"status\":\"ACTIVE\"}")
+            .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_MERGED"));
+        admin(get("/api/admin/users").param("query", dup.login()), "")
+            .andExpect(jsonPath("$.items[0].mergedIntoHandle").value(keep.login()));
+    }
+
+    @Test
+    void someMergesAreRefused() throws Exception {
+        User keep = student("Kay");
+        User other = student("Oth");
+        admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", other.id().toString()), "")
+            .andExpect(jsonPath("$.blockers[0]").value("DIFFERENT_42"));
+        admin(post("/api/admin/users/{id}/merge", keep.id()),
+            "{\"mergeInId\":\"" + other.id() + "\",\"confirmLogin\":\"" + keep.login() + "\",\"reason\":\"x\"}")
+            .andExpect(jsonPath("$.code").value("DIFFERENT_42"));
+        User admin = users.save(User.createLocal("adm-" + TestRequests.suffix(), "Ad", null, "{noop}x-password-1", PlatformRole.ADMIN, Instant.now()));
+        admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", admin.id().toString()), "")
+            .andExpect(jsonPath("$.blockers").value(org.hamcrest.Matchers.contains("MERGE_IN_ADMIN")));
+        admin(get("/api/admin/users/{id}/merge", keep.id()).param("mergeIn", keep.id().toString()), "")
+            .andExpect(jsonPath("$.blockers[0]").value("SAME_ACCOUNT"));
+    }
+}

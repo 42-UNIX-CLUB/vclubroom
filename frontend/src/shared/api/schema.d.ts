@@ -215,6 +215,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{userId}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["previewMerge"];
+        put?: never;
+        post: operations["mergeAccounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{userId}/restore-access": {
         parameters: {
             query?: never;
@@ -3616,6 +3634,43 @@ export interface components {
             method?: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD";
             ticket?: string;
         };
+        MergeCount: {
+            key: string;
+            /** Format: int32 */
+            count: number;
+            names: string[];
+        };
+        MergeSide: {
+            /** Format: uuid */
+            id: string;
+            login: string;
+            handle: string;
+            displayName?: string;
+            avatarUrl?: string;
+            email?: string;
+            fortyTwoLogin?: string;
+            password: boolean;
+            twoFactor: boolean;
+            role: string;
+            /** ACTIVE, DISABLED or MERGED */
+            status: string;
+            owns: components["schemas"]["MergeCount"][];
+        };
+        MergePreview: {
+            keep: components["schemas"]["MergeSide"];
+            mergeIn: components["schemas"]["MergeSide"];
+            moves: components["schemas"]["MergeCount"][];
+            blockers: string[];
+        };
+        MergeRequest: {
+            /** Format: uuid */
+            mergeInId?: string;
+            confirmLogin?: string;
+            reason?: string;
+        };
+        MergeResult: {
+            moved?: components["schemas"]["MergeCount"][];
+        };
         Restored: {
             method?: string;
             sentTo?: string;
@@ -4682,6 +4737,7 @@ export interface components {
             labelOverride?: string;
             fortyTwoLogin?: string;
             expectedFortyTwoLogin?: string;
+            mergedIntoHandle?: string;
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -5493,6 +5549,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    previewMerge: {
+        parameters: {
+            query: {
+                mergeIn: string;
+            };
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MergePreview"];
+                };
+            };
+        };
+    };
+    mergeAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["MergeResult"];
                 };
             };
         };

@@ -92,8 +92,10 @@ public class UserDirectoryService implements UserDirectory {
     @Override
     @Transactional(readOnly = true)
     public Optional<UserProfile> profileByLogin(String login) {
-        boolean shows = names.platformShows();                               // U-15: /u/<Clubroom name>, no redirects
-        return users.findByHandle(login).map(u -> new UserProfile(u.id(), u.handle(), u.displayName(),
+        boolean shows = names.platformShows();                               // U-15: /u/<Clubroom name>; only a merged account's old name leads on (E37-S04)
+        return users.findByHandle(login)
+            .map(u -> u.mergedInto() == null ? u : users.findById(u.mergedInto()).orElse(u))      // E37-S04: a merged account's old links lead on
+            .map(u -> new UserProfile(u.id(), u.handle(), u.displayName(),
             u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive(), u.label(),
             u.ftLoginVisible(shows) ? u.ftLogin() : null));
     }

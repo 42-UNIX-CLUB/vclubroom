@@ -29,6 +29,7 @@ public enum NotificationType {
     PASSWORD_RESET_LINK(false, true),           // E37-S03: the "Forgot password?" link, by email only
     SIGN_IN_LINK(false, true),                  // E37-S06: an admin's one-time sign-in link, by email only
     ACCESS_RESTORED(true, true),                // E37-S06: an admin restored your access
+    ACCOUNT_MERGED(true, true),                 // E37-S04: an admin merged another account of yours into this one
     CLUBROOM_NAME_ASSIGNED(true, true),         // U-15: 42 logins were hidden, so your Clubroom name was made up
     FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
     FT_LOGIN_HIDDEN_BY_ADMIN(true, true),       // U-15: an admin hid your 42 login
@@ -66,13 +67,14 @@ public enum NotificationType {
         if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
         if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
             || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
-            || n.startsWith("CLUBROOM_NAME_") || n.startsWith("FT_LOGIN_")) return Group.ACCOUNT;
+            || n.startsWith("CLUBROOM_NAME_") || n.startsWith("FT_LOGIN_")
+            || n.equals("ACCOUNT_MERGED")) return Group.ACCOUNT;
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
 
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
-        || this == SIGN_IN_LINK || this == ACCESS_RESTORED; }
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED; }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }

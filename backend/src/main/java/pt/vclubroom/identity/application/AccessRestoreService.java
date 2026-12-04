@@ -49,6 +49,9 @@ public class AccessRestoreService {
     @Transactional
     public Restored restore(UUID userId, String method) {
         User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        if (user.mergedInto() != null) {
+            throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one: restore that one instead.");
+        }
         if (user.isAdmin()) {
             throw new ForbiddenException("ADMIN_ACCOUNT", "Restore access isn't available for admin accounts: ask the owner.");
         }

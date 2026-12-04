@@ -117,6 +117,7 @@ export const routes: RouteObject[] = [
                   { path: "clubs", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminClubsPage })) },
                   { path: "people", lazy: () => import("@/features/admin").then((m) => ({ Component: m.UsersPage })) },
                   { path: "people/:id", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
+                  { path: "people/:id/merge", lazy: () => import("@/features/admin").then((m) => ({ Component: m.MergeAccountsPage })) },
                   // Before E34-S06: /admin/users, and /admin/users?user=<id> from older lockout notifications
                   { path: "users", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
                   { path: "campus-groups", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CampusGroupsPage })) },

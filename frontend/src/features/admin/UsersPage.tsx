@@ -83,7 +83,9 @@ export function UsersPage() {
                       {user.expectedFortyTwoLogin && (
                         <Badge variant="outline" title="Their first Login with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
                       )}
-                      {disabled && <Badge variant="destructive">Disabled</Badge>}
+                      {user.mergedIntoHandle
+                        ? <Badge variant="secondary">Merged into @{user.mergedIntoHandle}</Badge>
+                        : disabled && <Badge variant="destructive">Disabled</Badge>}
                       {self && <Badge variant="secondary">You</Badge>}
                     </p>
                     <p className="text-xs text-muted-foreground">
@@ -91,7 +93,7 @@ export function UsersPage() {
                       {user.lastLoginAt ? ` · Last login ${formatDate(user.lastLoginAt)}` : " · Never logged in"}
                     </p>
                   </div>
-                  {!self && (
+                  {!self && !user.mergedIntoHandle && (
                     <div className="flex flex-wrap gap-1">
                       {user.role === "ADMIN"
                         ? <Button variant="outline" size="sm" onClick={() => ask(user, { platformRole: "USER" }, "Remove admin")}>Remove admin</Button>
@@ -111,6 +113,9 @@ export function UsersPage() {
                         <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
                       <Link to={`/admin/audit?person=${user.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>See audit log</Link>
+                      {!disabled && (
+                        <Link to={`/admin/people/${user.id}/merge`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Merge an account in</Link>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => setConfirm({
                         title: `Revoke ${user.displayName ?? user.login}'s tokens?`,
                         description: "Every personal access token they made stops working at once. Their scripts and apps need new ones.",

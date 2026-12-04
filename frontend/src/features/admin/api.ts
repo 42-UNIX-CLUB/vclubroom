@@ -143,6 +143,31 @@ export function useRestoreAccess() {
   });
 }
 
+export type MergePreview = components["schemas"]["MergePreview"];
+export type MergeCount = components["schemas"]["MergeCount"];
+
+/** E37-S04: the dry run of merging mergeIn into keep (the same code as the merge, rolled back). */
+export function useMergePreview(keepId: string, mergeInId: string | null) {
+  return useQuery({
+    queryKey: ["admin", "merge", keepId, mergeInId],
+    enabled: !!keepId && !!mergeInId,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/admin/users/{userId}/merge", { params: { path: { userId: keepId }, query: { mergeIn: mergeInId ?? "" } } });
+      if (error) throw error;
+      return data as MergePreview;
+    },
+  });
+}
+
+export function useMergeAccounts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ keepId, mergeInId, confirmLogin, reason }: { keepId: string; mergeInId: string; confirmLogin: string; reason: string }) =>
+      (await api.POST("/api/admin/users/{userId}/merge", { params: { path: { userId: keepId } }, body: { mergeInId, confirmLogin, reason } })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin"] }),
+  });
+}
+
 /** E37-S02: the 42 login an account waits for; "" clears it. */
 export function useExpectFortyTwoLogin() {
   const queryClient = useQueryClient();
