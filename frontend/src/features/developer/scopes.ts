@@ -26,9 +26,9 @@ const FIRST_PARTY: Record<string, { area: string; description: string; access: s
     description: "Which clubs you're in, whether you own them, and your roles and permissions in each. Nothing posted in them.",
   },
   "platform:identity": {
-    area: "Platform sign-in",
-    access: "know who you are, in detail",
-    description: "Your account id, login and status, whether it's linked to 42, and how you signed in. Only for club platforms an admin trusts.",
+    area: "42 identity",
+    access: "know if you're a 42 student, and see your 42 login",
+    description: "Whether your account is linked to 42 and active there, your 42 login (even if it's hidden on your profile) and your account status.",
   },
   "uc-os:connect": {
     area: "Sign-in",
@@ -68,6 +68,21 @@ export function describeScopes(scopes: readonly string[]): string {
     }),
     ...Object.entries(FIRST_PARTY).filter(([id]) => !(id === "openid" && (scopes.includes("uc-os:connect") || scopes.includes("platform:identity")))).filter(([id]) => scopes.includes(id)).map(([, about]) => `${about.area}: ${about.access}`),
   ].join(" · ");
+}
+
+/**
+ * U-23: the consent screen's one plain line per scope (Discord's pattern), also used in Connected apps. The 42 login is
+ * shown inline, so people see exactly what they share.
+ */
+export function consentLine(scope: string, fortyTwoLogin?: string | null): string | null {
+  if (scope === "platform:identity" || scope === "uc-os:connect") {
+    return fortyTwoLogin ? `Know if you're a 42 student, and see your 42 login (${fortyTwoLogin})` : "Know if you're a 42 student";
+  }
+  if (scope === "openid") return "Know who you are: your Clubroom name and display name";
+  if (scope === "clubs:roles") return "See which clubs you're in, and your roles there";
+  const about = describeScope(scope);
+  if (!about) return null;
+  return about.access === "read" ? `Read your ${about.area.toLowerCase()}` : `Create, change and delete your ${about.area.toLowerCase()}`;
 }
 
 /** "forum:write" → its area and what it allows, for the consent page and authorized apps (E20-S05). */

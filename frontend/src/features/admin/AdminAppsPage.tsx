@@ -8,8 +8,8 @@ import { Skeleton } from "@/shared/ui/skeleton";
 import { useAdminApps, useTrustApp } from "./api";
 
 /**
- * Admin › Apps (E31-S03): every app people registered for "Sign in with Virtual Clubroom". A trusted app (a club
- * platform such as UC.OS) may ask for platform:identity: status, the 42 link and login, with people's consent.
+ * Admin › Apps (E31-S03): every app people registered for "Sign in with Virtual Clubroom". U-23: every app asks for
+ * what it needs the same way, with people's consent; "Verified" (the trusted flag) only says admins checked the app.
  */
 export function AdminAppsPage() {
   const { data: apps, isPending } = useAdminApps();
@@ -17,7 +17,7 @@ export function AdminAppsPage() {
   return (
     <>
       <PageHeader title="Apps" level={2}
-                  description="Apps people registered to sign in with Virtual Clubroom. Trust only club platforms you know: they can ask for people's status and 42 login." />
+                  description="Apps people registered to sign in with Virtual Clubroom. Mark an app as Verified once you've checked who runs it: people see the mark when it asks for access." />
       {isPending ? <Skeleton className="h-32" /> : !apps?.length ? (
         <EmptyState icon={AppWindowIcon} title="No apps yet" description="Apps registered in Settings › Your apps show up here." />
       ) : (
@@ -25,15 +25,15 @@ export function AdminAppsPage() {
           {apps.map(({ app }) => (
             <li key={app?.id} className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm">
               <div className="min-w-0 space-y-0.5">
-                <p className="font-medium">{app?.name} {app?.trusted && <Badge variant="secondary">Trusted</Badge>}</p>
+                <p className="font-medium">{app?.name} {app?.trusted && <Badge variant="secondary">Verified</Badge>}</p>
                 <p className="break-all text-xs text-muted-foreground">{app?.clientId} · {app?.redirectUris?.join(", ")}</p>
               </div>
               <Button variant="outline" size="sm" disabled={trust.isPending}
                       onClick={() => trust.mutate({ appId: app?.id ?? "", trusted: !app?.trusted }, {
-                        onSuccess: () => toast.success(app?.trusted ? `${app?.name} isn't trusted any more` : `${app?.name} is trusted`),
+                        onSuccess: () => toast.success(app?.trusted ? `${app?.name} isn't verified any more` : `${app?.name} is verified`),
                         onError: (e) => toast.error(e.message),
                       })}>
-                {app?.trusted ? "Stop trusting" : "Trust"}
+                {app?.trusted ? "Remove Verified" : "Mark as Verified"}
               </Button>
             </li>
           ))}

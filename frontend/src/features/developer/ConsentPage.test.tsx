@@ -44,22 +44,34 @@ function sent(): URLSearchParams {
 }
 
 describe("ConsentPage", () => {
-  it("shows the app and what it asks for, and allows the scopes left ticked", async () => {
+  it("shows the app and one line per thing it asks for, and authorizes all of it (U-23)", async () => {
     renderConsent();
 
-    expect(await screen.findByText("Club stats wants to use Virtual Clubroom as you", {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText("Club stats wants to:", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(/Made by Omar Owner/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "stats.example" }).getAttribute("href")).toBe("https://stats.example/about");
     expect(api.GET).toHaveBeenCalledWith("/api/oauth/consent", { params: { query: { client_id: "vcr_app_stats", scope: "profile:read forum:read" } } });
+    expect(screen.getByText("Read your profile")).toBeTruthy();
+    expect(screen.getByText("Read your forum")).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();                                   // all or nothing
+    expect(screen.queryByText("Verified")).toBeNull();
+    expect(screen.getByText("You can remove its access any time in Settings › Connected apps.")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /Forum/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    fireEvent.click(screen.getByRole("button", { name: "Authorize" }));
 
     await waitFor(() => expect(loadPage).toHaveBeenCalledWith("https://stats.example/cb?code=c0de&state=s"));
     const body = sent();
     expect(body.get("client_id")).toBe("vcr_app_stats");
     expect(body.get("state")).toBe("st=");
-    expect(body.getAll("scope")).toEqual(["profile:read"]);
+    expect(body.getAll("scope")).toEqual(["profile:read", "forum:read"]);
+  });
+
+  it("shows the 42 login inline and the Verified mark (U-23)", async () => {
+    renderConsent({ ...stats, name: "UC.OS", verified: true, fortyTwoLogin: "alopes", scopes: ["openid", "platform:identity"] },
+      "client_id=vcr_app_stats&scope=openid%20platform:identity&state=st");
+    expect(await screen.findByText("Know if you're a 42 student, and see your 42 login (alopes)", {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText("Verified")).toBeTruthy();
+    expect(screen.getByText("Know who you are: your Clubroom name and display name")).toBeTruthy();
   });
 
   it("cancels by allowing nothing, so the app hears access was denied", async () => {
@@ -72,31 +84,11 @@ describe("ConsentPage", () => {
     expect(sent().getAll("scope")).toEqual([]);
   });
 
-  it("shows signing in as a fixed line: only Cancel refuses it (E31-S01)", async () => {
-    renderConsent({ ...stats, scopes: ["openid", "profile:read"] }, "client_id=vcr_app_stats&scope=openid%20profile:read&state=st");
-    const signIn = await screen.findByRole("checkbox", { name: /Sign-in/ }, { timeout: 3000 }) as HTMLInputElement;
-    expect(signIn.checked).toBe(true);
-    expect(signIn.disabled).toBe(true);
-
-    fireEvent.click(screen.getByRole("checkbox", { name: /Profile/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
-    await waitFor(() => expect(loadPage).toHaveBeenCalled());
-    expect(sent().getAll("scope")).toEqual(["openid"]);
-  });
-
-  it("keeps the scopes allowed before", async () => {
-    renderConsent({ ...stats, granted: ["profile:read"] });
-
-    const before = await screen.findByRole("checkbox", { name: /Profile.*allowed before/ }, { timeout: 3000 });
-    expect((before as HTMLInputElement).checked).toBe(true);
-    expect((before as HTMLInputElement).disabled).toBe(true);
-  });
-
   it("says so when the request has expired", async () => {
     fetchMock.mockResolvedValue(new Response("", { status: 400 }));
     renderConsent();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Allow" }, { timeout: 3000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Authorize" }, { timeout: 3000 }));
 
     expect((await screen.findByRole("alert")).textContent).toContain("expired");
     expect(loadPage).not.toHaveBeenCalled();
