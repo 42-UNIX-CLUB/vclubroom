@@ -3,6 +3,7 @@ import { useState } from "react";
 import { MediaPicker } from "@/features/media";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
 /** Up to 4 attachments per message (the backend allows 10), like a post. */
 const MAX_ATTACHMENTS = 4;
@@ -10,6 +11,7 @@ const MAX_ATTACHMENTS = 4;
 /** Enter sends, Shift+Enter starts a new line. A message needs text or an attachment, and waits for its uploads. */
 export function MessageComposer({ onSend, onTyping }: { onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void }) {
   const [body, setBody] = useState("");
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after sending
@@ -25,8 +27,10 @@ export function MessageComposer({ onSend, onTyping }: { onSend: (body: string, m
 
   return (
     <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); send(); }}>
+      {emoji.list}
       <div className="flex items-end gap-2">
         <Textarea
+          {...emoji.fieldProps}
           aria-label="Write a message"
           placeholder="Write a message…"
           rows={1}
@@ -37,6 +41,7 @@ export function MessageComposer({ onSend, onTyping }: { onSend: (body: string, m
             if (event.target.value.trim()) onTyping?.();
           }}
           onKeyDown={(event) => {
+            if (emoji.onKeyDown(event)) return;
             // Not while an input method is composing: there Enter confirms a character (Safari reports keyCode 229).
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault();

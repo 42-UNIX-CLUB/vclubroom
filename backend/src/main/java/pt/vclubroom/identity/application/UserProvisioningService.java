@@ -20,13 +20,15 @@ public class UserProvisioningService {
     private final ApplicationEventPublisher events;
     private final IdentityProperties properties;
     private final Clock clock;
+    private final ClubroomNameService names;
 
     public UserProvisioningService(UserRepository users, ApplicationEventPublisher events,
-                                   IdentityProperties properties, Clock clock) {
+                                   IdentityProperties properties, Clock clock, ClubroomNameService names) {
         this.users = users;
         this.events = events;
         this.properties = properties;
         this.clock = clock;
+        this.names = names;
     }
 
     @Transactional
@@ -51,6 +53,7 @@ public class UserProvisioningService {
             }
             boolean bootstrapAdmin = properties.bootstrapLoginSet().contains(profile.login().toLowerCase());
             user = User.registerFromFortyTwo(profile, now, bootstrapAdmin);
+            names.nameNewAccount(user);                                  // U-15: while logins are hidden, a made-up name
             events.publishEvent(new UserRegistered(user.id(), user.login(), user.provider().name(), now));
         } else {
             user.syncFromFortyTwo(profile, now);

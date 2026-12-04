@@ -7,6 +7,7 @@ import { ApiError } from "@/shared/api/errors";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { cn } from "@/shared/lib/utils";
 import { buttonVariants } from "@/shared/ui/button";
+import { CustomEmojiProvider } from "@/features/emoji";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
@@ -108,7 +109,11 @@ export function ClubLayout() {
           </aside>
         )}
         <section className="min-w-0">
-          <Outlet context={club} />
+          {/* E39-S02: the club's own emoji in everything below, for its members */}
+          <CustomEmojiProvider clubId={club.id ?? ""} label={club.name ?? "This club"} iconUrl={club.avatarUrl}
+                               enabled={!!membership?.member || !!me?.admin}>
+            <Outlet context={club} />
+          </CustomEmojiProvider>
         </section>
       </div>
     </div>

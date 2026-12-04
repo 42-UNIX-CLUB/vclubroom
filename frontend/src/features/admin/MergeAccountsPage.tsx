@@ -79,7 +79,7 @@ export function MergeAccountsPage() {
     if (!keep || !mergeIn) return;
     try {
       await merge.mutateAsync({ keepId, mergeInId: mergeIn.id, confirmLogin: typed.trim(), reason: reason.trim() });
-      toast.success(`@${mergeIn.login} was merged into @${keep.login}`);
+      toast.success(`@${mergeIn.handle} was merged into @${keep.handle}`);
       navigate(`/admin/people?q=${encodeURIComponent(keep.login)}`);
     } catch (e) {
       toast.error((e as Error).message);
@@ -87,7 +87,7 @@ export function MergeAccountsPage() {
   }
 
   const ready = !!keep && !!mergeIn && blockers.length === 0;
-  const matches = !!keep && typed.trim().toLowerCase() === keep.login.toLowerCase();
+  const matches = !!keep && typed.trim().replace(/^@/, "").toLowerCase() === keep.handle.toLowerCase();
 
   return (
     <>
@@ -125,7 +125,7 @@ export function MergeAccountsPage() {
               <CardContent className="space-y-4">
                 <p className="flex gap-2 text-sm font-medium">
                   <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
-                  This can't be undone. @{mergeIn.login} will be closed for good.
+                  This can't be undone. @{mergeIn.handle} will be closed for good.
                 </p>
                 <div className="grid gap-1 text-sm">
                   <label htmlFor="merge-reason">Reason (only admins see it)</label>
@@ -135,11 +135,11 @@ export function MergeAccountsPage() {
                   <span id="merge-reason-hint" className="text-xs text-muted-foreground">Goes in the audit log.</span>
                 </div>
                 <div className="grid gap-1 text-sm">
-                  <label htmlFor="merge-confirm">Type <span className="font-mono">{keep.login}</span> to confirm</label>
+                  <label htmlFor="merge-confirm">Type <span className="font-mono">{keep.handle}</span> to confirm</label>
                   <Input id="merge-confirm" autoComplete="off" spellCheck={false} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-xs" />
                 </div>
                 <Button variant="destructive" disabled={!matches || !reason.trim() || merge.isPending} onClick={() => void confirm()}>
-                  Merge @{mergeIn.login} into @{keep.login}
+                  Merge @{mergeIn.handle} into @{keep.handle}
                 </Button>
               </CardContent>
             </Card>
@@ -165,7 +165,7 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
             : <span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-muted font-medium">{(side.displayName ?? side.login).slice(0, 1).toUpperCase()}</span>}
           <div className="min-w-0">
             <p className="truncate font-medium">{side.displayName ?? side.login}</p>
-            <p className="truncate font-mono text-xs text-muted-foreground">@{side.login}</p>
+            <p className="truncate font-mono text-xs text-muted-foreground">@{side.handle}{side.handle !== side.login ? ` · login ${side.login}` : ""}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-1">
@@ -192,7 +192,7 @@ function PickAccount({ keepId, onPick }: { keepId: string; onPick: (id: string) 
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query.trim());
   const { data } = useAdminUsers(deferred);
-  const found = deferred.length >= 2 ? (data?.items ?? []).filter((u) => u.id !== keepId && !u.mergedIntoLogin) : [];
+  const found = deferred.length >= 2 ? (data?.items ?? []).filter((u) => u.id !== keepId && !u.mergedIntoHandle) : [];
   return (
     <Card size="sm">
       <CardContent className="space-y-2">
@@ -206,7 +206,7 @@ function PickAccount({ keepId, onPick }: { keepId: string; onPick: (id: string) 
             <li key={u.id}>
               <button type="button" onClick={() => onPick(u.id ?? "")}
                       className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted">
-                <span className="min-w-0 truncate">{u.displayName} <span className="font-mono text-xs text-muted-foreground">@{u.login}</span></span>
+                <span className="min-w-0 truncate">{u.displayName} <span className="font-mono text-xs text-muted-foreground">@{u.handle ?? u.login}</span></span>
                 <span className="shrink-0 text-xs text-muted-foreground">{u.fortyTwoLogin ? `42: ${u.fortyTwoLogin}` : "Local"}</span>
               </button>
             </li>
@@ -227,19 +227,19 @@ function DryRun({ keep, mergeIn, moves }: { keep: Side; mergeIn: Side; moves: Me
   const tokens = count(moves, "TOKENS_REVOKED");
   const notes: string[] = [];
   if (both?.count) notes.push(`Both are in ${both.names.join(", ")}: one membership stays, with the higher role.`);
-  if (ft?.count) notes.push(`Login with 42 as ${ft.names[0]} will sign in to @${keep.login}.`);
-  if (count(moves, "SIGN_IN_PASSWORD")?.count) notes.push(`@${mergeIn.login}'s password will sign in to @${keep.login}.`);
-  if (count(moves, "TWO_FACTOR")?.count) notes.push(`@${mergeIn.login}'s second factor moves over: @${keep.login} has none.`);
+  if (ft?.count) notes.push(`Login with 42 as ${ft.names[0]} will sign in to @${keep.handle}.`);
+  if (count(moves, "SIGN_IN_PASSWORD")?.count) notes.push(`@${mergeIn.handle}'s password will sign in to @${keep.handle}.`);
+  if (count(moves, "TWO_FACTOR")?.count) notes.push(`@${mergeIn.handle}'s second factor moves over: @${keep.handle} has none.`);
   if (between?.count) notes.push("Their messages to each other will be deleted.");
   if (joined?.count) notes.push("Conversations with the same person will become one.");
-  if (tokens?.count) notes.push(`${tokens.count} access ${tokens.count === 1 ? "token" : "tokens"} of @${mergeIn.login} will stop working.`);
-  notes.push(`Links to @${mergeIn.login} will open @${keep.login}'s profile.`);
+  if (tokens?.count) notes.push(`${tokens.count} access ${tokens.count === 1 ? "token" : "tokens"} of @${mergeIn.handle} will stop working.`);
+  notes.push(`Links to @${mergeIn.handle} will open @${keep.handle}'s profile.`);
   const restrictions: string[] = [];
-  if (count(moves, "SUSPENSION")?.count) restrictions.push(`@${mergeIn.login} is disabled, so @${keep.login} will be disabled too`);
+  if (count(moves, "SUSPENSION")?.count) restrictions.push(`@${mergeIn.handle} is disabled, so @${keep.handle} will be disabled too`);
   if (restricted?.count) restrictions.push(`removed from ${restricted.names.join(", ")}`);
   return (
     <div className="space-y-3 text-sm">
-      <p><span className="font-medium">Moves to @{keep.login}:</span> {lines.length > 0 ? lines.join(", ") : "nothing but the account itself"}.</p>
+      <p><span className="font-medium">Moves to @{keep.handle}:</span> {lines.length > 0 ? lines.join(", ") : "nothing but the account itself"}.</p>
       {restrictions.length > 0 && (
         <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
           <span className="font-medium">Restrictions that carry over:</span> {restrictions.join("; ")}.

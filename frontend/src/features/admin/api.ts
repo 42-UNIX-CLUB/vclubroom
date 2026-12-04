@@ -179,6 +179,16 @@ export function useExpectFortyTwoLogin() {
 }
 
 /** Role and/or status; the server ends that person's sessions (BR-24). */
+/** U-16: an admin overrides someone's label; "" goes back to automatic. */
+export function useOverrideLabel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, labelOverride }: { userId: string; labelOverride: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { labelOverride } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 export function useUpdateUser() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -345,5 +355,32 @@ export function useTrustApp() {
       return data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+  });
+}
+
+/** U-15: Admin › Settings › "42 logins on profiles". toRename: how many get a made-up name if hidden now. */
+export function useFortyTwoLoginsSetting() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "forty-two-logins"],
+    queryFn: async () => (await api.GET("/api/admin/settings/forty-two-logins")).data as { mode: "SHOWN" | "HIDDEN"; toRename: number },
+  });
+}
+
+export function useSwitchFortyTwoLogins() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ mode, reason }: { mode: "SHOWN" | "HIDDEN"; reason: string }) =>
+      (await api.PUT("/api/admin/settings/forty-two-logins", { body: { mode, reason } })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+  });
+}
+
+/** U-15: an admin shows or hides someone's 42 login; "" goes back to the platform's setting. */
+export function useFortyTwoLoginVisibility() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, visibility }: { userId: string; visibility: "" | "SHOWN" | "HIDDEN" }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { fortyTwoLoginVisibility: visibility } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
 }

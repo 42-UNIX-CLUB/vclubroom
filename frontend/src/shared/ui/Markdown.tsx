@@ -2,6 +2,24 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/shared/lib/utils";
+import { EmojiText } from "./customEmoji";
+
+type HastNode = { type: string; value?: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[] };
+
+/** E39-S02: after sanitizing, text outside code is wrapped so :name: can be drawn as the place's custom emoji. */
+function rehypeEmojiText() {
+  const walk = (node: HastNode) => {
+    if (node.type === "element" && (node.tagName === "code" || node.tagName === "pre")) return;
+    node.children = node.children?.map((child) => {
+      if (child.type === "text" && child.value && /:[a-z0-9_]{2,32}:/.test(child.value)) {
+        return { type: "element", tagName: "emoji-text", properties: {}, children: [child] };
+      }
+      walk(child);
+      return child;
+    });
+  };
+  return (tree: HastNode) => walk(tree);
+}
 
 const linkClass = "text-primary underline underline-offset-4";
 
@@ -18,7 +36,8 @@ function isSameSite(src: string): boolean {
  * Links in user content open in a new tab and pass no referrer or ranking (07-security §7). Images from this site are
  * sized to fit the post; others become a link to the image, named by its alt text.
  */
-const components: Components = {
+const components: Components & { "emoji-text"?: (props: { children?: React.ReactNode }) => React.ReactNode } = {
+  "emoji-text": ({ children }) => <EmojiText>{String(children ?? "")}</EmojiText>,
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noopener noreferrer nofollow" className={linkClass}>
       {children}
@@ -36,6 +55,15 @@ const components: Components = {
     );
   },
 };
+
+/** A Markdown excerpt as its words only (no ** or _), with the place's custom emoji drawn (E39-S02: feed excerpts). */
+export function MarkdownWords({ children }: { children: string }) {
+  return (
+    <ReactMarkdown allowedElements={["emoji-text"]} unwrapDisallowed rehypePlugins={[rehypeEmojiText]} components={components as Components}>
+      {children}
+    </ReactMarkdown>
+  );
+}
 
 /**
  * Renders user-written Markdown (posts, club descriptions), with GitHub's extensions: bare links, tables, task lists
@@ -56,7 +84,7 @@ export function Markdown({ children, className }: { children: string; className?
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeEmojiText]} components={components as Components}>
         {children}
       </ReactMarkdown>
     </div>

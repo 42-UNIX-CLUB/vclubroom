@@ -52,6 +52,17 @@ describe("FeedPage (E30-S02)", () => {
     expect(feed.textContent).not.toContain("**");
   });
 
+  it("draws the post's own club emoji in its excerpt (E39-S02)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/emoji"
+      ? { emoji: [{ id: "e1", name: "knight", url: "https://files.example/k.png", animated: false }], canManage: false, max: 50 }
+      : { items: [{ ...post, excerpt: "Bring a **board** :knight: :nope_x:" }], nextBefore: null } })) as never);
+    renderPage(<FeedPage />);
+    const feed = await screen.findByRole("list", { name: "Feed" });
+    expect(await within(feed).findByRole("img", { name: ":knight:" })).toBeTruthy();
+    expect(feed.textContent).toContain(":nope_x:");
+    expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/emoji", { params: { path: { clubId: "c1" } } });
+  });
+
   it("points to clubs when there's nothing yet", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [], nextBefore: null } } as never);
     renderPage(<FeedPage />);

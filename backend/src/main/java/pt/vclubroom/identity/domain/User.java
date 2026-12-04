@@ -41,6 +41,21 @@ public class User {
     @Column(nullable = false)
     private String login;
 
+    @Column(nullable = false)
+    private String handle;                                       // U-15: the Clubroom name, public; login stays for sign-in
+
+    @Column(name = "handle_changed_at")
+    private Instant handleChangedAt;
+
+    @Column(name = "handle_auto", nullable = false)
+    private boolean handleAuto;
+
+    @Column(name = "ft_login_override")
+    private String ftLoginOverride;                              // U-15: SHOWN or HIDDEN by an admin; null = the platform's
+
+    @Column(name = "show_ft_login", nullable = false)
+    private boolean showFtLogin;
+
     private String email;
 
     @Column(name = "display_name", nullable = false)
@@ -71,6 +86,12 @@ public class User {
 
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
+
+    @Column(name = "local_label", nullable = false)
+    private String localLabel = "GUEST";                         // U-16: GUEST or PARTNER, for accounts not linked to 42
+
+    @Column(name = "label_override")
+    private String labelOverride;                                // U-16: an admin's choice; NONE = no label; null = derived
 
     @Column(name = "ft_active")
     private Boolean ftActive;                                    // E28-S02: OIDC's ft_active; null = unknown
@@ -104,6 +125,7 @@ public class User {
         u.ftId = p.ftId();
         u.ftLogin = p.login();
         u.login = p.login();
+        u.handle = p.login().toLowerCase(java.util.Locale.ROOT);
         u.platformRole = bootstrapAdmin ? PlatformRole.ADMIN : PlatformRole.USER;
         u.status = UserStatus.ACTIVE;
         u.createdAt = now.truncatedTo(ChronoUnit.MICROS);
@@ -117,6 +139,7 @@ public class User {
         u.id = UUID.randomUUID();
         u.provider = AuthProvider.LOCAL;
         u.login = login;
+        u.handle = login.toLowerCase(java.util.Locale.ROOT);
         u.displayName = displayName;
         u.email = email;
         u.passwordHash = passwordHash;
@@ -194,6 +217,39 @@ public class User {
     }
 
     /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */
+    /**
+     * U-16: the admin's override, else STAFF or ALUMNI from 42 for linked accounts (students: none), else the local label.
+     */
+    public pt.vclubroom.identity.api.AccountLabel label() {
+        if (labelOverride != null) {
+            return "NONE".equals(labelOverride) ? null : pt.vclubroom.identity.api.AccountLabel.valueOf(labelOverride);
+        }
+        if (fortyTwoLinked()) {
+            return ftStaff ? pt.vclubroom.identity.api.AccountLabel.STAFF
+                : ftAlumni ? pt.vclubroom.identity.api.AccountLabel.ALUMNI : null;
+        }
+        return pt.vclubroom.identity.api.AccountLabel.valueOf(localLabel);
+    }
+
+    public String localLabel() { return localLabel; }
+
+    public String labelOverride() { return labelOverride; }
+
+    /** U-16: GUEST or PARTNER, picked when an admin creates the account. */
+    public void chooseLocalLabel(pt.vclubroom.identity.api.AccountLabel label, Instant now) {
+        if (label != pt.vclubroom.identity.api.AccountLabel.GUEST && label != pt.vclubroom.identity.api.AccountLabel.PARTNER) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_LABEL", "A local account is a Guest or a Partner.");
+        }
+        this.localLabel = label.name();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** U-16: an admin's override (STAFF, ALUMNI, GUEST, PARTNER or NONE); null goes back to the derived label. */
+    public void overrideLabel(String override, Instant now) {
+        this.labelOverride = override;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
     public void expectFortyTwoLogin(String login, Instant now) {
         if (login != null && ftId != null) {
             throw new pt.vclubroom.shared.error.BusinessRuleException("FORTY_TWO_ALREADY_LINKED", "This account is already linked to 42.");
@@ -238,6 +294,47 @@ public class User {
     public boolean isActive() { return status == UserStatus.ACTIVE; }
     public UUID id() { return id; }
     public String login() { return login; }
+
+    public String handle() { return handle; }
+
+    public Instant handleChangedAt() { return handleChangedAt; }
+
+    public boolean handleAuto() { return handleAuto; }
+
+    public String ftLoginOverride() { return ftLoginOverride; }
+
+    public boolean showFtLogin() { return showFtLogin; }
+
+    /** U-15: chosen by the person (counts for the cooldown) or made by the platform (auto, no cooldown). */
+    public void changeHandle(String newHandle, boolean auto, Instant now) {
+        this.handle = newHandle;
+        this.handleAuto = auto;
+        if (!auto) {
+            this.handleChangedAt = now.truncatedTo(ChronoUnit.MICROS);
+        }
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public void overrideFtLoginVisibility(String override, Instant now) {
+        this.ftLoginOverride = override;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public void chooseShowFtLogin(boolean show, Instant now) {
+        this.showFtLogin = show;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** U-15: whether this person's 42 login shows, given the platform setting (true = shown to everyone). */
+    public boolean ftLoginVisible(boolean platformShows) {
+        if (ftLogin == null) {
+            return false;
+        }
+        if (ftLoginOverride != null) {
+            return "SHOWN".equals(ftLoginOverride);
+        }
+        return platformShows || showFtLogin;
+    }
 
     public Long ftId() { return ftId; }
 

@@ -193,7 +193,7 @@ class AccountMergeIntegrationTests {
         admin(patch("/api/admin/users/{id}", dup.id()), "{\"status\":\"ACTIVE\"}")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("ACCOUNT_MERGED"));
         admin(get("/api/admin/users").param("query", dup.login()), "")
-            .andExpect(jsonPath("$.items[0].mergedIntoLogin").value(keep.login()));
+            .andExpect(jsonPath("$.items[0].mergedIntoHandle").value(keep.login()));
     }
 
     @Test

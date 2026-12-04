@@ -21,6 +21,7 @@ import { MediaPicker, MediaView } from "@/features/media";
 import { type Mentionable, MentionOptions, MessageText, plainText, useMentionPicker, withTokens } from "./mentions";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -70,11 +71,15 @@ export function ConversationPage() {
     <div className="flex max-w-2xl flex-col gap-4">
       <header className="flex items-center gap-2">
         <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
-        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
-          {conversation.title ?? (conversation.people ?? []).map((p, i) => (
-            <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /></span>
-          ))}
-        </h1>
+        {conversation.picture?.url && <img src={conversation.picture.url} alt="" className="size-9 shrink-0 rounded-lg object-cover" />}
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-xl font-semibold">
+            {conversation.title ?? (conversation.people ?? []).map((p, i) => (
+              <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /><AccountLabel label={p.label} /></span>
+            ))}
+          </h1>
+          {conversation.description && <p className="truncate text-sm text-muted-foreground" title={conversation.description}>{conversation.description}</p>}
+        </div>
         {conversation.kind === "GROUP" && <GroupPanel conversation={conversation} meId={me?.id} />}
       </header>
       {messages.hasNextPage && (

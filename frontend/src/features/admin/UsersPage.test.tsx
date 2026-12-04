@@ -78,7 +78,7 @@ describe("UsersPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Create account" }));
 
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users",
-      { body: { username: "omar", displayName: "Omar Staff", email: undefined, temporaryPassword: password, admin: false } }));
+      { body: { username: "omar", displayName: "Omar Staff", email: undefined, temporaryPassword: password, admin: false, label: "GUEST" } }));
   });
 
   it("prepares a new account for someone's 42 login (E37-S02)", async () => {

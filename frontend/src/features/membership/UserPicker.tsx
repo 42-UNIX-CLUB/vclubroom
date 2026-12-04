@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { Input } from "@/shared/ui/input";
 import { type UserSummary, useMemberSearch, useUserSearch } from "./api";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 /**
  * Search people by login or name and pick one. With a clubId it searches that club's members: without the owners
@@ -61,7 +62,7 @@ function Person({ user }: { user: UserSummary }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-3 text-sm">
       <ClubAvatar name={user.displayName ?? ""} url={user.avatarUrl} size="sm" />
-      <span className="truncate"><span className="font-medium">{user.displayName}</span> <span className="text-muted-foreground">@{user.login}</span></span>
+      <span className="truncate"><span className="font-medium">{user.displayName}</span><AccountLabel label={user.label} /> <span className="text-muted-foreground">@{user.login}</span></span>
     </span>
   );
 }

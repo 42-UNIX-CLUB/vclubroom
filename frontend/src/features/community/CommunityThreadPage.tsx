@@ -1,5 +1,6 @@
 import { ArrowLeftIcon } from "lucide-react";
 import { Link, useParams } from "react-router";
+import { CustomEmojiProvider } from "@/features/emoji";
 import { usePageTitle } from "@/shared/lib/usePageTitle";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -13,6 +14,7 @@ export function CommunityThreadPage() {
   const { data, isPending, isError, error } = useCommunityThread(postId);
   usePageTitle("Community post");
   return (
+    <CustomEmojiProvider clubId={null} label="Community">
     <div className="max-w-2xl space-y-4">
       <Link to="/feed?tab=community" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeftIcon aria-hidden="true" className="size-4" /> Community
@@ -31,5 +33,6 @@ export function CommunityThreadPage() {
         </>
       )}
     </div>
+    </CustomEmojiProvider>
   );
 }

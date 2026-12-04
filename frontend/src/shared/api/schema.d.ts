@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/me/clubroom-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myClubroomName"];
+        put: operations["changeClubroomName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clubroom-name/forty-two-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["showFortyTwoLogin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/forty-two-logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fortyTwoLoginsSetting"];
+        put: operations["switchFortyTwoLogins"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{postId}/reactions/{code}": {
         parameters: {
             query?: never;
@@ -580,6 +628,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversationId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeConversationPicture"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["describeConversation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{conversationId}/typing": {
         parameters: {
             query?: never;
@@ -591,6 +671,54 @@ export interface paths {
         put?: never;
         post: operations["conversationTyping"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/clubs/{clubId}/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["clubEmoji"];
+        put?: never;
+        post: operations["addClubEmoji"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityEmoji"];
+        put?: never;
+        post: operations["addCommunityEmoji"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/emoji/{emojiId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeEmoji"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3516,6 +3644,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             login: string;
+            handle: string;
             displayName?: string;
             avatarUrl?: string;
             email?: string;
@@ -4127,6 +4256,9 @@ export interface components {
             editedAt?: string;
         };
         UserSummary: {
+            fortyTwoLogin?: string;
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -4146,7 +4278,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER";
+            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE" | "EMOJI";
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -4264,6 +4396,42 @@ export interface components {
             lastMessageAt?: string;
             /** Format: uuid */
             createdBy?: string;
+            picture?: components["schemas"]["MediaView"];
+            description?: string;
+        };
+        EmojiView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            clubId?: string;
+            name?: string;
+            url?: string;
+            posterUrl?: string;
+            animated?: boolean;
+            addedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            addedAt?: string;
+        };
+        EmojiSet: {
+            emoji?: components["schemas"]["EmojiView"][];
+            canManage?: boolean;
+            /** Format: int32 */
+            max?: number;
+        };
+        NewEmoji: {
+            name?: string;
+            /** Format: uuid */
+            mediaId?: string;
+            /** Format: uuid */
+            posterId?: string;
+            animated?: boolean;
+        };
+        PictureRequest: {
+            /** Format: uuid */
+            mediaId?: string | null;
+        };
+        DescriptionRequest: {
+            description?: string;
         };
         DirectMessageView: {
             /** Format: int64 */
@@ -4361,7 +4529,7 @@ export interface components {
         RoleRequest: {
             name?: string;
             color?: string;
-            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE")[];
+            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
         };
         ClubRoleView: {
             /** Format: uuid */
@@ -4370,7 +4538,7 @@ export interface components {
             color?: string;
             system?: boolean;
             owner?: boolean;
-            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE")[];
+            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
             /** Format: int64 */
             memberCount?: number;
         };
@@ -4550,6 +4718,8 @@ export interface components {
             password: string;
         };
         CreateLocalAccountRequest: {
+            /** @enum {string} */
+            label?: "GUEST" | "PARTNER";
             expectedFortyTwoLogin?: string;
             username: string;
             displayName: string;
@@ -4559,9 +4729,15 @@ export interface components {
             admin?: boolean;
         };
         AdminUserView: {
+            handle?: string;
+            /** @enum {string} */
+            fortyTwoLoginVisibility?: "SHOWN" | "HIDDEN";
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
+            labelOverride?: string;
             fortyTwoLogin?: string;
             expectedFortyTwoLogin?: string;
-            mergedIntoLogin?: string;
+            mergedIntoHandle?: string;
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -4649,6 +4825,8 @@ export interface components {
             position?: number;
         };
         UpdateUserRequest: {
+            fortyTwoLoginVisibility?: string;
+            labelOverride?: string;
             expectedFortyTwoLogin?: string;
             reason?: string;
             /** @enum {string} */
@@ -4672,6 +4850,9 @@ export interface components {
             shared?: boolean;
         };
         UserProfile: {
+            fortyTwoLogin?: string;
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             id?: string;
             login?: string;
@@ -4856,7 +5037,7 @@ export interface components {
         };
         PermissionInfo: {
             /** @enum {string} */
-            code?: "CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE";
+            code?: "CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE";
             label?: string;
             description?: string;
         };
@@ -5027,7 +5208,7 @@ export interface components {
             member?: boolean;
             owner?: boolean;
             roles?: components["schemas"]["RoleView"][];
-            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE")[];
+            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
             pendingRequest?: components["schemas"]["PendingRequest"];
             pendingInvitation?: components["schemas"]["PendingInvitation"];
         };
@@ -5045,6 +5226,8 @@ export interface components {
             createdAt?: string;
         };
         MemberResponse: {
+            /** @enum {string} */
+            label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
             userId?: string;
             login?: string;
@@ -5207,6 +5390,118 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    myClubroomName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    changeClubroomName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { handle?: string };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    showFortyTwoLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { show?: boolean };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    fortyTwoLoginsSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { mode?: string; toRename?: number };
+                };
+            };
+        };
+    };
+    switchFortyTwoLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { mode?: string; reason?: string };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { mode?: string; affected?: number };
+                };
+            };
+        };
+    };
     cantLogIn: {
         parameters: {
             query?: never;
@@ -9585,6 +9880,165 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ConversationView"];
                 };
+            };
+        };
+    };
+    changeConversationPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    describeConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescriptionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    clubEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiSet"];
+                };
+            };
+        };
+    };
+    addClubEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmoji"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiView"];
+                };
+            };
+        };
+    };
+    communityEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiSet"];
+                };
+            };
+        };
+    };
+    addCommunityEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmoji"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiView"];
+                };
+            };
+        };
+    };
+    removeEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                emojiId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

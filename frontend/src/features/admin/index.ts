@@ -9,5 +9,6 @@ export { HealthPage } from "./HealthPage";
 export { MergeAccountsPage } from "./MergeAccountsPage";
 export { OverviewPage } from "./OverviewPage";
 export { PersonRedirect } from "./PersonRedirect";
+export { PlatformSettingsPage } from "./PlatformSettingsPage";
 export { RevivalQueuePage } from "./RevivalQueuePage";
 export { UsersPage } from "./UsersPage";

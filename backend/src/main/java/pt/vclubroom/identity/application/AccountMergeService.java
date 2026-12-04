@@ -34,7 +34,7 @@ import pt.vclubroom.shared.merge.MergeCount;
 public class AccountMergeService {
 
     /** One account as the side-by-side screen shows it; {@code owns} is what it would bring if merged into the other. */
-    public record Side(UUID id, String login, String displayName, String avatarUrl, String email, String fortyTwoLogin,
+    public record Side(UUID id, String login, String handle, String displayName, String avatarUrl, String email, String fortyTwoLogin,
                        boolean password, boolean twoFactor, String role, String status, List<MergeCount> owns) { }
 
     /** The dry run: both sides, what moves, and why it can't go ahead ({@code blockers}, empty when it can). */
@@ -74,7 +74,7 @@ public class AccountMergeService {
     }
 
     /**
-     * Merges {@code mergeInId} into {@code keepId}. {@code confirmLogin} must be the kept account's login, typed;
+     * Merges {@code mergeInId} into {@code keepId}. {@code confirmLogin} must be the kept account's Clubroom name (handle), typed;
      * {@code reason} goes in the audit log.
      */
     public List<MergeCount> merge(UUID actorId, UUID keepId, UUID mergeInId, String confirmLogin, String reason) {
@@ -88,8 +88,8 @@ public class AccountMergeService {
             if (!blockers.isEmpty()) {
                 throw new BusinessRuleException(blockers.get(0), message(blockers.get(0)));
             }
-            if (confirmLogin == null || !confirmLogin.strip().equalsIgnoreCase(keep.login())) {
-                throw new InvalidRequestException("CONFIRMATION_MISMATCH", "Type " + keep.login() + " to confirm.");
+            if (confirmLogin == null || !confirmLogin.strip().replaceFirst("^@", "").equalsIgnoreCase(keep.handle())) {   // U-15: the Clubroom name
+                throw new InvalidRequestException("CONFIRMATION_MISMATCH", "Type " + keep.handle() + " to confirm.");
             }
             List<MergeCount> moves = withAccountLines(keep, mergeIn, runSteps(mergeInId, keepId));
             closeAndCarryOver(keep, mergeIn);
@@ -138,7 +138,7 @@ public class AccountMergeService {
         if (keep.isActive() && mergeIn.status() == UserStatus.DISABLED) {
             all.add(MergeCount.of("SUSPENSION", 1));
         }
-        all.add(new MergeCount("OLD_LINKS", 1, List.of(mergeIn.login(), keep.login())));
+        all.add(new MergeCount("OLD_LINKS", 1, List.of(mergeIn.handle(), keep.handle())));
         return all;
     }
 
@@ -211,7 +211,7 @@ public class AccountMergeService {
     private Side side(User u, List<MergeCount> owns) {
         boolean twoFactor = jdbc.queryForObject("select count(*) from identity.two_factor where user_id = ? and confirmed_at is not null",
             Integer.class, u.id()) > 0;
-        return new Side(u.id(), u.login(), u.displayName(), u.avatarUrl(), u.email(), u.ftLogin(), u.passwordHash() != null,
+        return new Side(u.id(), u.login(), u.handle(), u.displayName(), u.avatarUrl(), u.email(), u.ftLogin(), u.passwordHash() != null,
             twoFactor, u.platformRole().name(), u.mergedInto() != null ? "MERGED" : u.status().name(), owns);
     }
 

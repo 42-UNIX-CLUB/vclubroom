@@ -111,6 +111,28 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** U-15: copy from the design lead. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.ClubroomNameNotice e) {
+        NotificationDraft draft = switch (e.kind()) {
+            case "NAME_ASSIGNED" -> new NotificationDraft(NotificationType.CLUBROOM_NAME_ASSIGNED, "Your Clubroom name is @" + e.handle(),
+                "Admins now hide 42 logins on profiles, so your profile shows @" + e.handle() + " instead of your 42 login. Your "
+                    + "profile address changed to /u/" + e.handle() + ". You can pick another name or show your 42 login in Settings › Profile.",
+                "/settings/profile", Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "SHOWN_AGAIN" -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_AGAIN, "Your 42 login shows on your profile again",
+                "Admins now show 42 logins for everyone, so your profile shows " + e.ftLogin() + " again. Your Clubroom name stays @"
+                    + e.handle() + ".",
+                "/u/" + e.handle(), Map.of(), "FT_LOGIN_SHOWN_AGAIN:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "HIDDEN_BY_ADMIN" -> new NotificationDraft(NotificationType.FT_LOGIN_HIDDEN_BY_ADMIN, "An admin hid your 42 login",
+                "An admin hid your 42 login from your profile. Your profile shows @" + e.handle() + ".",
+                "/settings/profile", Map.of(), "FT_LOGIN_HIDDEN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
+            default -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_BY_ADMIN, "Your 42 login shows again",
+                "An admin made your 42 login visible on your profile again.",
+                "/u/" + e.handle(), Map.of(), "FT_LOGIN_SHOWN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
+        };
+        dispatcher.dispatch(draft, Set.of(e.userId()));
+    }
+
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
     @ApplicationModuleListener
     void on(TwoFactorLockedOutRepeatedly e) {

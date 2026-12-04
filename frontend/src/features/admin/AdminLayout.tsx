@@ -12,9 +12,10 @@ const SECTIONS: { path: string; label: string; also?: string[] }[] = [
   { path: "reports", label: "Reports" },
   { path: "apps", label: "Apps" },
   { path: "campus-groups", label: "Campus groups" },
-  { path: "community", label: "Community" },
+  { path: "community", label: "Community", also: ["community-emoji"] },
   { path: "health", label: "Health" },
   { path: "audit", label: "Audit log" },
+  { path: "settings", label: "Settings" },
 ];
 
 /** The Clubs section's own tabs: what waits for a decision, then every club. */

@@ -5,6 +5,7 @@ import { cn } from "@/shared/lib/utils";
 import { Button } from "@/shared/ui/button";
 import { Textarea } from "@/shared/ui/textarea";
 import { MAX_IMAGES, MAX_LENGTH, type Topic, usePublish } from "./api";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
 /**
  * Write a community post (in a topic) or a reply (replyTo): up to 500 characters and 4 images. Without a fixed topic,
@@ -20,6 +21,7 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
 }) {
   const publish = usePublish();
   const [body, setBody] = useState("");
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   const [chosenTopic, setChosenTopic] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -42,8 +44,10 @@ export function CommunityComposer({ topics, topicId, replyTo, quoteOf, placehold
 
   return (
     <div className="space-y-2 rounded-xl border p-3">
-      <Textarea aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
+      <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
+                aria-label={replyTo ? "Write a reply" : "Write a post"} placeholder={placeholder} rows={replyTo ? 2 : 3}
                 value={body} onChange={(e) => setBody(e.target.value)} />
+      {emoji.list}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <MediaPicker key={pickerKey} purpose="POST_ATTACHMENT" accept="image/*" max={MAX_IMAGES}
