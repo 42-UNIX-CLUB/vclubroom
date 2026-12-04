@@ -26,7 +26,8 @@ export function MessageText({ body, mentions, myId }: { body: string; mentions?:
       {parts.map((part, i) => {
         if (i % 2 === 0) return <Fragment key={i}>{part}</Fragment>;
         const who = mentions?.find((p) => p.id === part);
-        const look = cn("rounded px-0.5 font-medium", part === myId ? "bg-primary/20 text-primary" : "bg-primary/10 text-primary");
+        // The link role (AA in both themes; mentions are links to profiles): mine stronger (design review).
+        const look = cn("rounded px-0.5 text-link", part === myId ? "bg-link/20 font-semibold" : "bg-link/10 font-medium");
         return who
           ? <PersonLink key={i} login={who.login} name={who.displayName ?? who.login} className={look}>@{who.login}</PersonLink>
           : <span key={i} className={look}>@someone</span>;
