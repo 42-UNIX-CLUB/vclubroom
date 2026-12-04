@@ -41,7 +41,7 @@ public class FeedService {
           and not (a.actor_id = any(cast(:hidden as uuid[])))
           and ((a.kind in ('POSTED', 'SCHEDULED_EVENT') and a.club_id = any(cast(:clubs as uuid[])))
                or a.kind = 'NEW_CLUB'
-               or a.actor_id = any(cast(:friends as uuid[])))
+               or (a.actor_id = any(cast(:friends as uuid[])) and not (a.kind = 'JOINED_CLUB' and a.private_join)))
         order by a.at desc, a.id
         limit :limit
         """;
