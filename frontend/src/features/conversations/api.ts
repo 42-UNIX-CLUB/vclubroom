@@ -1,4 +1,6 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { type Typist, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
@@ -66,6 +68,7 @@ export function useConversationsLive() {
   const queryClient = useQueryClient();
   useTopic<DirectMessage>("/user/queue/conversations", ({ type, payload }) => {
     const id = payload?.conversationId;
+    if (type === "conversation.typing") return;               // E40-S01: the open conversation shows it (useConversationTyping)
     if (id && type === "conversation.updated") {             // people or name changed (E27-S03): fetch it again
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     } else if (id) {
@@ -82,6 +85,23 @@ export function useConversationsLive() {
     }
     void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
   });
+}
+
+/**
+ * E40-S01: who's typing in this conversation, from my queue; their message ends it. With the signal to send while I
+ * type (at most every 3 s).
+ */
+export function useConversationTyping(id: string, myId: string | undefined) {
+  const typists = useTypists(myId);
+  useTopic<{ conversationId?: string; user?: Typist; author?: Typist }>("/user/queue/conversations", ({ type, payload }) => {
+    if (payload?.conversationId !== id) return;
+    if (type === "conversation.typing") typists.typing(payload.user);
+    else if (type === "message.created") typists.stopped(payload.author?.id);
+  });
+  const signal = useTypingSignal(useCallback(() => {
+    void api.POST("/api/conversations/{conversationId}/typing", { params: { path: { conversationId: id } } }).catch(() => undefined);
+  }, [id]));
+  return { names: typists.names, typed: signal.typed, stop: signal.stop };
 }
 
 /** One person: our direct conversation. Several (E27-S03): a new group, with an optional name. */

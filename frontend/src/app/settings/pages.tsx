@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { api } from "@/shared/api/client";
 import { PasswordForm, SignInMethodsCard, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
-import { MessagingSettingsForm } from "@/features/conversations";
+import { MessagingSettingsForm, TypingSettingForm } from "@/features/conversations";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
@@ -46,7 +46,7 @@ export function PrivacySettings() {
       <PageHeader title="Privacy and people" description="Who you're connected to, and who can reach you." />
       <div className="space-y-10">
         <Part id="friends" title="Friends"><FriendsPanel /><ActivitySharingForm /></Part>
-        <Part id="messaging" title="Messages"><MessagingSettingsForm /></Part>
+        <Part id="messaging" title="Messages"><MessagingSettingsForm /><TypingSettingForm /></Part>
         <Part id="blocked" title="Blocked people"><BlockedPeople /></Part>
       </div>
     </>

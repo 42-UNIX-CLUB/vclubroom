@@ -358,4 +358,29 @@ class ConversationIntegrationTests {
             .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].clubId", org.hamcrest.Matchers.contains((Object) null)))
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("nothing to see"))));
     }
+
+    /** E40-S01: typing reaches the others, at most every two seconds, and never from someone Invisible or with it off. */
+    @Test
+    void typingReachesTheOthersUnlessInvisibleOrTurnedOff() throws Exception {
+        User ada = person("Ada Typist");
+        User bob = person("Bob Reader");
+        User eve = person("Eve Outsider");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+
+        as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());     // within 2 s: dropped
+        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+        verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+        as(eve, post("/api/conversations/{id}/typing", id)).andExpect(status().isNotFound());
+
+        as(bob, get("/api/me/typing")).andExpect(jsonPath("$.show").value(true));                // on by default
+        as(bob, put("/api/me/typing"), "{\"show\":false}").andExpect(jsonPath("$.show").value(false));
+        as(bob, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
+        as(ada, put("/api/me/status"), "{\"mode\":\"INVISIBLE\"}").andExpect(status().isOk());
+        Thread.sleep(2_100);                                                                       // past the throttle
+        as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
+        verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+    }
 }

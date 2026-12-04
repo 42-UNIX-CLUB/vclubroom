@@ -84,6 +84,13 @@ class ConversationController {
         return conversations.messages(me.userId(), conversationId, before);
     }
 
+    /** E40-S01: I'm typing; the client sends this at most every few seconds while I type. */
+    @PostMapping("/api/conversations/{conversationId}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId) {
+        conversations.typing(me.userId(), conversationId);
+    }
+
     @PostMapping("/api/conversations/{conversationId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     DirectMessageView sendDirectMessage(@AuthenticationPrincipal AuthenticatedUser me,

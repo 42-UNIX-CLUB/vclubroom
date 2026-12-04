@@ -256,3 +256,15 @@
 @keyframes ns-blink {
     50% { opacity: 0; }
 }
+
+/* E40-S01: the typing line's pixel dots step up one after another (no easing: pixel art); still under reduced motion. */
+@keyframes typing-step {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-3px); }
+}
+.typing-dot {
+  animation: typing-step 1.2s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot { animation: none; }
+}

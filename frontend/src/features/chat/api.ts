@@ -2,6 +2,7 @@ import { type InfiniteData, type QueryClient, useInfiniteQuery, useMutation, use
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
+import type { Typist } from "@/shared/realtime/typing";
 
 export type ChatMessage = components["schemas"]["ChatMessageView"];
 type ChatPage = components["schemas"]["ChatPage"];
@@ -46,10 +47,13 @@ function replaceMessage(queryClient: QueryClient, channelId: string, message: Ch
  * The room listens to its channel: new messages are appended once, edits and deletions replace theirs.
  * onCreated hears every new message (the room announces other people's to screen readers).
  */
-export function useChatLive(channelId: string, onCreated?: (message: ChatMessage) => void) {
+export function useChatLive(channelId: string, onCreated?: (message: ChatMessage) => void,
+                            onTyping?: (who: Typist | undefined) => void) {
   const queryClient = useQueryClient();
   useTopic<ChatMessage>(channelId ? `/topic/channels/${channelId}/messages` : null, ({ type, payload }) => {
-    if (type === "message.created") {
+    if (type === "typing") {                                    // E40-S01: not a message
+      onTyping?.((payload as unknown as { user?: Typist }).user);
+    } else if (type === "message.created") {
       addMessage(queryClient, channelId, payload);
       onCreated?.(payload);
     } else {
