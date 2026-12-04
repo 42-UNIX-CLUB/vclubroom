@@ -17,8 +17,9 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess } from "./api";
+import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess, useOverrideLabel } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 type Confirm = { title: string; description: string; label: string; run: () => Promise<unknown> } | null;
 
@@ -71,6 +72,7 @@ export function UsersPage() {
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       {user.displayName}
+                      <AccountLabel label={user.label} />
                       <span className="text-sm font-normal text-muted-foreground">@{user.login}</span>
                       <Badge variant="outline">{user.provider === "LOCAL" ? "Local" : "42"}</Badge>
                       {user.role === "ADMIN" && <Badge>Admin</Badge>}
@@ -102,6 +104,7 @@ export function UsersPage() {
                       {user.role !== "ADMIN" && (
                         <Button variant="ghost" size="sm" onClick={() => setRestoring(user)}>Restore access</Button>
                       )}
+                      <LabelChoice user={user} />
                       {!user.fortyTwoLogin && (
                         <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
@@ -162,9 +165,10 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [password, setPassword] = useState(() => temporaryPassword());
   const [admin, setAdmin] = useState(false);
   const [fortyTwo, setFortyTwo] = useState("");
+  const [label, setLabel] = useState<"GUEST" | "PARTNER">("GUEST");
 
   function onCreate() {
-    create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin,
+    create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin, label,
       ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
@@ -198,6 +202,15 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
           <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
           <p className="text-xs text-muted-foreground">Their first Login with 42 with this login lands in this account, with everything you set up.</p>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="new-label">Label</FieldLabel>
+          <select id="new-label" value={label} onChange={(e) => setLabel(e.target.value as "GUEST" | "PARTNER")}
+                  className="h-9 rounded-md border bg-background px-2 text-sm">
+            <option value="GUEST">Guest</option>
+            <option value="PARTNER">Partner</option>
+          </select>
+          <p className="text-xs text-muted-foreground">Shown after their name. Once linked to 42, they get 42's label instead (Staff, Alumni or none).</p>
         </Field>
         <label className="flex items-center gap-3 text-sm">
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
@@ -322,5 +335,22 @@ function ResetPasswordDialog({ user, onClose }: { user: AdminUser; onClose: () =
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** U-16: Automatic follows 42 (Staff, Alumni) or the local label; any other choice overrides it. */
+function LabelChoice({ user }: { user: AdminUser }) {
+  const override = useOverrideLabel();
+  return (
+    <select aria-label={`Label of ${user.displayName ?? user.login}`} value={user.labelOverride ?? ""} disabled={override.isPending}
+            onChange={(e) => override.mutate({ userId: user.id ?? "", labelOverride: e.target.value }, { onError: (err) => toast.error(err.message) })}
+            className="h-8 rounded-md border bg-background px-2 text-sm">
+      <option value="">Label: automatic</option>
+      <option value="STAFF">Label: Staff</option>
+      <option value="ALUMNI">Label: Alumni</option>
+      <option value="GUEST">Label: Guest</option>
+      <option value="PARTNER">Label: Partner</option>
+      <option value="NONE">No label</option>
+    </select>
   );
 }

@@ -193,4 +193,30 @@ class AdminUserIntegrationTests {
             .andExpect(jsonPath("$.totalElements").value(2));
         mvc.perform(get("/api/admin/users").with(user(UUID.randomUUID(), false))).andExpect(status().isForbidden());
     }
+
+    /** U-16: Guests by default, Partners by choice, Staff and Alumni from 42, an admin's override; shown with the person. */
+    @Test
+    void labelsComeFromTheAccountAndAnAdminCanOverrideThem() throws Exception {
+        String guest = account("guest-" + TestRequests.suffix(), "temporary-pass-1");
+        String partnerLogin = "partner-" + TestRequests.suffix();
+        String partner = JsonPath.read(create(("{\"username\":\"%s\",\"displayName\":\"Pat\",\"temporaryPassword\":\"temporary-pass-1\","
+            + "\"label\":\"PARTNER\"}").formatted(partnerLogin)).andExpect(status().isCreated())
+            .andExpect(jsonPath("$.label").value("PARTNER")).andReturn().getResponse().getContentAsString(), "$.id");
+        mvc.perform(get("/api/users/{id}", guest).with(user(UUID.randomUUID(), false))).andExpect(jsonPath("$.label").value("GUEST"));
+        create("{\"username\":\"x-%s\",\"displayName\":\"X\",\"temporaryPassword\":\"temporary-pass-1\",\"label\":\"STAFF\"}"
+            .formatted(TestRequests.suffix())).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_LABEL"));
+
+        change(partner, "{\"labelOverride\":\"NONE\"}").andExpect(jsonPath("$.label").doesNotExist())
+            .andExpect(jsonPath("$.labelOverride").value("NONE"));
+        change(partner, "{\"labelOverride\":\"\"}").andExpect(jsonPath("$.label").value("PARTNER"))
+            .andExpect(jsonPath("$.labelOverride").doesNotExist());
+        change(guest, "{\"labelOverride\":\"BOSS\"}").andExpect(status().isBadRequest());
+
+        UUID staff = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "staff-" + TestRequests.suffix(), null,
+            "A Staffer", null, null, null, false, true, List.of("Lisboa"), List.of())).id();
+        UUID student = provisioning.provisionFromFortyTwo(new FortyTwoProfile(System.nanoTime(), "stud-" + TestRequests.suffix(), null,
+            "A Student", null, 2024, "march", false, false, List.of("Lisboa"), List.of())).id();
+        mvc.perform(get("/api/users/{id}", staff).with(user(UUID.randomUUID(), false))).andExpect(jsonPath("$.label").value("STAFF"));
+        mvc.perform(get("/api/users/{id}", student).with(user(UUID.randomUUID(), false))).andExpect(jsonPath("$.label").doesNotExist());
+    }
 }

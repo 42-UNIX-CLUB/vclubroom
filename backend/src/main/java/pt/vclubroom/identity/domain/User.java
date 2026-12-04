@@ -72,6 +72,12 @@ public class User {
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
 
+    @Column(name = "local_label", nullable = false)
+    private String localLabel = "GUEST";                         // U-16: GUEST or PARTNER, for accounts not linked to 42
+
+    @Column(name = "label_override")
+    private String labelOverride;                                // U-16: an admin's choice; NONE = no label; null = derived
+
     @Column(name = "ft_active")
     private Boolean ftActive;                                    // E28-S02: OIDC's ft_active; null = unknown
 
@@ -191,6 +197,39 @@ public class User {
     }
 
     /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */
+    /**
+     * U-16: the admin's override, else STAFF or ALUMNI from 42 for linked accounts (students: none), else the local label.
+     */
+    public pt.vclubroom.identity.api.AccountLabel label() {
+        if (labelOverride != null) {
+            return "NONE".equals(labelOverride) ? null : pt.vclubroom.identity.api.AccountLabel.valueOf(labelOverride);
+        }
+        if (fortyTwoLinked()) {
+            return ftStaff ? pt.vclubroom.identity.api.AccountLabel.STAFF
+                : ftAlumni ? pt.vclubroom.identity.api.AccountLabel.ALUMNI : null;
+        }
+        return pt.vclubroom.identity.api.AccountLabel.valueOf(localLabel);
+    }
+
+    public String localLabel() { return localLabel; }
+
+    public String labelOverride() { return labelOverride; }
+
+    /** U-16: GUEST or PARTNER, picked when an admin creates the account. */
+    public void chooseLocalLabel(pt.vclubroom.identity.api.AccountLabel label, Instant now) {
+        if (label != pt.vclubroom.identity.api.AccountLabel.GUEST && label != pt.vclubroom.identity.api.AccountLabel.PARTNER) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_LABEL", "A local account is a Guest or a Partner.");
+        }
+        this.localLabel = label.name();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** U-16: an admin's override (STAFF, ALUMNI, GUEST, PARTNER or NONE); null goes back to the derived label. */
+    public void overrideLabel(String override, Instant now) {
+        this.labelOverride = override;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
     public void expectFortyTwoLogin(String login, Instant now) {
         if (login != null && ftId != null) {
             throw new pt.vclubroom.shared.error.BusinessRuleException("FORTY_TWO_ALREADY_LINKED", "This account is already linked to 42.");

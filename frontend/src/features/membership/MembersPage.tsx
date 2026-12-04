@@ -18,6 +18,7 @@ import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { type ClubPermission, type ClubRole, type Member, useAssignRoles, useMembers, useMyMembership, useRemoveMember, useRoles } from "./api";
 import { can } from "./can";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 /**
  * /c/:slug/members (E07-S04): who is in the club, owners first, searchable. Holders of MEMBER_REMOVE remove members,
@@ -57,7 +58,7 @@ export function MembersPage() {
               <ClubAvatar name={member.displayName ?? ""} url={member.avatarUrl} size="sm" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">
-                  <PersonLink login={member.login} name={member.displayName} className="font-medium" /> <span className="text-muted-foreground">@{member.login}</span>
+                  <PersonLink login={member.login} name={member.displayName} className="font-medium" /><AccountLabel label={member.label} /> <span className="text-muted-foreground">@{member.login}</span>
                 </p>
                 {member.joinedAt && <p className="text-xs text-muted-foreground">Joined {formatDate(member.joinedAt)}</p>}
               </div>

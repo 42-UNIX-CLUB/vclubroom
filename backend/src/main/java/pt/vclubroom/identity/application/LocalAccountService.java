@@ -38,9 +38,14 @@ public class LocalAccountService {
     static final int MAX_PASSWORD_BYTES = 72;                                  // all bcrypt reads; it refuses more
 
     public record NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin,
-                                  String expectedFortyTwoLogin) {
+                                  String expectedFortyTwoLogin, pt.vclubroom.identity.api.AccountLabel label) {
         public NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin) {
-            this(login, displayName, email, temporaryPassword, admin, null);
+            this(login, displayName, email, temporaryPassword, admin, null, null);
+        }
+
+        public NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin,
+                               String expectedFortyTwoLogin) {
+            this(login, displayName, email, temporaryPassword, admin, expectedFortyTwoLogin, null);
         }
     }
 
@@ -96,7 +101,22 @@ public class LocalAccountService {
         if (expected != null) {
             user.expectFortyTwoLogin(expected, clock.instant());                          // E37-S02
         }
+        if (account.label() != null) {
+            user.chooseLocalLabel(account.label(), clock.instant());                      // U-16: INVALID_LABEL
+        }
         return view(users.save(user));
+    }
+
+    /** U-16: an admin overrides someone's label; "" or null with clear goes back to the derived one. */
+    @Transactional
+    public AdminUserView overrideLabel(UUID userId, String override) {
+        String value = override == null || override.isBlank() ? null : override.strip().toUpperCase(java.util.Locale.ROOT);
+        if (value != null && !java.util.Set.of("STAFF", "ALUMNI", "GUEST", "PARTNER", "NONE").contains(value)) {
+            throw new InvalidRequestException("INVALID_LABEL", "Use Staff, Alumni, Guest, Partner or no label.");
+        }
+        User user = load(userId);
+        user.overrideLabel(value, clock.instant());
+        return view(user);
     }
 
     /** E37-S02: set, change or clear (blank) the 42 login an account is prepared for. */
@@ -207,6 +227,6 @@ public class LocalAccountService {
 
     private static AdminUserView view(User u, boolean twoFactorEnabled) {
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
-            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin());
+            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride());
     }
 }

@@ -17,6 +17,7 @@ import { type DirectMessage, flatten, useChangeDirectMessage, useConversation, u
   useSendDirectMessage } from "./api";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 /**
  * /messages/:id (E27-S02): one conversation. Older messages load on demand; a "New" divider marks where I had stopped
@@ -66,7 +67,7 @@ export function ConversationPage() {
         <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
         <h1 className="min-w-0 flex-1 truncate text-xl font-semibold">
           {conversation.title ?? (conversation.people ?? []).map((p, i) => (
-            <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /></span>
+            <span key={p.id}>{i > 0 && ", "}<PersonLink login={p.login} name={p.displayName} /><AccountLabel label={p.label} /></span>
           ))}
         </h1>
         {conversation.kind === "GROUP" && <GroupPanel conversation={conversation} meId={me?.id} />}
