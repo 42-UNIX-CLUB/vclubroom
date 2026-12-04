@@ -70,7 +70,7 @@ export function ConversationPage() {
     <div className="flex max-w-2xl flex-col gap-4">
       <header className="flex items-center gap-2">
         <Link to="/messages" aria-label="All messages" className={buttonVariants({ variant: "ghost", size: "icon" })}><ArrowLeftIcon /></Link>
-        {conversation.picture?.url && <img src={conversation.picture.url} alt="" className="size-9 shrink-0 rounded-full object-cover" />}
+        {conversation.picture?.url && <img src={conversation.picture.url} alt="" className="size-9 shrink-0 rounded-lg object-cover" />}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-xl font-semibold">
             {conversation.title ?? (conversation.people ?? []).map((p, i) => (

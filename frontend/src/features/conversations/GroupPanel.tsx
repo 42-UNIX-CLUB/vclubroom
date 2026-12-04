@@ -59,7 +59,7 @@ export function GroupPanel({ conversation, meId }: { conversation: Conversation;
             <legend className="text-sm font-medium">Picture</legend>
             {conversation.picture?.url && (
               <div className="flex items-center gap-3">
-                <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-full object-cover" />
+                <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-lg object-cover" />
                 <Button type="button" variant="outline" size="sm" disabled={act.isPending}
                         onClick={() => run({ kind: "picture", mediaId: null }, "Picture removed.")}>Remove</Button>
               </div>
