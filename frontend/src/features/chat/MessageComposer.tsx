@@ -8,7 +8,7 @@ import { Textarea } from "@/shared/ui/textarea";
 const MAX_ATTACHMENTS = 4;
 
 /** Enter sends, Shift+Enter starts a new line. A message needs text or an attachment, and waits for its uploads. */
-export function MessageComposer({ onSend }: { onSend: (body: string, mediaIds: string[]) => void }) {
+export function MessageComposer({ onSend, onTyping }: { onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void }) {
   const [body, setBody] = useState("");
   const [mediaIds, setMediaIds] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -32,7 +32,10 @@ export function MessageComposer({ onSend }: { onSend: (body: string, mediaIds: s
           rows={1}
           className="min-h-10 resize-none"
           value={body}
-          onChange={(event) => setBody(event.target.value)}
+          onChange={(event) => {
+            setBody(event.target.value);
+            if (event.target.value.trim()) onTyping?.();
+          }}
           onKeyDown={(event) => {
             // Not while an input method is composing: there Enter confirms a character (Safari reports keyCode 229).
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {

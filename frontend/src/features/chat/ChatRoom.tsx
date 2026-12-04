@@ -1,5 +1,5 @@
 import { HistoryIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
@@ -19,6 +19,8 @@ import {
   type ChatMessage, useChatLive, useChatMessages, useDeleteMessage, useEditMessage, useMarkChatRead, useSendMessage,
 } from "./api";
 import { MessageComposer } from "./MessageComposer";
+import { sendChatTyping } from "./typing";
+import { TypingLine, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { newNonce } from "./nonce";
 
@@ -73,11 +75,14 @@ export function ChatRoom({ channel, readFrom }: {
     markRead({ channelId, lastSeenMessageId: shown() });   // opening reads it, and so does leaving
     return () => markRead({ channelId, lastSeenMessageId: shown() });
   }, [stoppedAt === undefined, viewingHistory, channelId, markRead]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const typists = useTypists(me?.id);
+  const typingSignal = useTypingSignal(useCallback(() => sendChatTyping(channelId), [channelId]));
   useChatLive(viewingHistory ? "" : channelId, (message) => {
+    typists.stopped(message.author?.id);                     // their message ends their typing line
     if (!mine.current.has(message.clientNonce ?? "")) {
       setAnnouncement(`${message.author?.displayName ?? "Someone"}: ${message.body || describeMedia(message.media?.length ?? 0)}`);
     }
-  });
+  }, typists.typing);
 
   const messages = [...(data?.pages ?? [])].reverse().flatMap((page) => page.items ?? []);
   const newest = messages.at(-1)?.id;
@@ -201,7 +206,11 @@ export function ChatRoom({ channel, readFrom }: {
         )}
       </div>
       {channel.canWrite && !viewingHistory && (
-        <MessageComposer onSend={(body, mediaIds) => {
+        <TypingLine names={typists.names} />
+      )}
+      {channel.canWrite && !viewingHistory && (
+        <MessageComposer onTyping={typingSignal.typed} onSend={(body, mediaIds) => {
+          typingSignal.stop();
           atBottom.current = true;
           deliver({ clientNonce: newNonce(), body, mediaIds, failed: false });
         }} />

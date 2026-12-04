@@ -13,8 +13,9 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
-import { type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
+import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
   useSendDirectMessage } from "./api";
+import { TypingLine } from "@/shared/realtime/typing";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 
@@ -28,6 +29,7 @@ export function ConversationPage() {
   const messages = useDirectMessages(id);
   const { data: me } = useMe();
   const send = useSendDirectMessage(id);
+  const typing = useConversationTyping(id, me?.id);
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -94,7 +96,11 @@ export function ConversationPage() {
       )}
       <div ref={bottom} />
       {conversation.canWrite ? (
-        <Composer disabled={send.isPending} onSend={(body) => send.mutate(body, { onError: (e) => toast.error(e.message) })} />
+        <>
+          <TypingLine names={typing.names} />
+          <Composer disabled={send.isPending} onTyping={typing.typed}
+                    onSend={(body) => { typing.stop(); send.mutate(body, { onError: (e) => toast.error(e.message) }); }} />
+        </>
       ) : (
         <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
           You can't send messages here anymore. You can still read the conversation and remove your own messages.
@@ -164,7 +170,7 @@ function MessageRow({ message, conversationId, mine, canEdit }: {
 }
 
 /** Enter sends, Shift+Enter starts a new line (not while an input method is composing). */
-function Composer({ onSend, disabled }: { onSend: (body: string) => void; disabled: boolean }) {
+function Composer({ onSend, onTyping, disabled }: { onSend: (body: string) => void; onTyping?: () => void; disabled: boolean }) {
   const [body, setBody] = useState("");
   const send = () => {
     if (!body.trim() || disabled) return;
@@ -174,7 +180,7 @@ function Composer({ onSend, disabled }: { onSend: (body: string) => void; disabl
   return (
     <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <Textarea aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
-                value={body} onChange={(e) => setBody(e.target.value)}
+                value={body} onChange={(e) => { setBody(e.target.value); if (e.target.value.trim()) onTyping?.(); }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();

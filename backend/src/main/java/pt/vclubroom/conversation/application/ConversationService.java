@@ -55,9 +55,14 @@ public class ConversationService {
     private final RealtimePublisher realtime;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.social.api.Presence presence;
+    private final pt.vclubroom.shared.realtime.TypingThrottle typing;
 
     ConversationService(JdbcTemplate jdbc, UserDirectory users, Blocks blocks, Friends friends, ClubAuthorization clubs,
-                        RealtimePublisher realtime, ApplicationEventPublisher events, Clock clock) {
+                        RealtimePublisher realtime, ApplicationEventPublisher events, Clock clock,
+                        pt.vclubroom.social.api.Presence presence) {
+        this.presence = presence;
+        this.typing = new pt.vclubroom.shared.realtime.TypingThrottle(clock);
         this.jdbc = jdbc;
         this.users = users;
         this.blocks = blocks;
@@ -389,6 +394,28 @@ public class ConversationService {
     private boolean canWrite(UUID me, UUID conversationId, Set<UUID> others) {
         return canWrite(jdbc.queryForObject("select kind from conversation.conversations where id = ?", String.class, conversationId),
             me, others);
+    }
+
+    /** E40-S01: who's typing in a conversation; their message, when it arrives, ends it. */
+    public record TypingView(UUID conversationId, UserSummary user) { }
+
+    /**
+     * E40-S01: I'm typing here. Pushed to the others (never across a block) unless I'm Invisible or turned it off, at
+     * most every two seconds.
+     */
+    @Transactional(readOnly = true)
+    public void typing(UUID me, UUID conversationId) {
+        requireParticipant(me, conversationId);
+        if (!typing.allow(me, conversationId) || !presence.showsTyping(me)) {
+            return;
+        }
+        UserSummary who = users.findById(me).orElse(null);
+        if (who == null) {
+            return;
+        }
+        TypingView view = new TypingView(conversationId, who);
+        otherParticipants(me, conversationId).stream().filter(other -> !blocks.eitherBlocked(me, other))
+            .forEach(other -> realtime.toUser(other, QUEUE, "conversation.typing", view));
     }
 
     private void requireParticipant(UUID me, UUID conversationId) {

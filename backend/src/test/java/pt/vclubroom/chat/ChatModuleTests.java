@@ -54,6 +54,9 @@ class ChatModuleTests {
     @MockitoBean
     RealtimePublisher realtime;
 
+    @MockitoBean
+    pt.vclubroom.social.api.Presence presence;           // typing indicators (E40-S01)
+
     @Autowired
     ChatService chat;
 

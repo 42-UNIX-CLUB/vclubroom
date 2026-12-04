@@ -5,3 +5,4 @@ export { useConversationsLive, useUnreadMessages } from "./api";
 export { MessagesNavLink } from "./MessagesNavLink";
 export { MessagesPage } from "./MessagesPage";
 export { MessagingSettingsForm } from "./MessagingSettingsForm";
+export { TypingSettingForm } from "./TypingSettingForm";

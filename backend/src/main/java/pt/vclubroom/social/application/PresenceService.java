@@ -134,6 +134,27 @@ public class PresenceService implements Presence {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean showsTyping(UUID userId) {
+        return !"INVISIBLE".equals(myStatus(userId).mode()) && typingShown(userId);
+    }
+
+    /** E40-S01: Settings › Privacy › "Show when I'm typing" (on unless turned off). */
+    @Transactional(readOnly = true)
+    public boolean typingShown(UUID me) {
+        return jdbc.getJdbcTemplate().query("select show_typing from social.settings where user_id = ?",
+            (rs, n) -> rs.getBoolean(1), me).stream().findFirst().orElse(true);
+    }
+
+    @Transactional
+    public boolean showTyping(UUID me, boolean show) {
+        jdbc.getJdbcTemplate().update("""
+            insert into social.settings (user_id, show_typing) values (?, ?)
+            on conflict (user_id) do update set show_typing = excluded.show_typing""", me, show);
+        return show;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Set<UUID> busy(Collection<UUID> userIds) {
         if (userIds.isEmpty()) {
             return Set.of();
