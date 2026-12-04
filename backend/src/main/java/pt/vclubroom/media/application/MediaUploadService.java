@@ -37,9 +37,13 @@ public class MediaUploadService {
         if (!purpose.allows(kind)) {
             throw new BusinessRuleException("MEDIA_KIND_NOT_ALLOWED", kind + " is not allowed for " + purpose);
         }
+        if (!purpose.allowsContentType(contentType)) {
+            throw new BusinessRuleException("MEDIA_KIND_NOT_ALLOWED", contentType + " is not allowed for " + purpose);
+        }
         MediaProperties.Limit limit = properties.limits().get(kind);
-        if (sizeBytes <= 0 || sizeBytes > limit.maxBytes()) {                       // R-12
-            throw new BusinessRuleException("MEDIA_TOO_LARGE", "Maximum size for " + kind + " is " + limit.maxBytes() + " bytes.");
+        long max = purpose.maxBytes(limit.maxBytes());
+        if (sizeBytes <= 0 || sizeBytes > max) {                                     // R-12
+            throw new BusinessRuleException("MEDIA_TOO_LARGE", "Maximum size for " + kind + " is " + max + " bytes.");
         }
         String bucket = purpose.isPublic() ? properties.publicBucket() : properties.privateBucket();
         MediaObject object = MediaObject.pending(actor.userId(), purpose, kind, contentType, sizeBytes, fileName,
@@ -62,7 +66,7 @@ public class MediaUploadService {
             .orElseThrow(() -> new BusinessRuleException("MEDIA_NOT_UPLOADED", "The file was not uploaded."));
         MediaProperties.Limit limit = properties.limits().get(object.kind());
         boolean typeOk = stored.contentType() != null && stored.contentType().equals(object.contentType());
-        if (stored.sizeBytes() > limit.maxBytes() || !typeOk) {
+        if (stored.sizeBytes() > object.purpose().maxBytes(limit.maxBytes()) || !typeOk) {
             storage.delete(object.bucket(), object.storageKey());
             object.markDeleted();
             throw new BusinessRuleException("MEDIA_REJECTED", "The uploaded file does not match the declared type or size.");

@@ -610,6 +610,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/clubs/{clubId}/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["clubEmoji"];
+        put?: never;
+        post: operations["addClubEmoji"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/community/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["communityEmoji"];
+        put?: never;
+        post: operations["addCommunityEmoji"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/emoji/{emojiId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeEmoji"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/status": {
         parameters: {
             query?: never;
@@ -4124,7 +4172,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE";
+            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE" | "EMOJI";
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -4245,6 +4293,33 @@ export interface components {
             picture?: components["schemas"]["MediaView"];
             description?: string;
         };
+        EmojiView: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            clubId?: string;
+            name?: string;
+            url?: string;
+            posterUrl?: string;
+            animated?: boolean;
+            addedBy?: components["schemas"]["UserSummary"];
+            /** Format: date-time */
+            addedAt?: string;
+        };
+        EmojiSet: {
+            emoji?: components["schemas"]["EmojiView"][];
+            canManage?: boolean;
+            /** Format: int32 */
+            max?: number;
+        };
+        NewEmoji: {
+            name?: string;
+            /** Format: uuid */
+            mediaId?: string;
+            /** Format: uuid */
+            posterId?: string;
+            animated?: boolean;
+        };
         PictureRequest: {
             /** Format: uuid */
             mediaId?: string | null;
@@ -4348,7 +4423,7 @@ export interface components {
         RoleRequest: {
             name?: string;
             color?: string;
-            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE")[];
+            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
         };
         ClubRoleView: {
             /** Format: uuid */
@@ -4357,7 +4432,7 @@ export interface components {
             color?: string;
             system?: boolean;
             owner?: boolean;
-            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE")[];
+            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
             /** Format: int64 */
             memberCount?: number;
         };
@@ -4842,7 +4917,7 @@ export interface components {
         };
         PermissionInfo: {
             /** @enum {string} */
-            code?: "CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE";
+            code?: "CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE";
             label?: string;
             description?: string;
         };
@@ -5013,7 +5088,7 @@ export interface components {
             member?: boolean;
             owner?: boolean;
             roles?: components["schemas"]["RoleView"][];
-            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE")[];
+            permissions?: ("CLUB_SETTINGS_MANAGE" | "MEMBER_APPROVE" | "MEMBER_REMOVE" | "ROLE_MANAGE" | "GROUP_MANAGE" | "SPACE_MANAGE" | "SPACE_ACCESS_ALL" | "CONTENT_MODERATE" | "EVENT_MANAGE" | "GOALS_MANAGE" | "EMOJI_MANAGE")[];
             pendingRequest?: components["schemas"]["PendingRequest"];
             pendingInvitation?: components["schemas"]["PendingInvitation"];
         };
@@ -9573,6 +9648,113 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ConversationView"];
                 };
+            };
+        };
+    };
+    clubEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiSet"];
+                };
+            };
+        };
+    };
+    addClubEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clubId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmoji"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiView"];
+                };
+            };
+        };
+    };
+    communityEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiSet"];
+                };
+            };
+        };
+    };
+    addCommunityEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewEmoji"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EmojiView"];
+                };
+            };
+        };
+    };
+    removeEmoji: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                emojiId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

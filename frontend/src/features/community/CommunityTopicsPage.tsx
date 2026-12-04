@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/shared/ui/button";
+import { Link } from "react-router";
+import { Button, buttonVariants } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -18,7 +19,8 @@ export function CommunityTopicsPage() {
   const [login, setLogin] = useState("");
   return (
     <>
-      <PageHeader title="Community" level={2} description="The topics of the feed's Community tab, where everyone can post." />
+      <PageHeader title="Community" level={2} description="The topics of the feed's Community tab, where everyone can post."
+                  actions={<Link to="/admin/community-emoji" className={buttonVariants({ variant: "outline", size: "sm" })}>Community emoji</Link>} />
       <form className="mb-6 flex max-w-2xl flex-wrap items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
