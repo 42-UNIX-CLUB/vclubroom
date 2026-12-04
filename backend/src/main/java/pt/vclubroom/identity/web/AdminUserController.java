@@ -65,6 +65,15 @@ class AdminUserController {
         return created;
     }
 
+    /** U-21: these actions say why, for the audit log. */
+    private static String reason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+        }
+        String r = reason.strip();
+        return r.length() > 300 ? r.substring(0, 300) : r;
+    }
+
     private String login(UUID userId) {
         return users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::login).orElse(null);
     }
@@ -73,10 +82,18 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
+        boolean needsReason = request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
+            || request.platformRole() == pt.vclubroom.identity.api.PlatformRole.USER;           // U-21: disable, remove admin
+        String reason = needsReason ? reason(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status());
         if (request.platformRole() != null || request.status() != null) {
-            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), java.util.Map.of(
-                "role", String.valueOf(updated.role()), "status", String.valueOf(updated.status())));
+            java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+            details.put("role", String.valueOf(updated.role()));
+            details.put("status", String.valueOf(updated.status()));
+            if (reason != null) {
+                details.put("reason", reason);
+            }
+            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
         }
         if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
             updated = accounts.overrideLabel(userId, request.labelOverride());
@@ -118,17 +135,21 @@ class AdminUserController {
     @DeleteMapping("/{userId}/tokens")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
-    void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+    void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                      @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
+        String why = reason(reason);                                                          // U-21
         tokens.revokeAll(userId);
-        audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId, login(userId));
+        audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
 
     /** For a lost phone (E23-S03): never your own. The person is told in the app and by email. */
     @DeleteMapping("/{userId}/two-factor")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
-    void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+    void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                        @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
+        String why = reason(reason);                                                          // U-21
         twoFactor.resetByAdmin(me.actor(), userId);
-        audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId, login(userId));
+        audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
 }

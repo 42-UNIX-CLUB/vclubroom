@@ -45,6 +45,13 @@ class ChatMessageController {
         return chat.send(me.actor(), channelId, request.toCommand());
     }
 
+    /** E40-S01: I'm typing; the client sends this at most every few seconds while I type. */
+    @PostMapping("/api/channels/{channelId}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("channelId") UUID channelId) {
+        chat.typing(me.actor(), channelId);
+    }
+
     @PatchMapping("/api/messages/{messageId}")
     ChatMessageView edit(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
                          @Valid @RequestBody EditMessageRequest request) {

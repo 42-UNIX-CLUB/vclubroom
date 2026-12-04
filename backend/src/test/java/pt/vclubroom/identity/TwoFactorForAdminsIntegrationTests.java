@@ -105,14 +105,14 @@ class TwoFactorForAdminsIntegrationTests {
         setUp(member);
         setUp(admin);
 
-        as(admin, delete("/api/admin/users/{id}/two-factor", admin.id()), "")
+        as(admin, delete("/api/admin/users/{id}/two-factor", admin.id()).param("reason", "Lost phone"), "")
             .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CANNOT_RESET_OWN_TWO_FACTOR"));
-        as(admin, delete("/api/admin/users/{id}/two-factor", member.id()), "").andExpect(status().isNoContent());
+        as(admin, delete("/api/admin/users/{id}/two-factor", member.id()).param("reason", "Lost phone"), "").andExpect(status().isNoContent());
 
         as(member, get("/api/me/two-factor"), "").andExpect(jsonPath("$.enabled").value(false));
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(member, get("/api/notifications"), "")
             .andExpect(jsonPath("$.items[*].type", hasItem("TWO_FACTOR_RESET"))));
-        as(admin, delete("/api/admin/users/{id}/two-factor", member.id()), "")
+        as(admin, delete("/api/admin/users/{id}/two-factor", member.id()).param("reason", "Lost phone"), "")
             .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TWO_FACTOR_NOT_ON"));
     }
 

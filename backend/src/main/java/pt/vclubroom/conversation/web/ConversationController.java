@@ -30,7 +30,11 @@ class ConversationController {
 
     record RenameRequest(String title) { }
 
-    record DirectMessageRequest(String body) { }
+    record PictureRequest(UUID mediaId) { }
+
+    record DescriptionRequest(String description) { }
+
+    record DirectMessageRequest(String body, Long replyToId, List<UUID> mediaIds) { }
 
     record ReadUpTo(Long lastSeenMessageId) { }
 
@@ -63,6 +67,20 @@ class ConversationController {
         return conversations.rename(me.userId(), conversationId, request == null ? null : request.title());
     }
 
+    /** E38-S04: a group's picture (mediaId null removes it). */
+    @PutMapping("/api/conversations/{conversationId}/picture")
+    ConversationView changePicture(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                                   @RequestBody PictureRequest request) {
+        return conversations.changePicture(me.userId(), conversationId, request == null ? null : request.mediaId());
+    }
+
+    /** E38-S04: a group's short description (blank clears it). */
+    @PutMapping("/api/conversations/{conversationId}/description")
+    ConversationView describe(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                              @RequestBody DescriptionRequest request) {
+        return conversations.describe(me.userId(), conversationId, request == null ? null : request.description());
+    }
+
     @PostMapping("/api/conversations/{conversationId}/participants")
     ConversationView addConversationParticipant(@AuthenticationPrincipal AuthenticatedUser me,
                                                 @PathVariable("conversationId") UUID conversationId, @RequestBody AddPersonRequest request) {
@@ -84,17 +102,38 @@ class ConversationController {
         return conversations.messages(me.userId(), conversationId, before);
     }
 
+    /** E40-S01: I'm typing; the client sends this at most every few seconds while I type. */
+    @PostMapping("/api/conversations/{conversationId}/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void typing(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId) {
+        conversations.typing(me.userId(), conversationId);
+    }
+
     @PostMapping("/api/conversations/{conversationId}/messages")
     @ResponseStatus(HttpStatus.CREATED)
     DirectMessageView sendDirectMessage(@AuthenticationPrincipal AuthenticatedUser me,
                                         @PathVariable("conversationId") UUID conversationId, @RequestBody DirectMessageRequest request) {
-        return conversations.send(me.userId(), conversationId, request == null ? null : request.body());
+        return conversations.send(me.userId(), conversationId, request == null ? null : request.body(),
+            request == null ? null : request.replyToId(), request == null ? null : request.mediaIds());
     }
 
     @PatchMapping("/api/conversation-messages/{messageId}")
     DirectMessageView editDirectMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
                                         @RequestBody DirectMessageRequest request) {
         return conversations.edit(me.userId(), messageId, request == null ? null : request.body());
+    }
+
+    /** E38-S01: my reaction with one emoji (any), added or taken back. */
+    @PutMapping("/api/conversation-messages/{messageId}/reactions/{emoji}")
+    DirectMessageView react(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                            @PathVariable("emoji") String emoji) {
+        return conversations.react(me.userId(), messageId, emoji, true);
+    }
+
+    @DeleteMapping("/api/conversation-messages/{messageId}/reactions/{emoji}")
+    DirectMessageView unreact(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                              @PathVariable("emoji") String emoji) {
+        return conversations.react(me.userId(), messageId, emoji, false);
     }
 
     @DeleteMapping("/api/conversation-messages/{messageId}")

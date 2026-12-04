@@ -55,6 +55,12 @@ public class AuditService implements AuditTrail {
     /** Newest first, 50 at a time; each filter only when given. */
     @Transactional(readOnly = true)
     public AuditPage page(String action, UUID actorId, Instant from, Instant to, Instant before) {
+        return page(action, actorId, null, from, to, before);
+    }
+
+    /** U-21: target narrows to entries about one person (or anything else, by its id). */
+    @Transactional(readOnly = true)
+    public AuditPage page(String action, UUID actorId, String target, Instant from, Instant to, Instant before) {
         var params = new MapSqlParameterSource("limit", PAGE);
         StringBuilder where = new StringBuilder(" where true");
         if (action != null && !action.isBlank()) {
@@ -64,6 +70,10 @@ public class AuditService implements AuditTrail {
         if (actorId != null) {
             where.append(" and actor_id = :actor");
             params.addValue("actor", actorId);
+        }
+        if (target != null && !target.isBlank()) {
+            where.append(" and target_id = :target");
+            params.addValue("target", target.strip());
         }
         if (from != null) {
             where.append(" and at >= :from");
@@ -79,6 +89,12 @@ public class AuditService implements AuditTrail {
             (UUID) r.get("actor_id"), (String) r.get("action"), (String) r.get("target_type"), (String) r.get("target_id"),
             (String) r.get("target_label"), details(r.get("details")))).toList();
         return new AuditPage(items, items.size() == PAGE ? items.getLast().at() : null);
+    }
+
+    /** U-21: everyone who has done something in the log, for the admin filter (not only those on the loaded page). */
+    @Transactional(readOnly = true)
+    public List<UUID> actors() {
+        return jdbc.queryForList("select distinct actor_id from audit.entries where actor_id is not null", Map.of(), UUID.class);
     }
 
     /** The action codes seen so far, for the filter. */

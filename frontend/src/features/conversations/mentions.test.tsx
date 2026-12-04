@@ -1,0 +1,20 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+import { MessageText, plainText, withTokens } from "./mentions";
+
+const bob = { id: "11111111-2222-3333-4444-555555555555", login: "bob.s", displayName: "Bob S" };
+
+describe("mentions (E38-S03)", () => {
+  it("shows tokens as @login links, and as text where text is needed", () => {
+    const body = `hey <@${bob.id}>, and <@99999999-2222-3333-4444-555555555555>`;
+    render(<MemoryRouter><MessageText body={body} mentions={[bob]} myId="me" /></MemoryRouter>);
+    expect(screen.getByRole("link", { name: "Profile of Bob S" }).textContent).toBe("@bob.s");
+    expect(screen.getByText("@someone")).toBeTruthy();
+    expect(plainText(body, [bob])).toBe("hey @bob.s, and @someone");
+  });
+
+  it("turns @logins back into tokens, whole words only", () => {
+    expect(withTokens("hi @bob.s! and @bob.sx", [bob])).toBe(`hi <@${bob.id}>! and @bob.sx`);
+  });
+});

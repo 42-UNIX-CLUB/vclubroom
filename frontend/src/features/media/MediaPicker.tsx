@@ -5,7 +5,7 @@ import { type MediaPurpose, uploadMedia } from "./uploadMedia";
 
 /** Client-side copy of the backend's limits (app.media.limits, R-12), to refuse early; the backend checks again. */
 const MAX_BYTES = { image: 10 * 1024 * 1024, audio: 50 * 1024 * 1024, video: 90 * 1024 * 1024 };
-const IMAGE_ONLY: MediaPurpose[] = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER"];
+const IMAGE_ONLY: MediaPurpose[] = ["CLUB_AVATAR", "CLUB_BANNER", "EVENT_COVER", "PROFILE_BANNER", "GROUP_PICTURE"];
 
 interface Item {
   key: string;

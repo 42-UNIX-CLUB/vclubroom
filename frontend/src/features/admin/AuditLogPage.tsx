@@ -7,7 +7,8 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { type AuditEntry, type AuditFilters, useAuditActions, useAuditLog, usePeopleNames } from "./api";
+import { useSearchParams } from "react-router";
+import { type AuditEntry, type AuditFilters, useAuditActions, useAuditActors, useAuditLog, usePeopleNames } from "./api";
 
 /** "CLUB_APPROVED" → "Club approved". */
 function describe(action?: string) {
@@ -35,17 +36,25 @@ function Details({ details }: { details?: Record<string, unknown> }) {
 
 /** Admin › Audit log (E35-S02): what admins did, newest first, with filters. Kept for a year. */
 export function AuditLogPage() {
+  const [params, setParams] = useSearchParams();
+  const person = params.get("person") ?? undefined;                    // U-21: from People › See audit log
   const [filters, setFilters] = useState<AuditFilters>({});
   const { data: actions = [] } = useAuditActions();
-  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog(filters);
+  const { data: actors = [] } = useAuditActors();                       // U-21: every admin, not only those on this page
+  const { data, isPending, fetchNextPage, hasNextPage, isFetchingNextPage } = useAuditLog({ ...filters, target: person });
   const entries = data?.pages.flatMap((p) => p?.items ?? []) ?? [];
-  const { data: names } = usePeopleNames(entries.map((e) => e.actorId ?? "").filter(Boolean));
+  const { data: names } = usePeopleNames([...entries.map((e) => e.actorId ?? ""), ...actors, person ?? ""].filter(Boolean));
   const set = (patch: AuditFilters) => setFilters((f) => ({ ...f, ...patch }));
-  const actors = [...new Set(entries.map((e) => e.actorId ?? "").filter(Boolean))];
 
   return (
     <>
-      <PageHeader title="Audit log" level={2} description="What admins did: who, what, to what and when. Entries are kept for a year." />
+      <PageHeader title={person ? `Audit log · ${names?.get(person) ?? "…"}` : "Audit log"} level={2}
+                  description="What admins did: who, what, to what and when. Entries are kept for a year." />
+      {person && (
+        <p className="mb-3 text-sm">
+          <button type="button" className="underline" onClick={() => { params.delete("person"); setParams(params, { replace: true }); }}>Show everyone</button>
+        </p>
+      )}
       <div role="group" aria-label="Filters" className="mb-4 flex flex-wrap items-end gap-2 text-sm">
         <select aria-label="Action" value={filters.action ?? ""} onChange={(e) => set({ action: e.target.value || undefined })}
                 className="h-8 rounded-md border bg-background px-2">

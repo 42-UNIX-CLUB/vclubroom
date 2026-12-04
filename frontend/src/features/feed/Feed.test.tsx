@@ -70,4 +70,22 @@ describe("ActivitySharingForm (E30-S01)", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/activity-sharing", { body: { shareWithFriends: false } }));
   });
+
+  it("keeps joins to closed clubs private unless turned on, and only while sharing is on (U-20)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { shareWithFriends: true, shareClosedClubJoins: false } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { shareWithFriends: true, shareClosedClubJoins: true } } as never);
+    renderPage(<ActivitySharingForm />);
+    const closed = await screen.findByRole("switch", { name: "Also when I join clubs that need approval or an invite" });
+    await waitFor(() => expect(closed.getAttribute("aria-checked")).toBe("false"));
+    fireEvent.click(closed);
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/activity-sharing", { body: { shareClosedClubJoins: true } }));
+  });
+
+  it("can't share closed-club joins while sharing is off", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { shareWithFriends: false, shareClosedClubJoins: true } } as never);
+    renderPage(<ActivitySharingForm />);
+    const closed = await screen.findByRole("switch", { name: "Also when I join clubs that need approval or an invite" });
+    await waitFor(() => expect(closed.getAttribute("aria-checked")).toBe("false"));
+    expect(closed.hasAttribute("disabled") || closed.getAttribute("aria-disabled") === "true" || closed.hasAttribute("data-disabled")).toBe(true);
+  });
 });
