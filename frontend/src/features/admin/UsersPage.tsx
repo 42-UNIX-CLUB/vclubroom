@@ -17,7 +17,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser } from "./api";
+import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 
 type Confirm = { title: string; description: string; label: string; run: (reason?: string) => Promise<unknown>; withReason?: boolean } | null;
@@ -37,6 +37,8 @@ export function UsersPage() {
   const resetTwoFactor = useResetUserTwoFactor();
   const [creating, setCreating] = useState(false);
   const [resetting, setResetting] = useState<AdminUser | null>(null);
+  const [preparing, setPreparing] = useState<AdminUser | null>(null);
+  const [restoring, setRestoring] = useState<AdminUser | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
 
   function ask(user: AdminUser, change: { platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }, label: string) {
@@ -76,6 +78,9 @@ export function UsersPage() {
                       {user.twoFactorEnabled
                         ? <Badge variant="outline" title="Signs in with an authenticator app too">Second factor</Badge>
                         : user.role === "ADMIN" && <Badge variant="destructive" title="No admin rights until it's set up">No second factor</Badge>}
+                      {user.expectedFortyTwoLogin && (
+                        <Badge variant="outline" title="Their first Login with 42 with this login lands in this account">Waiting for 42: {user.expectedFortyTwoLogin}</Badge>
+                      )}
                       {disabled && <Badge variant="destructive">Disabled</Badge>}
                       {self && <Badge variant="secondary">You</Badge>}
                     </p>
@@ -94,6 +99,12 @@ export function UsersPage() {
                         : <Button variant="outline" size="sm" onClick={() => ask(user, { status: "DISABLED" }, "Disable account")}>Disable</Button>}
                       {user.provider === "LOCAL" && (
                         <Button variant="ghost" size="sm" onClick={() => setResetting(user)}><KeyRoundIcon aria-hidden="true" /> Reset password</Button>
+                      )}
+                      {user.role !== "ADMIN" && (
+                        <Button variant="ghost" size="sm" onClick={() => setRestoring(user)}>Restore access</Button>
+                      )}
+                      {!user.fortyTwoLogin && (
+                        <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
                       <Link to={`/admin/audit?person=${user.id}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>See audit log</Link>
                       <Button variant="ghost" size="sm" onClick={() => setConfirm({
@@ -123,6 +134,8 @@ export function UsersPage() {
       </ul>
       {creating && <CreateAccountDialog onClose={() => setCreating(false)} />}
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
+      {preparing && <PrepareFortyTwoDialog user={preparing} onClose={() => setPreparing(null)} />}
+      {restoring && <RestoreAccessDialog user={restoring} onClose={() => setRestoring(null)} />}
       <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ""} description={confirm?.description ?? ""}
                      confirmLabel={confirm?.label ?? ""} withReason={confirm?.withReason} onConfirm={(reason) => confirm!.run(reason)}
                      onClose={() => setConfirm(null)} />
@@ -153,9 +166,11 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState(() => temporaryPassword());
   const [admin, setAdmin] = useState(false);
+  const [fortyTwo, setFortyTwo] = useState("");
 
   function onCreate() {
-    create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin }, {
+    create.mutate({ username: username.trim(), displayName: displayName.trim(), email: email.trim() || undefined, temporaryPassword: password, admin,
+      ...(fortyTwo.trim() ? { expectedFortyTwoLogin: fortyTwo.trim() } : {}) }, {
       onSuccess: (user) => {
         toast.success(`${user.displayName} can now log in as ${user.login}.`);
         onClose();
@@ -184,12 +199,100 @@ function CreateAccountDialog({ onClose }: { onClose: () => void }) {
           <Input id="new-email" type="email" maxLength={320} value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <PasswordField id="new-password" value={password} onChange={setPassword} />
+        <Field>
+          <FieldLabel htmlFor="new-forty-two">Their 42 login (optional)</FieldLabel>
+          <Input id="new-forty-two" maxLength={32} autoComplete="off" value={fortyTwo} onChange={(e) => setFortyTwo(e.target.value.toLowerCase())} placeholder="jsilva" />
+          <p className="text-xs text-muted-foreground">Their first Login with 42 with this login lands in this account, with everything you set up.</p>
+        </Field>
         <label className="flex items-center gap-3 text-sm">
           <Switch checked={admin} onCheckedChange={setAdmin} aria-label="Admin" /> Admin
         </label>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button disabled={!username.trim() || !displayName.trim() || password.length < 10 || create.isPending} onClick={onCreate}>Create account</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** E37-S06: "Restore access", after support has checked it's really them. */
+function RestoreAccessDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const restore = useRestoreAccess();
+  const [ticket, setTicket] = useState("");
+  const [confirming, setConfirming] = useState<"SIGN_IN_LINK" | "TEMPORARY_PASSWORD" | null>(null);
+  const [temporary, setTemporary] = useState<string | null>(null);
+  function run(method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD") {
+    restore.mutate({ userId: user.id ?? "", method, ticket: ticket.trim() || undefined }, {
+      onSuccess: (r) => {
+        if (r.temporaryPassword) setTemporary(r.temporaryPassword);
+        else { toast.success(`Sign-in link sent to ${r.sentTo}.`); onClose(); }
+      },
+      onError: (e) => toast.error(e.message),
+    });
+  }
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Restore access</DialogTitle>
+          <DialogDescription>Use this only after checking it's really them (see the support macro). The person is told, and it goes in the audit log.</DialogDescription>
+        </DialogHeader>
+        {temporary ? (
+          <div className="space-y-2 text-sm">
+            <p>Temporary password: <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{temporary}</code></p>
+            <p className="text-muted-foreground">Copy it now: it won't be shown again. Share it with them privately, never in a public channel.</p>
+            <DialogFooter><Button onClick={onClose}>Done</Button></DialogFooter>
+          </div>
+        ) : confirming ? (
+          <div className="space-y-3 text-sm">
+            <p>{confirming === "SIGN_IN_LINK"
+              ? `Send a one-time sign-in link to ${user.email}? It works once, for 30 minutes.`
+              : "They'll have to choose a new password right after logging in. Share it with them privately, never in a public channel."}</p>
+            <DialogFooter>
+              <Button variant="ghost" onClick={() => setConfirming(null)}>Back</Button>
+              <Button disabled={restore.isPending} onClick={() => run(confirming)}>{confirming === "SIGN_IN_LINK" ? "Send link" : "Set temporary password"}</Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <Field>
+              <FieldLabel htmlFor="restore-ticket">Ticket (optional)</FieldLabel>
+              <Input id="restore-ticket" placeholder="T-123" value={ticket} onChange={(e) => setTicket(e.target.value)} maxLength={20} />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={!user.email} title={user.email ? undefined : "No email on this account"}
+                      onClick={() => setConfirming("SIGN_IN_LINK")}>Send a sign-in link</Button>
+              <Button variant="outline" onClick={() => setConfirming("TEMPORARY_PASSWORD")}>Set a temporary password</Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** E37-S02: the 42 login an account is prepared for; empty clears it. */
+function PrepareFortyTwoDialog({ user, onClose }: { user: AdminUser; onClose: () => void }) {
+  const expect = useExpectFortyTwoLogin();
+  const [login, setLogin] = useState(user.expectedFortyTwoLogin ?? "");
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Prepare {user.displayName} for 42</DialogTitle>
+          <DialogDescription>Their first Login with 42 with this login lands in this account and links it. Leave it empty to stop waiting.</DialogDescription>
+        </DialogHeader>
+        <Field>
+          <FieldLabel htmlFor="prepare-forty-two">42 login</FieldLabel>
+          <Input id="prepare-forty-two" maxLength={32} autoComplete="off" value={login} onChange={(e) => setLogin(e.target.value.toLowerCase())} />
+        </Field>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button disabled={expect.isPending} onClick={() => expect.mutate({ userId: user.id ?? "", login: login.trim() }, {
+            onSuccess: () => { toast.success(login.trim() ? `Waiting for ${login.trim()} to log in with 42.` : "No longer waiting for a 42 login."); onClose(); },
+            onError: (e) => toast.error(e.message),
+          })}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

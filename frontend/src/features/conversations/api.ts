@@ -1,4 +1,6 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { type Typist, useTypingSignal, useTypists } from "@/shared/realtime/typing";
 import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 import { useTopic } from "@/shared/realtime/RealtimeProvider";
@@ -66,6 +68,7 @@ export function useConversationsLive() {
   const queryClient = useQueryClient();
   useTopic<DirectMessage>("/user/queue/conversations", ({ type, payload }) => {
     const id = payload?.conversationId;
+    if (type === "conversation.typing") return;               // E40-S01: the open conversation shows it (useConversationTyping)
     if (id && type === "conversation.updated") {             // people or name changed (E27-S03): fetch it again
       void queryClient.invalidateQueries({ queryKey: conversationKeys.one(id) });
     } else if (id) {
@@ -82,6 +85,23 @@ export function useConversationsLive() {
     }
     void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
   });
+}
+
+/**
+ * E40-S01: who's typing in this conversation, from my queue; their message ends it. With the signal to send while I
+ * type (at most every 3 s).
+ */
+export function useConversationTyping(id: string, myId: string | undefined) {
+  const typists = useTypists(myId);
+  useTopic<{ conversationId?: string; user?: Typist; author?: Typist }>("/user/queue/conversations", ({ type, payload }) => {
+    if (payload?.conversationId !== id) return;
+    if (type === "conversation.typing") typists.typing(payload.user);
+    else if (type === "message.created") typists.stopped(payload.author?.id);
+  });
+  const signal = useTypingSignal(useCallback(() => {
+    void api.POST("/api/conversations/{conversationId}/typing", { params: { path: { conversationId: id } } }).catch(() => undefined);
+  }, [id]));
+  return { names: typists.names, typed: signal.typed, stop: signal.stop };
 }
 
 /** One person: our direct conversation. Several (E27-S03): a new group, with an optional name. */
@@ -116,9 +136,13 @@ export function useGroupAction(id: string) {
 export function useSendDirectMessage(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: string) => (await api.POST("/api/conversations/{conversationId}/messages", {
-      params: { path: { conversationId: id } }, body: { body },
-    })).data as DirectMessage,
+    // E38-S01: a reply names the message it answers.
+    mutationFn: async (input: string | { body: string; replyToId?: number; mediaIds?: string[] }) => {
+      const message = typeof input === "string" ? { body: input } : input;
+      return (await api.POST("/api/conversations/{conversationId}/messages", {
+        params: { path: { conversationId: id } }, body: message,
+      })).data as DirectMessage;
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) });
       void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
@@ -134,6 +158,24 @@ export function useChangeDirectMessage(id: string) {
       else await api.PATCH("/api/conversation-messages/{messageId}", { params: { path: { messageId } }, body: { body } });
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) }),
+  });
+}
+
+/** E38-S01: my reaction on a message, added or taken back; the message comes back as I see it. */
+export function useReactToDirectMessage(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId, emoji, add }: { messageId: number; emoji: string; add: boolean }) => {
+      const params = { params: { path: { messageId, emoji } } };
+      return (add ? await api.PUT("/api/conversation-messages/{messageId}/reactions/{emoji}", params)
+                  : await api.DELETE("/api/conversation-messages/{messageId}/reactions/{emoji}", params)).data as DirectMessage;
+    },
+    onSuccess: (updated) => {
+      if (!updated) return;
+      queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => data && ({
+        ...data, pages: data.pages.map((page) => page.map((m) => (m.id === updated.id ? updated : m))),
+      }));
+    },
   });
 }
 

@@ -32,6 +32,12 @@ final class IssueText {
 
     static String body(Ticket t, UserSummary reporter, String publicUrl) {
         StringBuilder body = new StringBuilder();
+        if (t.reporterId() == null) {                                   // E37-S06: from the sign-in page
+            body.append("**").append(t.ref()).append("** · ").append(label(t)).append(" · sent from the sign-in page by someone who can't log in")
+                .append("\n\nAnswer by email to `").append(t.contactEmail().replace("`", "'")).append("`: replies here don't reach them. ")
+                .append("Check it's really them before restoring access (the support macro).\n\n");
+            return body.append(verbatim(t.description())).append(TEAM_NOTE).toString();
+        }
         body.append("**").append(t.ref()).append("** · ").append(label(t)).append(" · sent from the app by ")
             .append(reporter == null ? "a deleted account" : "%s (`%s`)".formatted(escape(reporter.displayName()), reporter.login()))
             .append("\n\n");
@@ -85,6 +91,7 @@ final class IssueText {
             case REPORT -> "Report";
             case ACCESSIBILITY -> "Accessibility";
             case PRIVACY -> "Privacy or data request";
+            case CANT_LOG_IN -> "Can't log in";
             case OTHER -> "Other";
         };
     }

@@ -29,6 +29,8 @@ import pt.vclubroom.shared.web.PageResponse;
 @RequestMapping("/api/admin/users")
 class AdminUserController {
 
+    private final pt.vclubroom.identity.application.AccessRestoreService restore;
+
     private final LocalAccountService accounts;
     private final AccessTokenService tokens;
     private final TwoFactorService twoFactor;
@@ -37,7 +39,9 @@ class AdminUserController {
     private final pt.vclubroom.identity.api.UserDirectory users;
 
     AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor,
-                        pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users) {
+                        pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users,
+                        pt.vclubroom.identity.application.AccessRestoreService restore) {
+        this.restore = restore;
         this.audit = audit;
         this.users = users;
         this.accounts = accounts;
@@ -82,14 +86,35 @@ class AdminUserController {
             || request.platformRole() == pt.vclubroom.identity.api.PlatformRole.USER;           // U-21: disable, remove admin
         String reason = needsReason ? reason(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status());
-        java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
-        details.put("role", String.valueOf(updated.role()));
-        details.put("status", String.valueOf(updated.status()));
-        if (reason != null) {
-            details.put("reason", reason);
+        if (request.platformRole() != null || request.status() != null) {
+            java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+            details.put("role", String.valueOf(updated.role()));
+            details.put("status", String.valueOf(updated.status()));
+            if (reason != null) {
+                details.put("reason", reason);
+            }
+            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
         }
-        audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
+        if (request.expectedFortyTwoLogin() != null) {                                       // E37-S02
+            updated = accounts.expectFortyTwoLogin(userId, request.expectedFortyTwoLogin());
+            audit.record(me.userId(), updated.expectedFortyTwoLogin() == null ? "USER_42_EXPECTATION_CLEARED" : "USER_42_EXPECTED",
+                "USER", userId.toString(), updated.login(), java.util.Map.of("fortyTwoLogin", String.valueOf(updated.expectedFortyTwoLogin())));
+        }
         return updated;
+    }
+
+    record RestoreRequest(String method, String ticket) { }
+
+    /** E37-S06: restore someone's access after checking it's them; never an admin's. */
+    @PostMapping("/{userId}/restore-access")
+    @org.springframework.transaction.annotation.Transactional
+    pt.vclubroom.identity.application.AccessRestoreService.Restored restoreAccess(@AuthenticationPrincipal AuthenticatedUser me,
+                                                                                @PathVariable("userId") UUID userId,
+                                                                                @RequestBody RestoreRequest request) {
+        var restored = restore.restore(userId, request.method());
+        audit.record(me.userId(), "ACCESS_RESTORED", "USER", userId.toString(), null, java.util.Map.of(
+            "method", restored.method(), "ticket", request.ticket() == null || request.ticket().isBlank() ? "-" : request.ticket().strip()));
+        return restored;
     }
 
     @PostMapping("/{userId}/password")

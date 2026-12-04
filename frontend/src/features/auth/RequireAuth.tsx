@@ -2,6 +2,8 @@ import { type ReactNode, useState } from "react";
 import { Navigate, useLocation } from "react-router";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { AdminSetupGate } from "./AdminSetupGate";
+import { WelcomeDialog } from "./WelcomeDialog";
+import { ChooseNewPasswordGate } from "./ChooseNewPasswordGate";
 import { useMe } from "./useMe";
 
 /**
@@ -23,6 +25,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
     const returnTo = encodeURIComponent(location.pathname + location.search);
     return <Navigate to={`/login?returnTo=${returnTo}`} replace />;
   }
+  if (me.passwordChangeRequired) return <ChooseNewPasswordGate me={me} />;          // E37-S06
   if (setupOpen) return <AdminSetupGate onDone={() => { setSetupDone(true); setSetupOpen(false); }} />;
-  return <>{children}</>;
+  return <>{children}{me.welcomePending && <WelcomeDialog me={me} />}</>;
 }

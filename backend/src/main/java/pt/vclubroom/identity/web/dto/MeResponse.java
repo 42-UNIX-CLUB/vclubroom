@@ -7,5 +7,6 @@ import java.util.UUID;
  * has no administrator rights until they set one up (E23-S03); the app shows them only the setup.
  */
 public record MeResponse(UUID id, String login, String displayName, String email,
-                         String avatarUrl, String provider, boolean admin, boolean twoFactorSetupRequired) {
+                         String avatarUrl, String provider, boolean admin, boolean twoFactorSetupRequired,
+                         boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired) {
 }

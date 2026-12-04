@@ -52,6 +52,48 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccessRestored e) {
+        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time sign-in link" : "a temporary password";
+        if (e.token() != null) {
+            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom sign-in link",
+                "An admin sent you this link to get back into your account. It works once, for 30 minutes.",
+                "/api/public/sign-in-link?token=" + e.token(), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
+                Set.of(e.userId()));
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
+            "An admin helped you get back into your account using " + method + ". If you didn't ask for this, reply to this email or contact support right away.",
+            "/settings/security", Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** E37-S03: the reset link, by email only; never shown in the app. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.PasswordResetRequested e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.PASSWORD_RESET_LINK, "Reset your Virtual Clubroom password",
+            "Someone asked to reset the password of your account. If it was you, open the link within 30 minutes. "
+                + "If it wasn't, you can ignore this email: your password stays as it is.",
+            "/reset-password?token=" + e.token(), Map.of(), "PASSWORD_RESET_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** E37-S01: any change to how someone signs in, so a stranger's change never goes unnoticed. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.SignInMethodChanged e) {
+        String what = switch (e.change()) {
+            case "FORTY_TWO_LINKED" -> "42 was linked to your account" + (e.ftLogin() == null ? "" : " (" + e.ftLogin() + ")");
+            case "FORTY_TWO_UNLINKED" -> "42 was unlinked from your account";
+            case "PASSWORD_SET" -> "A password was added to your account";
+            case "PASSWORD_REMOVED" -> "The password was removed from your account";
+            default -> "Your password was changed";
+        };
+        dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
+            "This happened on " + day.format(e.at()) + ". If it wasn't you, contact support now.",
+            "/settings/security", Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
     @ApplicationModuleListener
     void on(TwoFactorLockedOutRepeatedly e) {

@@ -358,4 +358,130 @@ class ConversationIntegrationTests {
             .andExpect(jsonPath("$[?(@.targetId == '" + bad + "')].clubId", org.hamcrest.Matchers.contains((Object) null)))
             .andExpect(jsonPath("$[*].excerpt", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("nothing to see"))));
     }
+
+    /** E40-S01: typing reaches the others, at most every two seconds, and never from someone Invisible or with it off. */
+    @Test
+    void typingReachesTheOthersUnlessInvisibleOrTurnedOff() throws Exception {
+        User ada = person("Ada Typist");
+        User bob = person("Bob Reader");
+        User eve = person("Eve Outsider");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+
+        as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
+        as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());     // within 2 s: dropped
+        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+        verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+        as(eve, post("/api/conversations/{id}/typing", id)).andExpect(status().isNotFound());
+
+        as(bob, get("/api/me/typing")).andExpect(jsonPath("$.show").value(true));                // on by default
+        as(bob, put("/api/me/typing"), "{\"show\":false}").andExpect(jsonPath("$.show").value(false));
+        as(bob, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
+        as(ada, put("/api/me/status"), "{\"mode\":\"INVISIBLE\"}").andExpect(status().isOk());
+        Thread.sleep(2_100);                                                                       // past the throttle
+        as(ada, post("/api/conversations/{id}/typing", id)).andExpect(status().isNoContent());
+        verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+        verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
+    }
+
+    /** E38-S01: replies quote what they answer; reactions with any emoji, live, without people across a block. */
+    @Test
+    void repliesAndReactionsInAGroup() throws Exception {
+        User ada = person("Ada Group");
+        User bob = person("Bob Group");
+        User cy = person("Cy Group");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        String id = group(ada, "Plans", bob, cy);
+        long question = say(ada, id, "Pizza tonight?");
+
+        as(bob, post("/api/conversations/{id}/messages", id), "{\"body\":\"Yes!\",\"replyToId\":" + question + "}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.replyTo.id").value(question))
+            .andExpect(jsonPath("$.replyTo.body").value("Pizza tonight?"))
+            .andExpect(jsonPath("$.replyTo.author.id").value(ada.id().toString()));
+        String other = conversation(ada, bob);
+        long elsewhere = say(ada, other, "psst");
+        as(bob, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"replyToId\":" + elsewhere + "}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));
+
+        as(bob, put("/api/conversation-messages/{m}/reactions/{e}", question, "🍕")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reactionCounts['🍕']").value(1)).andExpect(jsonPath("$.myReactions[0]").value("🍕"));
+        as(cy, put("/api/conversation-messages/{m}/reactions/{e}", question, "🍕")).andExpect(jsonPath("$.reactionCounts['🍕']").value(2));
+        verify(realtime, org.mockito.Mockito.atLeastOnce()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("message.updated"), any());
+        as(cy, put("/api/conversation-messages/{m}/reactions/{e}", question, "not an emoji"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REACTION_INVALID"));
+
+        as(ada, put("/api/me/blocks/{id}", cy.id())).andExpect(status().isNoContent());           // Cy's reaction hides for Ada
+        String page = as(ada, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<List<Integer>>read(page, "$[?(@.id == " + question + ")].reactionCounts['🍕']")).containsExactly(1);
+        as(bob, delete("/api/conversation-messages/{m}/reactions/{e}", question, "🍕")).andExpect(jsonPath("$.myReactions").isEmpty());
+
+        as(ada, delete("/api/conversation-messages/{m}", question)).andExpect(status().isNoContent());   // the quote says so
+        String after = as(bob, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<List<Boolean>>read(after, "$[?(@.body == 'Yes!')].replyTo.deleted")).containsExactly(true);
+    }
+
+    @Autowired
+    pt.vclubroom.media.persistence.MediaObjectRepository mediaObjects;
+
+    private UUID readyPhoto(UUID owner) {
+        var photo = pt.vclubroom.media.domain.MediaObject.pending(owner, pt.vclubroom.media.api.MediaPurpose.CHAT_ATTACHMENT,
+            pt.vclubroom.media.api.MediaKind.IMAGE, "image/png", 1000, "photo.png", "media-private", Instant.now());
+        photo.markReady(1000, "image/png");
+        return mediaObjects.save(photo).id();
+    }
+
+    /** E38-S02: attachments with chat's upload; a message needs text or an attachment; up to 10. */
+    @Test
+    void picturesTravelWithTheirMessage() throws Exception {
+        User ada = person("Ada Photos");
+        User bob = person("Bob Photos");
+        befriend(ada, bob);
+        String id = conversation(ada, bob);
+        UUID photo = readyPhoto(ada.id());
+
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"\",\"mediaIds\":[\"" + photo + "\"]}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.media[0].id").value(photo.toString()))
+            .andExpect(jsonPath("$.media[0].url").isNotEmpty());
+        as(bob, get("/api/conversations/{id}/messages", id)).andExpect(jsonPath("$[0].media[0].id").value(photo.toString()));
+
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"  \"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MESSAGE_BODY_INVALID"));
+        UUID bobs = readyPhoto(bob.id());                                                   // someone else's upload
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"mediaIds\":[\"" + bobs + "\"]}")
+            .andExpect(status().is4xxClientError());
+        StringBuilder many = new StringBuilder();
+        for (int n = 0; n < 11; n++) {
+            many.append(n == 0 ? "" : ",").append('"').append(UUID.randomUUID()).append('"');
+        }
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"mediaIds\":[" + many + "]}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TOO_MANY_ATTACHMENTS"));
+    }
+
+    /** E38-S03: mentions are tokens of people in the group; the views name them; only they get a mention notification. */
+    @Test
+    void mentionsInAGroupNotifyOnlyThePeopleMentioned() throws Exception {
+        User ada = person("Ada Mention");
+        User bob = person("Bob Mention");
+        User cy = person("Cy Mention");
+        User eve = person("Eve Outside");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        String id = group(ada, "Crew", bob, cy);
+
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"hey <@" + bob.id() + "> look\"}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.body").value("hey <@" + bob.id() + "> look"))
+            .andExpect(jsonPath("$.mentions[0].id").value(bob.id().toString()))
+            .andExpect(jsonPath("$.mentions[0].login").value(bob.login()));
+        as(ada, post("/api/conversations/{id}/messages", id), "{\"body\":\"and <@" + eve.id() + ">\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MENTION_NOT_IN_CONVERSATION"));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> as(bob, get("/api/notifications"))
+            .andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(1)))
+            .andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')].title").value(org.hamcrest.Matchers.hasItem("Ada Mention mentioned you in Crew"))));
+        as(cy, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(0)));
+    }
 }

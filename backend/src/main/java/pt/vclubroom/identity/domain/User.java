@@ -26,6 +26,18 @@ public class User {
     @Column(name = "ft_id")
     private Long ftId;
 
+    @Column(name = "ft_login")
+    private String ftLogin;                                      // E37-S01: the linked 42 login
+
+    @Column(name = "expected_ft_login")
+    private String expectedFtLogin;                              // E37-S02: prepared by an admin for this 42 login
+
+    @Column(name = "welcome_pending", nullable = false)
+    private boolean welcomePending;                              // E37-S02: the one-time welcome after that first login
+
+    @Column(name = "password_must_change", nullable = false)
+    private boolean passwordMustChange;                          // E37-S06: logged in with a temporary password
+
     @Column(nullable = false)
     private String login;
 
@@ -87,6 +99,7 @@ public class User {
         u.id = UUID.randomUUID();
         u.provider = AuthProvider.FORTY_TWO;
         u.ftId = p.ftId();
+        u.ftLogin = p.login();
         u.login = p.login();
         u.platformRole = bootstrapAdmin ? PlatformRole.ADMIN : PlatformRole.USER;
         u.status = UserStatus.ACTIVE;
@@ -112,6 +125,7 @@ public class User {
     }
 
     public void syncFromFortyTwo(FortyTwoProfile p, Instant now) {
+        this.ftLogin = p.login();
         this.email = p.email();
         this.displayName = p.displayName();
         this.avatarUrl = p.avatarUrl();
@@ -150,11 +164,70 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
-    public void changePasswordHash(String newHash, Instant now) {
-        if (provider != AuthProvider.LOCAL) {
-            throw new IllegalStateException("Only local accounts have passwords");
+    /** E37-S01: links this account to a 42 account; its snapshot comes along. The login stays the account's own. */
+    public void linkFortyTwo(FortyTwoProfile p, Instant now) {
+        this.ftId = p.ftId();
+        syncFromFortyTwo(p, now);
+    }
+
+    /** E37-S01: drops the 42 link; never the last way to sign in. */
+    public void unlinkFortyTwo(Instant now) {
+        if (passwordHash == null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("LAST_SIGN_IN_METHOD", "Add a password first, so you can still log in.");
         }
+        this.ftId = null;
+        this.ftLogin = null;
+        this.ftActive = null;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S01: removes the password; never the last way to sign in. */
+    public void removePassword(Instant now) {
+        if (ftId == null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("LAST_SIGN_IN_METHOD", "Link 42 first, so you can still log in.");
+        }
+        this.passwordHash = null;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */
+    public void expectFortyTwoLogin(String login, Instant now) {
+        if (login != null && ftId != null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("FORTY_TWO_ALREADY_LINKED", "This account is already linked to 42.");
+        }
+        this.expectedFtLogin = login;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S02: the first Login with 42 with the expected login: linked, and a welcome to show once. */
+    public void linkPrepared(FortyTwoProfile p, Instant now) {
+        linkFortyTwo(p, now);
+        this.expectedFtLogin = null;
+        this.welcomePending = true;
+    }
+
+    public void welcomeSeen() { this.welcomePending = false; }
+
+    /** E37-S06: a temporary password from an admin; the person picks their own right after logging in. */
+    public void temporaryPassword(String hash, Instant now) {
+        changePasswordHash(hash, now);
+        this.passwordMustChange = true;
+    }
+
+    public boolean passwordMustChange() { return passwordMustChange; }
+
+    public String expectedFtLogin() { return expectedFtLogin; }
+
+    public boolean welcomePending() { return welcomePending; }
+
+    public boolean fortyTwoLinked() { return ftId != null; }
+
+    public String ftLogin() { return ftLogin; }
+
+    /** Any account may have a password (E37-S01); 42 accounts used to have none. */
+    public void changePasswordHash(String newHash, Instant now) {
         this.passwordHash = newHash;
+        this.passwordMustChange = false;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 

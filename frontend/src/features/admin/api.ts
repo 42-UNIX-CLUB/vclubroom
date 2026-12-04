@@ -133,6 +133,26 @@ export function useCreateUser() {
   });
 }
 
+export type Restored = { method?: string; sentTo?: string; temporaryPassword?: string };
+
+/** E37-S06: restore someone's access (never an admin's): a sign-in link by email, or a temporary password. */
+export function useRestoreAccess() {
+  return useMutation({
+    mutationFn: async ({ userId, method, ticket }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string }) =>
+      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket } })).data as Restored,
+  });
+}
+
+/** E37-S02: the 42 login an account waits for; "" clears it. */
+export function useExpectFortyTwoLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, login }: { userId: string; login: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { expectedFortyTwoLogin: login } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 /** Role and/or status; the server ends that person's sessions (BR-24). */
 export function useUpdateUser() {
   const queryClient = useQueryClient();

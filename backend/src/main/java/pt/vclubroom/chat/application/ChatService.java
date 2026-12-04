@@ -33,10 +33,17 @@ public class ChatService {
     private final RealtimePublisher realtime;
     private final Clock clock;
     private final pt.vclubroom.club.api.ClubCatalog clubs;
+    private final pt.vclubroom.social.api.Presence presence;
+    private final pt.vclubroom.identity.api.UserDirectory users;
+    private final pt.vclubroom.shared.realtime.TypingThrottle typing;
 
     ChatService(ChatMessageRepository messages, SpaceAccessPolicy spaceAccess, MediaCatalog mediaCatalog,
-                ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock, pt.vclubroom.club.api.ClubCatalog clubs) {
+                ChatMessageAssembler assembler, RealtimePublisher realtime, Clock clock, pt.vclubroom.club.api.ClubCatalog clubs,
+                pt.vclubroom.social.api.Presence presence, pt.vclubroom.identity.api.UserDirectory users) {
         this.clubs = clubs;
+        this.presence = presence;
+        this.users = users;
+        this.typing = new pt.vclubroom.shared.realtime.TypingThrottle(clock);
         this.messages = messages;
         this.spaceAccess = spaceAccess;
         this.mediaCatalog = mediaCatalog;
@@ -64,6 +71,22 @@ public class ChatService {
         ChatMessageView view = assembler.toView(message);
         realtime.toTopic(topic(channelId), "message.created", view);
         return view;
+    }
+
+    /** E40-S01: who's typing in a chat channel, for its followers. The author's own message ends it on their screens. */
+    public record TypingView(UUID channelId, pt.vclubroom.identity.api.UserSummary user) { }
+
+    /**
+     * E40-S01: I'm typing in this channel. Pushed to its followers unless I'm Invisible or turned it off, at most every
+     * two seconds; only where I may write, and only in the current era.
+     */
+    @Transactional(readOnly = true)
+    public void typing(Actor actor, UUID channelId) {
+        spaceAccess.forChannel(channelId, actor).requireType(ChannelType.CHAT).requireWrite();
+        if (!typing.allow(actor.userId(), channelId) || !presence.showsTyping(actor.userId())) {
+            return;
+        }
+        users.findById(actor.userId()).ifPresent(me -> realtime.toTopic(topic(channelId), "typing", new TypingView(channelId, me)));
     }
 
     /**

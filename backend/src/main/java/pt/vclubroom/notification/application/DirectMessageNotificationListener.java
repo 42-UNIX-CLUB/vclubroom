@@ -53,6 +53,13 @@ class DirectMessageNotificationListener {
             if (read.lastReadAt() != null && read.lastReadAt().isAfter(now.minus(READING))) {
                 continue;                                               // reading it right now
             }
+            if (e.mentionedIds().contains(recipient)) {             // E38-S03: its own type, so it can be muted on its own
+                dispatcher.dispatch(new NotificationDraft(NotificationType.DIRECT_MESSAGE_MENTION,
+                    sender + " mentioned you in " + (e.groupTitle() != null ? e.groupTitle() : "a group conversation"),
+                    "Open the conversation to read it.", "/messages/" + e.conversationId(),
+                    Map.of("conversationId", e.conversationId().toString()),
+                    "DIRECT_MESSAGE_MENTION:" + e.messageId()), Set.of(recipient), e.authorId());
+            }
             long position = read.lastReadMessageId() == null ? 0 : read.lastReadMessageId();
             dispatcher.dispatch(new NotificationDraft(NotificationType.NEW_DIRECT_MESSAGE, title,
                 "Open the conversation to read it.", "/messages/" + e.conversationId(),
