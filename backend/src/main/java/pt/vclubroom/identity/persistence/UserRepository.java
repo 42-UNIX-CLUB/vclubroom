@@ -29,8 +29,26 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByLoginIgnoreCase(String login);
 
+    /** U-15: by Clubroom name. */
+    @Query("select u from User u where lower(u.handle) = lower(:handle)")
+    Optional<User> findByHandle(@Param("handle") String handle);
+
+    /** U-15: someone else already goes by this name, or signs in with it. */
+    @Query("select count(u) > 0 from User u where (lower(u.handle) = lower(:name) or lower(u.login) = lower(:name)) and u.id <> :self")
+    boolean existsOtherWithHandleOrLogin(@Param("name") String name, @Param("self") UUID self);
+
+    /** U-15: someone else's 42 login (hidden or not): never anyone's Clubroom name. */
+    @Query("select count(u) > 0 from User u where lower(u.ftLogin) = lower(:name) and u.id <> :self")
+    boolean existsOtherWithFtLogin(@Param("name") String name, @Param("self") UUID self);
+
+    @Query("select u from User u where u.ftLogin is not null")
+    List<User> findLinked();
+
+    @Query("select u from User u where u.ftLogin is not null and lower(u.handle) = lower(u.ftLogin)")
+    List<User> findLinkedWithHandleEqualToFtLogin();
+
     /** Accounts that can log in with a password (E37-S01: 42 accounts too, once they set one). */
-    @Query("select u from User u where lower(u.login) = lower(:login) and u.passwordHash is not null")
+    @Query("select u from User u where (lower(u.login) = lower(:login) or lower(u.handle) = lower(:login)) and u.passwordHash is not null")
     Optional<User> findLocalByLogin(@Param("login") String login);
 
     List<User> findByIdIn(Collection<UUID> ids);
@@ -41,15 +59,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("""
            select u from User u
            where u.status = pt.vclubroom.identity.domain.UserStatus.ACTIVE
-             and (lower(u.login) like lower(concat(:q, '%')) or lower(u.displayName) like lower(concat('%', :q, '%')))
-           order by u.login
+             and (lower(u.handle) like lower(concat(:q, '%')) or lower(u.displayName) like lower(concat('%', :q, '%'))
+                  or (lower(u.ftLogin) like lower(concat(:q, '%'))
+                      and (u.ftLoginOverride = 'SHOWN' or (u.ftLoginOverride is null and (:shown = true or u.showFtLogin = true)))))
+           order by u.handle
            """)
-    List<User> search(@Param("q") String query, Limit limit);
+    List<User> search(@Param("q") String query, @Param("shown") boolean platformShows, Limit limit);
 
     /** The admin list: every account, whatever its status; an empty query lists them all. Email too (E34-S06). */
     @Query("""
            select u from User u
-           where :q = '' or lower(u.login) like lower(concat(:q, '%')) or lower(u.displayName) like lower(concat('%', :q, '%'))
+           where :q = '' or lower(u.login) like lower(concat(:q, '%')) or lower(u.handle) like lower(concat(:q, '%'))
+              or lower(u.displayName) like lower(concat('%', :q, '%'))
               or lower(u.email) like lower(concat('%', :q, '%'))
            """)
     Page<User> searchAll(@Param("q") String query, Pageable pageable);

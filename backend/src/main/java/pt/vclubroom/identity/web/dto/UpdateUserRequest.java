@@ -4,5 +4,6 @@ import pt.vclubroom.identity.api.PlatformRole;
 import pt.vclubroom.identity.domain.UserStatus;
 
 /** Any of them; what is left out stays as it is. expectedFortyTwoLogin: "" clears it (E37-S02). */
-public record UpdateUserRequest(PlatformRole platformRole, UserStatus status, String expectedFortyTwoLogin, String labelOverride) {
+public record UpdateUserRequest(PlatformRole platformRole, UserStatus status, String expectedFortyTwoLogin, String labelOverride,
+                                String fortyTwoLoginVisibility) {
 }

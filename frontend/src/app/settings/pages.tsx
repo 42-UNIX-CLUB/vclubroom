@@ -8,7 +8,7 @@ import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/develope
 import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
-import { BioForm, BlockedPeople, ProfileLookForm } from "@/features/profiles";
+import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLookForm } from "@/features/profiles";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { BadgeSettings } from "@/features/goals";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
@@ -30,6 +30,7 @@ export function ProfileSettings() {
       <PageHeader title="Profile" description="What people see on your profile page." />
       {me?.login && (
         <div className="space-y-8">
+          <ClubroomNameForm />
           <BioForm login={me.login} />
           {me.id && <ProfileLookForm userId={me.id} />}
           {me.id && <BadgeSettings userId={me.id} />}

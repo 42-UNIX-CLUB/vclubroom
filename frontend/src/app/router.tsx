@@ -124,6 +124,7 @@ export const routes: RouteObject[] = [
                   { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
                   { path: "health", lazy: () => import("@/features/admin").then((m) => ({ Component: m.HealthPage })) },
                   { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
+                  { path: "settings", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PlatformSettingsPage })) },
                 ],
               },
             ],

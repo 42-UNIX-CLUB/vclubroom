@@ -64,7 +64,7 @@ export function ProfilePage() {
           <h1 className="text-2xl font-semibold">{name}<AccountLabel label={person.label} className="ml-2" /></h1>
           {person.active && <CustomStatus presence={presence} className="block" />}
           <p className="text-sm text-muted-foreground">
-            @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
+            @{person.login}{person.fortyTwoLogin ? ` · 42: ${person.fortyTwoLogin}` : ""}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
           {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>

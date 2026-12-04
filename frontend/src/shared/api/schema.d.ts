@@ -4,6 +4,54 @@
  */
 
 export interface paths {
+    "/api/me/clubroom-name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["myClubroomName"];
+        put: operations["changeClubroomName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/clubroom-name/forty-two-login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["showFortyTwoLogin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/forty-two-logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["fortyTwoLoginsSetting"];
+        put: operations["switchFortyTwoLogins"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/posts/{postId}/reactions/{code}": {
         parameters: {
             query?: never;
@@ -3978,6 +4026,7 @@ export interface components {
             editedAt?: string;
         };
         UserSummary: {
+            fortyTwoLogin?: string;
             /** @enum {string} */
             label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
@@ -4397,6 +4446,9 @@ export interface components {
             admin?: boolean;
         };
         AdminUserView: {
+            handle?: string;
+            /** @enum {string} */
+            fortyTwoLoginVisibility?: "SHOWN" | "HIDDEN";
             /** @enum {string} */
             label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             labelOverride?: string;
@@ -4489,6 +4541,7 @@ export interface components {
             position?: number;
         };
         UpdateUserRequest: {
+            fortyTwoLoginVisibility?: string;
             labelOverride?: string;
             expectedFortyTwoLogin?: string;
             /** @enum {string} */
@@ -4512,6 +4565,7 @@ export interface components {
             shared?: boolean;
         };
         UserProfile: {
+            fortyTwoLogin?: string;
             /** @enum {string} */
             label?: "STAFF" | "ALUMNI" | "GUEST" | "PARTNER";
             /** Format: uuid */
@@ -5051,6 +5105,118 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    myClubroomName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    changeClubroomName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { handle?: string };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    showFortyTwoLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { show?: boolean };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { handle?: string; changeableFrom?: string; fortyTwoLogin?: string; showFortyTwoLogin?: boolean; platformMode?: string; lockedBy?: string };
+                };
+            };
+        };
+    };
+    fortyTwoLoginsSetting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { mode?: string; toRename?: number };
+                };
+            };
+        };
+    };
+    switchFortyTwoLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": { mode?: string; reason?: string };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { mode?: string; affected?: number };
+                };
+            };
+        };
+    };
     cantLogIn: {
         parameters: {
             query?: never;

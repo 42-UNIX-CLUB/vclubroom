@@ -15,6 +15,7 @@ const SECTIONS: { path: string; label: string; also?: string[] }[] = [
   { path: "community", label: "Community" },
   { path: "health", label: "Health" },
   { path: "audit", label: "Audit log" },
+  { path: "settings", label: "Settings" },
 ];
 
 /** The Clubs section's own tabs: what waits for a decision, then every club. */
