@@ -224,6 +224,35 @@ public class ConversationService {
         return view(me, conversationId);
     }
 
+    static final int MAX_DESCRIPTION = 200;
+
+    /** E38-S04: anyone in a group sets or removes its picture (an image uploaded for it); a line says so. */
+    @Transactional
+    public ConversationView changePicture(UUID me, UUID conversationId, UUID mediaId) {
+        requireGroup(me, conversationId);
+        if (mediaId != null) {
+            media.attach(List.of(mediaId), me, pt.vclubroom.media.api.MediaPurpose.GROUP_PICTURE);
+        }
+        jdbc.update("update conversation.conversations set picture_id = ? where id = ?", mediaId, conversationId);
+        systemLine(me, conversationId, name(me) + (mediaId == null ? " removed the picture" : " changed the picture"));
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
+    /** E38-S04: anyone in a group sets or clears its short description; a line says so. */
+    @Transactional
+    public ConversationView describe(UUID me, UUID conversationId, String description) {
+        requireGroup(me, conversationId);
+        String text = description == null || description.isBlank() ? null : description.strip();
+        if (text != null && text.length() > MAX_DESCRIPTION) {
+            throw new InvalidRequestException("CONVERSATION_DESCRIPTION_INVALID", "A description has at most " + MAX_DESCRIPTION + " characters.");
+        }
+        jdbc.update("update conversation.conversations set description = ? where id = ?", text, conversationId);
+        systemLine(me, conversationId, name(me) + (text == null ? " removed the description" : " changed the description"));
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
     private Map<String, Object> requireGroup(UUID me, UUID conversationId) {
         requireParticipant(me, conversationId);
         Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ?", conversationId);
@@ -423,7 +452,8 @@ public class ConversationService {
         return new ConversationView(conversationId, (String) c.get("kind"), (String) c.get("title"),
             others.stream().map(people::get).filter(java.util.Objects::nonNull).toList(), last,
             unread == null ? 0 : unread, lastRead, canWrite((String) c.get("kind"), me, others), lastAt == null ? null : lastAt.toInstant(),
-            (UUID) c.get("created_by"));
+            (UUID) c.get("created_by"), c.get("picture_id") == null ? null : media.resolve(List.of((UUID) c.get("picture_id"))).get((UUID) c.get("picture_id")),
+            (String) c.get("description"));
     }
 
     /**

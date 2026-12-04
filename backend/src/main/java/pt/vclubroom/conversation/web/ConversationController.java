@@ -30,6 +30,10 @@ class ConversationController {
 
     record RenameRequest(String title) { }
 
+    record PictureRequest(UUID mediaId) { }
+
+    record DescriptionRequest(String description) { }
+
     record DirectMessageRequest(String body, Long replyToId, List<UUID> mediaIds) { }
 
     record ReadUpTo(Long lastSeenMessageId) { }
@@ -61,6 +65,20 @@ class ConversationController {
     ConversationView renameConversation(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
                                         @RequestBody RenameRequest request) {
         return conversations.rename(me.userId(), conversationId, request == null ? null : request.title());
+    }
+
+    /** E38-S04: a group's picture (mediaId null removes it). */
+    @PutMapping("/api/conversations/{conversationId}/picture")
+    ConversationView changePicture(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                                   @RequestBody PictureRequest request) {
+        return conversations.changePicture(me.userId(), conversationId, request == null ? null : request.mediaId());
+    }
+
+    /** E38-S04: a group's short description (blank clears it). */
+    @PutMapping("/api/conversations/{conversationId}/description")
+    ConversationView describe(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("conversationId") UUID conversationId,
+                              @RequestBody DescriptionRequest request) {
+        return conversations.describe(me.userId(), conversationId, request == null ? null : request.description());
     }
 
     @PostMapping("/api/conversations/{conversationId}/participants")

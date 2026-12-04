@@ -484,4 +484,36 @@ class ConversationIntegrationTests {
             .andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')].title").value(org.hamcrest.Matchers.hasItem("Ada Mention mentioned you in Crew"))));
         as(cy, get("/api/notifications")).andExpect(jsonPath("$.items[?(@.type == 'DIRECT_MESSAGE_MENTION')]", hasSize(0)));
     }
+
+    /** E38-S04: anyone in a group sets its picture (private) and description; each change is a line; not in 1:1. */
+    @Test
+    void anyoneInAGroupGivesItAPictureAndADescription() throws Exception {
+        User ada = person("Ada Look");
+        User bob = person("Bob Look");
+        User cy = person("Cy Look");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        String id = group(ada, "Hikers", bob, cy);
+        var picture = pt.vclubroom.media.domain.MediaObject.pending(bob.id(), pt.vclubroom.media.api.MediaPurpose.GROUP_PICTURE,
+            pt.vclubroom.media.api.MediaKind.IMAGE, "image/png", 1000, "trail.png", "media-private", Instant.now());
+        picture.markReady(1000, "image/png");
+        UUID pictureId = mediaObjects.save(picture).id();
+
+        as(bob, put("/api/conversations/{id}/picture", id), "{\"mediaId\":\"" + pictureId + "\"}")
+            .andExpect(status().isOk()).andExpect(jsonPath("$.picture.id").value(pictureId.toString()));
+        as(cy, put("/api/conversations/{id}/description", id), "{\"description\":\"Sunday walks\"}")
+            .andExpect(jsonPath("$.description").value("Sunday walks"));
+        as(ada, get("/api/conversations/{id}", id))
+            .andExpect(jsonPath("$.picture.url").isNotEmpty()).andExpect(jsonPath("$.description").value("Sunday walks"));
+        as(ada, get("/api/conversations/{id}/messages", id))
+            .andExpect(jsonPath("$[?(@.system == true)].body", org.hamcrest.Matchers.hasItems(
+                "Bob Look changed the picture", "Cy Look changed the description")));
+
+        as(cy, put("/api/conversations/{id}/description", id), "{\"description\":\"" + "x".repeat(201) + "\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("CONVERSATION_DESCRIPTION_INVALID"));
+        as(bob, put("/api/conversations/{id}/picture", id), "{\"mediaId\":null}").andExpect(jsonPath("$.picture").doesNotExist());
+        String direct = conversation(ada, bob);
+        as(ada, put("/api/conversations/{id}/description", direct), "{\"description\":\"x\"}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("NOT_A_GROUP"));
+    }
 }
