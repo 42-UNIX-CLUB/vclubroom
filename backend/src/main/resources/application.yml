@@ -200,6 +200,7 @@ app:
     session-writes: { burst: 60, per-hour: 1200 }
     chat-messages: { burst: 30, per-hour: 600 }
     reports: { burst: 5, per-hour: 20 }
+    password-resets: { burst: 5, per-hour: 20 }   # E37-S03: "Forgot password?" per address, on top of anonymous
   calendar:
     reminder-interval: PT1M            # how often ReminderScheduler sends due reminders (24 h and 1 h before: ReminderKind)
     display-zone: Europe/Lisbon

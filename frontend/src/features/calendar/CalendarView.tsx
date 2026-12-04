@@ -1,8 +1,10 @@
-import type { DatesSetArg, EventClickArg, EventInput } from "@fullcalendar/core";
-import dayGridPlugin from "@fullcalendar/daygrid";
-import listPlugin from "@fullcalendar/list";
-import FullCalendar from "@fullcalendar/react";
-import timeGridPlugin from "@fullcalendar/timegrid";
+import FullCalendar, { type DatesSetInfo, type EventClickInfo, type EventInput } from "@fullcalendar/react";
+import dayGridPlugin from "@fullcalendar/react/daygrid";
+import listPlugin from "@fullcalendar/react/list";
+import classicThemePlugin from "@fullcalendar/react/themes/classic";
+import timeGridPlugin from "@fullcalendar/react/timegrid";
+import "@fullcalendar/react/skeleton.css";
+import "@fullcalendar/react/themes/classic/theme.css";
 import { useNavigate } from "react-router";
 import type { CalendarItem, CalendarRange } from "./api";
 import "./calendar.css";
@@ -24,7 +26,8 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
   const narrow = typeof window !== "undefined" && window.innerWidth < 640;
   const events: EventInput[] = items.map((item): EventInput => ({
     id: item.id,
-    title: showClub ? `${item.clubName} · ${item.title}` : item.title,
+    // Events you are going to carry a check (v7's generated class names leave no stable hook for CSS).
+    title: `${item.myRsvp === "GOING" ? "✓ " : ""}${showClub ? `${item.clubName} · ${item.title}` : item.title}`,
     start: item.start,
     end: item.end,
     classNames: [...(item.status === "CANCELLED" ? ["event-cancelled"] : []), ...(item.myRsvp === "GOING" ? ["event-going"] : [])],
@@ -34,18 +37,18 @@ export function CalendarView({ items, showClub, onRangeChange, deadlines = [] }:
 
   return (
     <FullCalendar
-      plugins={[dayGridPlugin, timeGridPlugin, listPlugin]}
+      plugins={[dayGridPlugin, timeGridPlugin, listPlugin, classicThemePlugin]}
       initialView={narrow ? "listMonth" : "dayGridMonth"}
       headerToolbar={{ left: "prev,next today", center: "title", right: narrow ? "dayGridMonth,listMonth" : "dayGridMonth,timeGridWeek,listMonth" }}
-      buttonText={{ today: "Today", month: "Month", week: "Week", list: "List" }}
+      buttons={{ today: { text: "Today" }, dayGridMonth: { text: "Month" }, timeGridWeek: { text: "Week" }, listMonth: { text: "List" } }}
       timeZone="local"
       firstDay={1}
       height="auto"
       eventTimeFormat={{ hour: "2-digit", minute: "2-digit", hour12: false }}
       noEventsText="No events in this period."
       events={events}
-      datesSet={(arg: DatesSetArg) => onRangeChange({ from: arg.startStr, to: arg.endStr })}
-      eventClick={(arg: EventClickArg) => {
+      datesSet={(arg: DatesSetInfo) => onRangeChange({ from: arg.startStr, to: arg.endStr })}
+      eventClick={(arg: EventClickInfo) => {
         const link = arg.event.extendedProps?.link as string | undefined;
         void navigate(link ?? `/events/${arg.event.id}`);
       }}
