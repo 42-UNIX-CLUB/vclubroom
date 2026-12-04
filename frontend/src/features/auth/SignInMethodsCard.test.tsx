@@ -47,6 +47,6 @@ describe("Sign-in methods (E37-S01)", () => {
     fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "long-enough-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Set password" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign in again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Log in again" })).toBeTruthy();
   });
 });

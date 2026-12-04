@@ -103,6 +103,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/password-reset/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/support/cant-log-in": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["cantLogIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/sign-in-methods/temporary-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replaceTemporaryPassword"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}/restore-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restoreAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/password": {
         parameters: {
             query?: never;
@@ -3156,6 +3238,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/audit/actors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["auditActors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/audit/actions": {
         parameters: {
             query?: never;
@@ -3455,6 +3553,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CantLogIn: {
+            fortyTwoLogin?: string;
+            displayName?: string;
+            email?: string;
+            what?: string;
+            proof?: string;
+        };
+        TemporaryPasswordChange: {
+            newPassword?: string;
+        };
+        RestoreRequest: {
+            /** @enum {string} */
+            method?: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD";
+            ticket?: string;
+        };
+        Restored: {
+            method?: string;
+            sentTo?: string;
+            temporaryPassword?: string;
+        };
+        ResetRequest: {
+            loginOrEmail?: string;
+        };
+        NewPassword: {
+            token?: string;
+            newPassword?: string;
+        };
         SignInMethods: {
             fortyTwoLinked?: boolean;
             fortyTwoLogin?: string;
@@ -3617,6 +3742,16 @@ export interface components {
             active?: boolean;
         };
         MyStatus: {
+            /**
+             * Format: date-time
+             * @description U-18: when Busy ends by itself; absent = until turned off
+             */
+            busyUntil?: string;
+            /**
+             * @description U-18: only read on a change
+             * @enum {string}
+             */
+            duration?: "UNTIL_4AM" | "1H" | "4H" | "UNTIL_TURNED_OFF";
             /** @enum {string} */
             mode?: "AUTO" | "BUSY" | "INVISIBLE";
             text?: string;
@@ -4459,6 +4594,7 @@ export interface components {
             recoveryCode?: string;
         };
         MeResponse: {
+            passwordChangeRequired?: boolean;
             welcomePending?: boolean;
             fortyTwoLogin?: string;
             /** Format: uuid */
@@ -4575,6 +4711,7 @@ export interface components {
         };
         UpdateUserRequest: {
             expectedFortyTwoLogin?: string;
+            reason?: string;
             /** @enum {string} */
             platformRole?: "USER" | "ADMIN";
             /** @enum {string} */
@@ -5131,6 +5268,124 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    cantLogIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CantLogIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": { [key: string]: string };
+                };
+            };
+        };
+    };
+    replaceTemporaryPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemporaryPasswordChange"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    restoreAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Restored"];
+                };
+            };
+        };
+    };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPassword"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     welcomeSeen: {
         parameters: {
             query?: never;
@@ -5261,6 +5516,26 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["SignInMethods"];
+                };
+            };
+        };
+    };
+    auditActors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string[];
                 };
             };
         };
@@ -6419,6 +6694,7 @@ export interface operations {
     auditLog: {
         parameters: {
             query?: {
+                target?: string;
                 action?: string;
                 actor?: string;
                 from?: string;
@@ -11172,7 +11448,9 @@ export interface operations {
     };
     resetTwoFactor: {
         parameters: {
-            query?: never;
+            query?: {
+                reason?: string;
+            };
             header?: never;
             path: {
                 userId: string;
@@ -11192,7 +11470,9 @@ export interface operations {
     };
     revokeTokens: {
         parameters: {
-            query?: never;
+            query?: {
+                reason?: string;
+            };
             header?: never;
             path: {
                 userId: string;

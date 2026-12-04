@@ -8,6 +8,7 @@ import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/develope
 import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
+import { BusyBanner } from "@/features/presence";
 import { BioForm, BlockedPeople, ProfileLookForm } from "@/features/profiles";
 import { setPlayAnimatedEmoji, usePlayAnimatedEmoji } from "@/shared/lib/playAnimatedEmoji";
 import { PageHeader } from "@/shared/ui/PageHeader";
@@ -58,6 +59,7 @@ export function NotificationSettings() {
   return (
     <>
       <PageHeader title="Notifications" description="Where each kind of news reaches you. Saved as you go." />
+      <BusyBanner />
       <PreferencesForm />
     </>
   );

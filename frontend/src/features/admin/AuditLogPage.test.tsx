@@ -23,6 +23,7 @@ describe("AuditLogPage (E35-S02)", () => {
   it("lists who did what to what, and filters by action", async () => {
     vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
       path === "/api/admin/audit/actions" ? ["CLUB_ARCHIVED", "COMMUNITY_POST_REMOVED"]
+      : path === "/api/admin/audit/actors" ? ["a1"]
       : path === "/api/users/{userId}" ? { id: "a1", login: "omar", displayName: "Omar" }
       : { items: entries, nextBefore: null } })) as never);
     render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><AuditLogPage /></MemoryRouter></QueryClientProvider>);
@@ -36,5 +37,17 @@ describe("AuditLogPage (E35-S02)", () => {
 
     fireEvent.change(screen.getByRole("combobox", { name: "Action" }), { target: { value: "CLUB_ARCHIVED" } });
     await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { action: "CLUB_ARCHIVED" } } }));
+  });
+});
+
+describe("AuditLogPage person filter (U-21)", () => {
+  it("shows one person's entries when opened from People, with a way back to everyone", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data:
+      path === "/api/admin/audit/actions" ? [] : path === "/api/admin/audit/actors" ? []
+      : path === "/api/users/{userId}" ? { id: "p1", login: "ana", displayName: "Ana" }
+      : { items: [], nextBefore: null } })) as never);
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/admin/audit?person=p1"]}><AuditLogPage /></MemoryRouter></QueryClientProvider>);
+    await waitFor(() => expect(api.GET).toHaveBeenCalledWith("/api/admin/audit", { params: { query: { target: "p1" } } }));
+    expect(screen.getByRole("button", { name: "Show everyone" })).toBeTruthy();
   });
 });
