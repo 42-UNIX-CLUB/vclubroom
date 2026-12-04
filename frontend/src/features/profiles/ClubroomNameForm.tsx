@@ -3,10 +3,9 @@ import { toast } from "sonner";
 import { Button } from "@/shared/ui/button";
 import { Field, FieldLabel } from "@/shared/ui/field";
 import { Input } from "@/shared/ui/input";
+import { formatDate } from "@/shared/lib/dates";
 import { Switch } from "@/shared/ui/switch";
 import { useChangeName, useMyName, useShowFortyTwoLogin } from "./api";
-
-const day = new Intl.DateTimeFormat(undefined, { dateStyle: "long" });
 
 /** Settings › Profile (U-15): my Clubroom name, and whether my 42 login shows while admins hide them. Copy: design lead. */
 export function ClubroomNameForm() {
@@ -34,7 +33,7 @@ export function ClubroomNameForm() {
                  value={handle} onChange={(event) => setHandle(event.target.value.toLowerCase())} />
           <p id="clubroom-name-hint" className="text-xs text-muted-foreground">
             {coolingDown
-              ? `You can change it again on ${day.format(new Date(mine.changeableFrom!))}.`
+              ? `You can change it again on ${formatDate(mine.changeableFrom!)}.`
               : `Your profile address: /u/${next || mine.handle}. Lowercase letters, numbers, dots and underscores.`}
           </p>
         </Field>
@@ -43,10 +42,11 @@ export function ClubroomNameForm() {
 
       {mine.fortyTwoLogin && (
         <div className="space-y-1">
-          <label className="flex items-center gap-3 text-sm">
-            <Switch checked={mine.showFortyTwoLogin} disabled={!!mine.lockedBy || show.isPending}
+          {/* While locked, the switch shows what profiles actually show, not the stored choice. */}
+          <label className="flex items-center justify-between gap-4 text-sm font-medium">
+            <Switch checked={mine.lockedBy === "PLATFORM" ? true : mine.lockedBy === "ADMIN" ? false : !!mine.showFortyTwoLogin} disabled={!!mine.lockedBy || show.isPending}
                     aria-describedby="show-ft-login-hint"
-                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toast.error(error.message) })} />
+                    onCheckedChange={(on) => show.mutate(on, { onError: (error) => toast.error(error.message) })} className="order-last" />
             Show my 42 login on my profile
           </label>
           <p id="show-ft-login-hint" className="text-xs text-muted-foreground">
