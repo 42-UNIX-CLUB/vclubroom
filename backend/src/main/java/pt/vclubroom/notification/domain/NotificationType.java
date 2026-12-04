@@ -25,6 +25,7 @@ public enum NotificationType {
     SUPPORT_TICKET_CLOSED(true, true),
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
+    SIGN_IN_METHOD_CHANGED(true, true),         // E37-S01: 42 linked or unlinked, a password set, changed or removed
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
@@ -55,12 +56,13 @@ public enum NotificationType {
         if (n.startsWith("GOAL_")) return Group.GOALS;
         if (n.equals("NEW_DIRECT_MESSAGE")) return Group.MESSAGES;
         if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
-        if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")) return Group.ACCOUNT;
+        if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
+            || n.startsWith("SIGN_IN_")) return Group.ACCOUNT;
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
 
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
-    public boolean locked() { return this == TWO_FACTOR_RESET; }
+    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED; }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_"); }
