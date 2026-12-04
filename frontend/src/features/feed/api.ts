@@ -33,8 +33,9 @@ export function useActivitySharing() {
 export function useSaveActivitySharing() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (shareWithFriends: boolean) =>
-      (await api.PUT("/api/me/activity-sharing", { body: { shareWithFriends } })).data as ActivitySharing,
+    /** Only the fields given change: a PUT without one keeps it as stored. */
+    mutationFn: async (change: Partial<Pick<ActivitySharing, "shareWithFriends" | "shareClosedClubJoins">>) =>
+      (await api.PUT("/api/me/activity-sharing", { body: change })).data as ActivitySharing,
     onSuccess: (data) => queryClient.setQueryData(feedKeys.sharing, data),
   });
 }
