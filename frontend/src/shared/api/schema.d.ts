@@ -3830,6 +3830,7 @@ export interface components {
             announceFinish?: boolean;
         };
         MediaView: {
+            name?: string;
             /** Format: uuid */
             id?: string;
             /** @enum {string} */

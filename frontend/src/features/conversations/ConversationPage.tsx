@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, CornerUpLeftIcon, MessageSquareOffIcon, PencilIcon, SendHorizontalIcon, Trash2Icon, XIcon } from "lucide-react";
+import { ArrowLeftIcon, CornerUpLeftIcon, Loader2Icon, MessageSquareOffIcon, PencilIcon, SendHorizontalIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -264,10 +264,11 @@ function Composer({ onSend, onTyping, disabled }: {
                       send();
                     }
                   }} />
-        <Button type="submit" size="icon" aria-label={uploading ? "Send (waiting for uploads)" : "Send"} disabled={!ready}>
-          <SendHorizontalIcon />
+        <Button type="submit" size="icon" aria-label="Send" aria-describedby={uploading ? "dm-upload-hint" : undefined} disabled={!ready}>
+          {uploading ? <Loader2Icon className="animate-spin motion-reduce:animate-none" /> : <SendHorizontalIcon />}
         </Button>
       </div>
+      {uploading && <p id="dm-upload-hint" className="text-xs text-muted-foreground">Waiting for uploads</p>}
       <MediaPicker key={pickerKey} purpose="CHAT_ATTACHMENT" max={MAX_ATTACHMENTS}
                    onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
     </form>

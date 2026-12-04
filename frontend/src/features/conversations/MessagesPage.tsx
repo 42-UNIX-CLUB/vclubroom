@@ -7,14 +7,33 @@ import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
-import { useConversations } from "./api";
+import { useMe } from "@/features/auth";
+import { type DirectMessage, useConversations } from "./api";
 import { conversationName } from "./names";
 import { NewMessageButton } from "./NewMessageButton";
+
+/** The list's last line: the text, or what was sent ("Sent 3 photos"), with "You: " when it's mine (E38-S02 review). */
+export function preview(message: DirectMessage, myId: string | undefined): string {
+  const mine = !!myId && message.author?.id === myId;
+  let text = message.body ?? "";
+  if (!text) {
+    const media = message.media ?? [];
+    const kinds = new Set(media.map((m) => m.kind));
+    const n = media.length;
+    const what = kinds.size !== 1 ? (n === 1 ? "an attachment" : `${n} attachments`)
+      : kinds.has("VIDEO") ? (n === 1 ? "a video" : `${n} videos`)
+      : kinds.has("AUDIO") ? (n === 1 ? "an audio clip" : `${n} audio clips`)
+      : n === 1 ? "a photo" : `${n} photos`;
+    text = `Sent ${what}`;
+  }
+  return mine ? `You: ${text}` : text;
+}
 
 /** /messages (E27-S02): my conversations, the most recently active first, each with what I haven't read. */
 export function MessagesPage() {
   usePageTitle("Messages");
   const { data, isPending } = useConversations();
+  const { data: me } = useMe();
   const conversations = Array.isArray(data) ? data : [];
   return (
     <>
@@ -34,7 +53,7 @@ export function MessagesPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{name}</span>
                     <span className="block truncate text-sm text-muted-foreground">
-                      {last ? (last.deleted ? "Message removed" : last.body || "Sent an attachment") : "No messages yet"}
+                      {last ? (last.deleted ? "Message removed" : preview(last, me?.id)) : "No messages yet"}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">

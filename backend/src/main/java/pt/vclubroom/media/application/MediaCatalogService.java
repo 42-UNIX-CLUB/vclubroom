@@ -66,6 +66,6 @@ class MediaCatalogService implements MediaCatalog {
         String url = m.purpose().isPublic()
             ? storage.publicUrl(m.bucket(), m.storageKey())
             : storage.presignDownload(m.bucket(), m.storageKey(), properties.downloadUrlTtl());
-        return new MediaView(m.id(), m.kind(), m.contentType(), m.sizeBytes(), url);
+        return new MediaView(m.id(), m.kind(), m.contentType(), m.sizeBytes(), url, m.originalFilename());
     }
 }
