@@ -3298,6 +3298,7 @@ export interface components {
         };
         ActivitySharing: {
             shareWithFriends?: boolean;
+            shareClosedClubJoins?: boolean;
         };
         FeedItem: {
             /** Format: uuid */
