@@ -61,9 +61,13 @@ class CalendarNotificationListener {
     @ApplicationModuleListener
     void on(EventReminderDue e) {
         String title = ("DAY_BEFORE".equals(e.kind()) ? "Tomorrow: " : "In an hour: ") + e.title();
-        dispatcher.dispatch(new NotificationDraft(NotificationType.EVENT_REMINDER, title, null, "/events/" + e.eventId(),
+        NotificationDraft draft = new NotificationDraft(NotificationType.EVENT_REMINDER, title, null, "/events/" + e.eventId(),
             Map.of("eventId", e.eventId(), "startsAt", e.startsAt().toString()),
-            "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt()), answeredReaders(e.eventId(), e.spaceId()));
+            "EVENT_REMINDER:" + e.eventId() + ":" + e.kind() + ":" + e.startsAt());
+        Set<UUID> answered = answeredReaders(e.eventId(), e.spaceId());
+        Set<UUID> going = rsvps.attendees(e.eventId(), Set.of(RsvpStatus.GOING)).stream().filter(answered::contains).collect(Collectors.toSet());
+        dispatcher.dispatch(draft, going, true);                       // U-19: going people hear it even while Busy
+        dispatcher.dispatch(draft, answered.stream().filter(id -> !going.contains(id)).collect(Collectors.toSet()));
     }
 
     @ApplicationModuleListener

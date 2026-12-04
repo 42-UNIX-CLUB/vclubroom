@@ -3470,6 +3470,16 @@ export interface components {
             active?: boolean;
         };
         MyStatus: {
+            /**
+             * Format: date-time
+             * @description U-18: when Busy ends by itself; absent = until turned off
+             */
+            busyUntil?: string;
+            /**
+             * @description U-18: only read on a change
+             * @enum {string}
+             */
+            duration?: "UNTIL_4AM" | "1H" | "4H" | "UNTIL_TURNED_OFF";
             /** @enum {string} */
             mode?: "AUTO" | "BUSY" | "INVISIBLE";
             text?: string;
