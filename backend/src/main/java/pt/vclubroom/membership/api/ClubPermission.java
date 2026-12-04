@@ -11,5 +11,6 @@ public enum ClubPermission {
     SPACE_ACCESS_ALL,
     CONTENT_MODERATE,
     EVENT_MANAGE,
-    GOALS_MANAGE      // E36: create and run club goals
+    GOALS_MANAGE,     // E36: create and run club goals
+    EMOJI_MANAGE      // E39: add and remove the club's custom emoji
 }
