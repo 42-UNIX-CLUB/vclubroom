@@ -50,17 +50,20 @@ describe("UsersPage", () => {
     expect(within(await screen.findByRole("dialog")).getByText(/admin rights when they log in again/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Make admin" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
-      { params: { path: { userId: "u-nina" } }, body: { platformRole: "ADMIN", status: undefined } }));
+      { params: { path: { userId: "u-nina" } }, body: { platformRole: "ADMIN", status: undefined, reason: undefined } }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(within(await row("Nina Partner")).getByRole("button", { name: "Disable" }));
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Disable account" }));
+    const disabling = await screen.findByRole("dialog");
+    expect((within(disabling).getByRole("button", { name: "Disable account" }) as HTMLButtonElement).disabled).toBe(true);   // U-21: a reason first
+    fireEvent.change(within(disabling).getByLabelText("Reason (only admins see it)"), { target: { value: "Left the school" } });
+    fireEvent.click(within(disabling).getByRole("button", { name: "Disable account" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
-      { params: { path: { userId: "u-nina" } }, body: { platformRole: undefined, status: "DISABLED" } }));
+      { params: { path: { userId: "u-nina" } }, body: { platformRole: undefined, status: "DISABLED", reason: "Left the school" } }));
 
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Enable" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/admin/users/{userId}",
-      { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE" } }));
+      { params: { path: { userId: "u-sam" } }, body: { platformRole: undefined, status: "ACTIVE", reason: undefined } }));
   });
 
   it("creates a local account with a generated temporary password", async () => {
@@ -83,9 +86,10 @@ describe("UsersPage", () => {
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Revoke tokens" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Revoke Sam Student's tokens?")).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Reason (only admins see it)"), { target: { value: "Leaked token" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke tokens" }));
 
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/tokens", { params: { path: { userId: "u-sam" } } }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/tokens", { params: { path: { userId: "u-sam" }, query: { reason: "Leaked token" } } }));
   });
 
   it("resets someone's second factor after a warning, and shows who has one (E23-S03)", async () => {
@@ -97,9 +101,10 @@ describe("UsersPage", () => {
     fireEvent.click(within(nina).getByRole("button", { name: "Reset second factor" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/lost their phone/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText("Reason (only admins see it)"), { target: { value: "Lost phone, checked in person" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset second factor" }));
 
-    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/two-factor", { params: { path: { userId: "u-nina" } } }));
+    await waitFor(() => expect(api.DELETE).toHaveBeenCalledWith("/api/admin/users/{userId}/two-factor", { params: { path: { userId: "u-nina" }, query: { reason: "Lost phone, checked in person" } } }));
   });
 
   it("resets a local account's password", async () => {

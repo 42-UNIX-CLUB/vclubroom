@@ -114,7 +114,7 @@ class AdminUserIntegrationTests {
         Cookie browser = session(login, "temporary-123");
         me(browser).andExpect(status().isOk());
 
-        change(id, "{\"status\":\"DISABLED\"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"));
+        change(id, "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isOk()).andExpect(jsonPath("$.status").value("DISABLED"));
         me(browser).andExpect(status().isUnauthorized());                               // BR-24, at once
         login(login, "temporary-123").andExpect(status().isUnauthorized());
 
@@ -124,9 +124,9 @@ class AdminUserIntegrationTests {
         me(again).andExpect(status().isUnauthorized());                                 // the session held the old role
         login(login, "temporary-123").andExpect(jsonPath("$.admin").value(true));
 
-        change(ADMIN.toString(), "{\"platformRole\":\"USER\"}")
+        change(ADMIN.toString(), "{\"platformRole\":\"USER\",\"reason\":\"No longer on the team\"}")
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("CANNOT_CHANGE_SELF"));
-        change(UUID.randomUUID().toString(), "{\"status\":\"DISABLED\"}").andExpect(status().isNotFound());
+        change(UUID.randomUUID().toString(), "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isNotFound());
     }
 
     @Test
@@ -181,7 +181,7 @@ class AdminUserIntegrationTests {
         String prefix = "list" + TestRequests.suffix();
         account(prefix + "-ann", "temporary-123");
         String bob = account(prefix + "-bob", "temporary-123");
-        change(bob, "{\"status\":\"DISABLED\"}").andExpect(status().isOk());
+        change(bob, "{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}").andExpect(status().isOk());
 
         mvc.perform(get("/api/admin/users").param("query", prefix).with(user(ADMIN, true)))
             .andExpect(status().isOk())
