@@ -34,10 +34,11 @@ public class ReactionService {
     private final SpaceAccessPolicy spaceAccess;
     private final ForumProperties properties;
     private final RealtimePublisher realtime;
+    private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
 
     ReactionService(PostRepository posts, CommentRepository comments, ReactionRepository reactions,
                     ReactionSummary summary, SpaceAccessPolicy spaceAccess, ForumProperties properties,
-                    RealtimePublisher realtime) {
+                    RealtimePublisher realtime, pt.vclubroom.emoji.api.EmojiCatalog customEmoji) {
         this.posts = posts;
         this.comments = comments;
         this.reactions = reactions;
@@ -45,6 +46,7 @@ public class ReactionService {
         this.spaceAccess = spaceAccess;
         this.properties = properties;
         this.realtime = realtime;
+        this.customEmoji = customEmoji;
     }
 
     /** The reactions of the target afterwards, as the viewer sees them. */
@@ -60,6 +62,9 @@ public class ReactionService {
         ChannelAccess access = spaceAccess.forChannel(post.channelId(), actor).requireWrite();   // CHANNEL_WRITE_DENIED
         if (!access.isCurrentEra(post.era())) {                                             // BR-15
             throw new BusinessRuleException("HISTORY_READ_ONLY", "Posts from previous eras are read-only.");
+        }
+        if (add && pt.vclubroom.emoji.api.EmojiCatalog.isToken(emoji) && !customEmoji.exists(access.clubId(), emoji)) {
+            throw new InvalidRequestException("UNKNOWN_REACTION", "This club has no emoji called " + emoji + ".");   // E39-S02
         }
         if (add) {
             reactions.addIfAbsent(target, targetId, actor.userId(), emoji);

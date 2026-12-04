@@ -16,7 +16,7 @@ const REASONS: { value: ReportReason; label: string }[] = [
 ];
 
 const WHAT: Record<ReportTarget, string> = { POST: "post", COMMENT: "comment", MESSAGE: "message", USER: "person", DIRECT_MESSAGE: "message",
-  COMMUNITY_POST: "post", ROOM_MESSAGE: "message" };
+  COMMUNITY_POST: "post", ROOM_MESSAGE: "message", EMOJI: "emoji" };
 
 /**
  * Report (E25-S02): a reason and optional details. Content in a club goes to its moderators, people to the platform's
