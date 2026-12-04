@@ -136,9 +136,13 @@ export function useGroupAction(id: string) {
 export function useSendDirectMessage(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: string) => (await api.POST("/api/conversations/{conversationId}/messages", {
-      params: { path: { conversationId: id } }, body: { body },
-    })).data as DirectMessage,
+    // E38-S01: a reply names the message it answers.
+    mutationFn: async (input: string | { body: string; replyToId?: number }) => {
+      const message = typeof input === "string" ? { body: input } : input;
+      return (await api.POST("/api/conversations/{conversationId}/messages", {
+        params: { path: { conversationId: id } }, body: message,
+      })).data as DirectMessage;
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) });
       void queryClient.invalidateQueries({ queryKey: conversationKeys.list });
@@ -154,6 +158,24 @@ export function useChangeDirectMessage(id: string) {
       else await api.PATCH("/api/conversation-messages/{messageId}", { params: { path: { messageId } }, body: { body } });
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: conversationKeys.messages(id) }),
+  });
+}
+
+/** E38-S01: my reaction on a message, added or taken back; the message comes back as I see it. */
+export function useReactToDirectMessage(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ messageId, emoji, add }: { messageId: number; emoji: string; add: boolean }) => {
+      const params = { params: { path: { messageId, emoji } } };
+      return (add ? await api.PUT("/api/conversation-messages/{messageId}/reactions/{emoji}", params)
+                  : await api.DELETE("/api/conversation-messages/{messageId}/reactions/{emoji}", params)).data as DirectMessage;
+    },
+    onSuccess: (updated) => {
+      if (!updated) return;
+      queryClient.setQueryData<InfiniteData<DirectMessage[]>>(conversationKeys.messages(id), (data) => data && ({
+        ...data, pages: data.pages.map((page) => page.map((m) => (m.id === updated.id ? updated : m))),
+      }));
+    },
   });
 }
 

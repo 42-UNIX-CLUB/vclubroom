@@ -96,6 +96,37 @@ describe("ConversationPage (E27-S02)", () => {
       { params: { path: { conversationId: "c1" } }, body: { body: "on my way" } }));
   });
 
+  it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {
+    const quoted = [...messages.slice(0, 2), { ...messages[2], replyTo: { id: 10, author: me, body: "hi Bob", deleted: false },
+      reactionCounts: { "👍": 2 }, myReactions: [] }];
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": quoted });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    const third = within(list).getAllByRole("listitem")[2]!;
+    expect(within(third).getByRole("button", { name: /Ada: hi Bob/ })).toBeTruthy();               // the quote
+    const lost = [{ ...messages[2], replyTo: { id: 1, author: me, body: "long ago", deleted: false } }];
+    cleanup();
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": lost });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect((await screen.findByTitle("Older message, scroll up to find it")).tagName).toBe("P");  // not loaded: plain text
+    cleanup();
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": quoted });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    await screen.findByRole("list", { name: "Messages" });
+
+    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[2]!).getByRole("button", { name: /👍/ }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversation-messages/{messageId}/reactions/{emoji}",
+      { params: { path: { messageId: 12, emoji: "👍" } } }));
+
+    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[1]!).getByRole("button", { name: "Reply" }));
+    expect(screen.getByText(/Replying to/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "sure" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
+      { params: { path: { conversationId: "c1" } }, body: { body: "sure", replyToId: 11 } }));
+    expect(screen.queryByText(/Replying to/)).toBeNull();
+  });
+
   it("lets me edit and delete only my own messages", async () => {
     backend(answers);
     renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);

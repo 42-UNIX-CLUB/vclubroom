@@ -1894,6 +1894,22 @@ export interface paths {
         patch: operations["renameConversation"];
         trace?: never;
     };
+    "/api/conversation-messages/{messageId}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["reactToDirectMessage"];
+        post?: never;
+        delete: operations["unreactToDirectMessage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversation-messages/{messageId}": {
         parameters: {
             query?: never;
@@ -4191,6 +4207,18 @@ export interface components {
             editedAt?: string;
             deleted?: boolean;
             system?: boolean;
+            replyTo?: components["schemas"]["ReplyPreview"];
+            reactionCounts?: {
+                [key: string]: number;
+            };
+            myReactions?: string[];
+        };
+        ReplyPreview: {
+            /** Format: int64 */
+            id?: number;
+            author?: components["schemas"]["UserSummary"];
+            body?: string;
+            deleted?: boolean;
         };
         AddPersonRequest: {
             /** Format: uuid */
@@ -4198,6 +4226,8 @@ export interface components {
         };
         DirectMessageRequest: {
             body?: string;
+            /** Format: int64 */
+            replyToId?: number;
         };
         CreateClubRequest: {
             name: string;
@@ -9454,6 +9484,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    reactToDirectMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"];
+                };
+            };
+        };
+    };
+    unreactToDirectMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: number;
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DirectMessageView"];
+                };
             };
         };
     };

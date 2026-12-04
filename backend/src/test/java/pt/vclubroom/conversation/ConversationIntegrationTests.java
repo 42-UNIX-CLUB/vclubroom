@@ -383,4 +383,42 @@ class ConversationIntegrationTests {
         verify(realtime, never()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
         verify(realtime, times(1)).toUser(eq(bob.id()), eq("/queue/conversations"), eq("conversation.typing"), any());
     }
+
+    /** E38-S01: replies quote what they answer; reactions with any emoji, live, without people across a block. */
+    @Test
+    void repliesAndReactionsInAGroup() throws Exception {
+        User ada = person("Ada Group");
+        User bob = person("Bob Group");
+        User cy = person("Cy Group");
+        befriend(ada, bob);
+        befriend(ada, cy);
+        String id = group(ada, "Plans", bob, cy);
+        long question = say(ada, id, "Pizza tonight?");
+
+        as(bob, post("/api/conversations/{id}/messages", id), "{\"body\":\"Yes!\",\"replyToId\":" + question + "}")
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.replyTo.id").value(question))
+            .andExpect(jsonPath("$.replyTo.body").value("Pizza tonight?"))
+            .andExpect(jsonPath("$.replyTo.author.id").value(ada.id().toString()));
+        String other = conversation(ada, bob);
+        long elsewhere = say(ada, other, "psst");
+        as(bob, post("/api/conversations/{id}/messages", id), "{\"body\":\"x\",\"replyToId\":" + elsewhere + "}")
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REPLY_NOT_FOUND"));
+
+        as(bob, put("/api/conversation-messages/{m}/reactions/{e}", question, "🍕")).andExpect(status().isOk())
+            .andExpect(jsonPath("$.reactionCounts['🍕']").value(1)).andExpect(jsonPath("$.myReactions[0]").value("🍕"));
+        as(cy, put("/api/conversation-messages/{m}/reactions/{e}", question, "🍕")).andExpect(jsonPath("$.reactionCounts['🍕']").value(2));
+        verify(realtime, org.mockito.Mockito.atLeastOnce()).toUser(eq(ada.id()), eq("/queue/conversations"), eq("message.updated"), any());
+        as(cy, put("/api/conversation-messages/{m}/reactions/{e}", question, "not an emoji"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REACTION_INVALID"));
+
+        as(ada, put("/api/me/blocks/{id}", cy.id())).andExpect(status().isNoContent());           // Cy's reaction hides for Ada
+        String page = as(ada, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<List<Integer>>read(page, "$[?(@.id == " + question + ")].reactionCounts['🍕']")).containsExactly(1);
+        as(bob, delete("/api/conversation-messages/{m}/reactions/{e}", question, "🍕")).andExpect(jsonPath("$.myReactions").isEmpty());
+
+        as(ada, delete("/api/conversation-messages/{m}", question)).andExpect(status().isNoContent());   // the quote says so
+        String after = as(bob, get("/api/conversations/{id}/messages", id)).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(com.jayway.jsonpath.JsonPath.<List<Boolean>>read(after, "$[?(@.body == 'Yes!')].replyTo.deleted")).containsExactly(true);
+    }
 }

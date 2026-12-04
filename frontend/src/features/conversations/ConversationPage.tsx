@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, MessageSquareOffIcon, PencilIcon, SendHorizontalIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon, CornerUpLeftIcon, MessageSquareOffIcon, PencilIcon, SendHorizontalIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -13,9 +13,10 @@ import { EmptyState } from "@/shared/ui/EmptyState";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Textarea } from "@/shared/ui/textarea";
-import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead,
+import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMessage, useConversation, useDirectMessages, useMarkConversationRead, useReactToDirectMessage,
   useSendDirectMessage } from "./api";
 import { TypingLine } from "@/shared/realtime/typing";
+import { ReactionBar } from "@/shared/ui/ReactionBar";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 
@@ -30,6 +31,7 @@ export function ConversationPage() {
   const { data: me } = useMe();
   const send = useSendDirectMessage(id);
   const typing = useConversationTyping(id, me?.id);
+  const [replyingTo, setReplyingTo] = useState<DirectMessage | null>(null);   // E38-S01
   const { mutate: markRead } = useMarkConversationRead(id);
   const [stoppedAt, setStoppedAt] = useState<{ id: string; at: number | null } | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -89,7 +91,8 @@ export function ConversationPage() {
                 </div>
               )}
               <MessageRow message={message} conversationId={id} mine={!!me?.id && message.author?.id === me.id}
-                          canEdit={!!conversation.canWrite} />
+                          canEdit={!!conversation.canWrite} onReply={conversation.canWrite ? () => setReplyingTo(message) : undefined}
+                          quoteLoaded={list.some((m) => m.id === message.replyTo?.id)} />
             </li>
           ))}
         </ol>
@@ -98,8 +101,23 @@ export function ConversationPage() {
       {conversation.canWrite ? (
         <>
           <TypingLine names={typing.names} />
+          {replyingTo && (
+            <div className="flex items-center gap-2 rounded-md border-l-2 border-primary bg-muted/40 px-3 py-1.5 text-xs">
+              <CornerUpLeftIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">
+                Replying to <span className="font-medium">{replyingTo.author?.displayName ?? "someone"}</span>: {replyingTo.body}
+              </span>
+              <Button variant="ghost" size="icon" className="size-11 sm:size-6" aria-label="Cancel reply" onClick={() => setReplyingTo(null)}>
+                <XIcon />
+              </Button>
+            </div>
+          )}
           <Composer disabled={send.isPending} onTyping={typing.typed}
-                    onSend={(body) => { typing.stop(); send.mutate(body, { onError: (e) => toast.error(e.message) }); }} />
+                    onSend={(body) => {
+                      typing.stop();
+                      send.mutate({ body, replyToId: replyingTo?.id }, { onError: (e) => toast.error(e.message) });
+                      setReplyingTo(null);
+                    }} />
         </>
       ) : (
         <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
@@ -110,10 +128,36 @@ export function ConversationPage() {
   );
 }
 
-function MessageRow({ message, conversationId, mine, canEdit }: {
-  message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean;
+/** E38-S01: what a reply answers; a click jumps to it (when it's loaded) and flashes it. */
+function ReplyQuote({ reply, loaded }: { reply: NonNullable<DirectMessage["replyTo"]>; loaded: boolean }) {
+  const text = (
+    <>
+      <CornerUpLeftIcon aria-hidden="true" className="mr-1 inline size-3" />
+      <span className="font-medium">{reply.author?.displayName ?? "Someone"}</span>
+      {": "}{reply.deleted ? <span className="italic">Message removed</span> : reply.body}
+    </>
+  );
+  const look = "block w-full truncate rounded-md border-l-2 border-muted-foreground/40 bg-muted/40 px-2 py-1 text-left text-xs text-muted-foreground";
+  if (!loaded) {                                            // not on screen: plain text, not a dead button (design review)
+    return <p className={look} title="Older message, scroll up to find it">{text}</p>;
+  }
+  const jump = () => {
+    const target = document.getElementById(`dm-${reply.id}`);
+    if (!target) return;
+    target.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    target.classList.add("bg-primary/10");
+    setTimeout(() => target.classList.remove("bg-primary/10"), 1500);
+  };
+  return (
+    <button type="button" onClick={jump} className={`${look} hover:bg-muted`}>{text}</button>
+  );
+}
+
+function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoaded }: {
+  message: DirectMessage; conversationId: string; mine: boolean; canEdit: boolean; onReply?: () => void; quoteLoaded: boolean;
 }) {
   const change = useChangeDirectMessage(conversationId);
+  const react = useReactToDirectMessage(conversationId);
   const [draft, setDraft] = useState<string | null>(null);
   const name = message.author?.displayName ?? message.author?.login ?? "Someone";
   if (message.system) {                                     // E27-S03: who joined, left, was removed, or renamed it
@@ -121,12 +165,13 @@ function MessageRow({ message, conversationId, mine, canEdit }: {
   }
   return (
     <BlockedContent authorId={message.author?.id} kind="message">
-      <div className="group space-y-1">
+      <div id={`dm-${message.id}`} className="group space-y-1 rounded-md transition-colors">
         <p className="text-xs text-muted-foreground">
           <PersonLink login={message.author?.login} name={name} className="font-medium text-foreground" />
           {message.createdAt && ` · ${formatDateTime(message.createdAt)}`}
           {message.editedAt && !message.deleted && " · edited"}
         </p>
+        {message.replyTo && <ReplyQuote reply={message.replyTo} loaded={quoteLoaded} />}
         {message.deleted ? (
           <p className="text-sm text-muted-foreground italic">Message removed</p>
         ) : draft !== null ? (
@@ -144,13 +189,18 @@ function MessageRow({ message, conversationId, mine, canEdit }: {
         ) : (
           <div className="flex items-start gap-2">
             <p className="min-w-0 flex-1 text-sm whitespace-pre-wrap break-words">{message.body}</p>
+            {onReply && (
+              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                <Button variant="ghost" size="icon" className="size-7" aria-label="Reply" onClick={onReply}><CornerUpLeftIcon /></Button>
+              </span>
+            )}
             {!mine && (
-              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+              <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 <ReportButton targetType="DIRECT_MESSAGE" targetId={String(message.id)} variant="icon" />
               </span>
             )}
             {mine && (
-              <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
+              <span className="flex shrink-0 gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 {canEdit && (
                   <Button variant="ghost" size="icon" className="size-7" aria-label="Edit message" onClick={() => setDraft(message.body ?? "")}>
                     <PencilIcon />
@@ -163,6 +213,10 @@ function MessageRow({ message, conversationId, mine, canEdit }: {
               </span>
             )}
           </div>
+        )}
+        {!message.deleted && (
+          <ReactionBar counts={message.reactionCounts} mine={message.myReactions}
+                       onToggle={(emoji, add) => react.mutate({ messageId: message.id ?? 0, emoji, add }, { onError: (e) => toast.error(e.message) })} />
         )}
       </div>
     </BlockedContent>

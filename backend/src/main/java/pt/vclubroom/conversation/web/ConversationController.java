@@ -30,7 +30,7 @@ class ConversationController {
 
     record RenameRequest(String title) { }
 
-    record DirectMessageRequest(String body) { }
+    record DirectMessageRequest(String body, Long replyToId) { }
 
     record ReadUpTo(Long lastSeenMessageId) { }
 
@@ -95,13 +95,27 @@ class ConversationController {
     @ResponseStatus(HttpStatus.CREATED)
     DirectMessageView sendDirectMessage(@AuthenticationPrincipal AuthenticatedUser me,
                                         @PathVariable("conversationId") UUID conversationId, @RequestBody DirectMessageRequest request) {
-        return conversations.send(me.userId(), conversationId, request == null ? null : request.body());
+        return conversations.send(me.userId(), conversationId, request == null ? null : request.body(),
+            request == null ? null : request.replyToId());
     }
 
     @PatchMapping("/api/conversation-messages/{messageId}")
     DirectMessageView editDirectMessage(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
                                         @RequestBody DirectMessageRequest request) {
         return conversations.edit(me.userId(), messageId, request == null ? null : request.body());
+    }
+
+    /** E38-S01: my reaction with one emoji (any), added or taken back. */
+    @PutMapping("/api/conversation-messages/{messageId}/reactions/{emoji}")
+    DirectMessageView react(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                            @PathVariable("emoji") String emoji) {
+        return conversations.react(me.userId(), messageId, emoji, true);
+    }
+
+    @DeleteMapping("/api/conversation-messages/{messageId}/reactions/{emoji}")
+    DirectMessageView unreact(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("messageId") long messageId,
+                              @PathVariable("emoji") String emoji) {
+        return conversations.react(me.userId(), messageId, emoji, false);
     }
 
     @DeleteMapping("/api/conversation-messages/{messageId}")
