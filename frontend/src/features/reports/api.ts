@@ -3,7 +3,7 @@ import { api } from "@/shared/api/client";
 import type { components } from "@/shared/api/schema";
 
 export type Report = components["schemas"]["ReportView"];
-export type ReportTarget = "POST" | "COMMENT" | "MESSAGE" | "USER" | "DIRECT_MESSAGE" | "COMMUNITY_POST" | "ROOM_MESSAGE";
+export type ReportTarget = "POST" | "COMMENT" | "MESSAGE" | "USER" | "DIRECT_MESSAGE" | "COMMUNITY_POST" | "ROOM_MESSAGE" | "EMOJI";
 export type ReportReason = "SPAM" | "HARASSMENT" | "INAPPROPRIATE" | "OTHER";
 
 const keys = {

@@ -126,6 +126,14 @@ class ChatIntegrationTests {
         send(post("/api/channels/{id}/messages", lounge), member, "{\"body\":\"no nonce\"}").andExpect(status().isBadRequest());
     }
 
+    /** E40-S01: only people who may write in the channel can say they're typing (pushes: ConversationIntegrationTests). */
+    @Test
+    void onlyWritersSayTheyreTyping() throws Exception {
+        send(post("/api/channels/{id}/typing", lounge), member, "{}").andExpect(status().isNoContent());
+        send(post("/api/channels/{id}/typing", lounge), stranger, "{}")
+            .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("CHANNEL_WRITE_DENIED"));
+    }
+
     @Test
     void authorsEditTheirOwnAndModeratorsDelete() throws Exception {
         long mine = idOf(say(member, "gg", UUID.randomUUID()));

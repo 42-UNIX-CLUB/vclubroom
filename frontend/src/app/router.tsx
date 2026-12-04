@@ -1,6 +1,6 @@
 import type { RouteObject } from "react-router";
 import { createBrowserRouter, Navigate, Outlet, useSearchParams } from "react-router";
-import { LoginPage, RequireAdmin, RequireAuth, SecondFactorPage } from "@/features/auth";
+import { CantLogInPage, ForgotPasswordPage, LoginPage, RequireAdmin, RequireAuth, ResetPasswordPage, SecondFactorPage } from "@/features/auth";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { ErrorPage } from "./ErrorPage";
 import { AppLayout } from "./layouts/AppLayout";
@@ -26,6 +26,9 @@ export const routes: RouteObject[] = [
           { path: "clubs/:slug/about", lazy: () => import("@/features/discovery").then((m) => ({ Component: m.PublicClubProfilePage })) },
           { path: "login", element: <LoginPage /> },
           { path: "login/two-factor", element: <SecondFactorPage /> },
+          { path: "forgot-password", element: <ForgotPasswordPage /> },
+          { path: "reset-password", element: <ResetPasswordPage /> },
+          { path: "cant-log-in", element: <CantLogInPage /> },
           { path: "status", lazy: () => import("@/features/platform").then((m) => ({ Component: m.StatusPage })) },
           { path: "changelog", lazy: () => import("@/features/platform").then((m) => ({ Component: m.ChangelogPage })) },
 
@@ -58,6 +61,7 @@ export const routes: RouteObject[] = [
                       { path: "roles", lazy: () => import("@/features/membership").then((m) => ({ Component: m.RolesEditor })) },
                       { path: "groups", lazy: () => import("@/features/groups").then((m) => ({ Component: m.GroupsSettings })) },
                       { path: "spaces", lazy: () => import("@/features/spaces").then((m) => ({ Component: m.SpaceSettings })) },
+                      { path: "emoji", lazy: () => import("@/features/emoji").then((m) => ({ Component: m.ClubEmojiSettings })) },
                       { path: "ownership", lazy: () => import("@/features/membership").then((m) => ({ Component: m.OwnershipPanel })) },
                       { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.ClubReportsPage })) },
                     ],
@@ -113,14 +117,17 @@ export const routes: RouteObject[] = [
                   { path: "clubs", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminClubsPage })) },
                   { path: "people", lazy: () => import("@/features/admin").then((m) => ({ Component: m.UsersPage })) },
                   { path: "people/:id", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
+                  { path: "people/:id/merge", lazy: () => import("@/features/admin").then((m) => ({ Component: m.MergeAccountsPage })) },
                   // Before E34-S06: /admin/users, and /admin/users?user=<id> from older lockout notifications
                   { path: "users", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PersonRedirect })) },
                   { path: "campus-groups", lazy: () => import("@/features/admin").then((m) => ({ Component: m.CampusGroupsPage })) },
                   { path: "reports", lazy: () => import("@/features/reports").then((m) => ({ Component: m.AdminReportsPage })) },
                   { path: "apps", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AdminAppsPage })) },
                   { path: "community", lazy: () => import("@/features/community").then((m) => ({ Component: m.CommunityTopicsPage })) },
+                  { path: "community-emoji", lazy: () => import("@/features/emoji").then((m) => ({ Component: m.CommunityEmojiSettings })) },
                   { path: "health", lazy: () => import("@/features/admin").then((m) => ({ Component: m.HealthPage })) },
                   { path: "audit", lazy: () => import("@/features/admin").then((m) => ({ Component: m.AuditLogPage })) },
+                  { path: "settings", lazy: () => import("@/features/admin").then((m) => ({ Component: m.PlatformSettingsPage })) },
                 ],
               },
             ],

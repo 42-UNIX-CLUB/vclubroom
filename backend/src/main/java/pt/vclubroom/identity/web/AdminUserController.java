@@ -29,6 +29,8 @@ import pt.vclubroom.shared.web.PageResponse;
 @RequestMapping("/api/admin/users")
 class AdminUserController {
 
+    private final pt.vclubroom.identity.application.AccessRestoreService restore;
+
     private final LocalAccountService accounts;
     private final AccessTokenService tokens;
     private final TwoFactorService twoFactor;
@@ -37,7 +39,9 @@ class AdminUserController {
     private final pt.vclubroom.identity.api.UserDirectory users;
 
     AdminUserController(LocalAccountService accounts, AccessTokenService tokens, TwoFactorService twoFactor,
-                        pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users) {
+                        pt.vclubroom.audit.api.AuditTrail audit, pt.vclubroom.identity.api.UserDirectory users,
+                        pt.vclubroom.identity.application.AccessRestoreService restore) {
+        this.restore = restore;
         this.audit = audit;
         this.users = users;
         this.accounts = accounts;
@@ -61,6 +65,15 @@ class AdminUserController {
         return created;
     }
 
+    /** U-21: these actions say why, for the audit log. */
+    private static String reason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("REASON_REQUIRED", "Say why, for the audit log.");
+        }
+        String r = reason.strip();
+        return r.length() > 300 ? r.substring(0, 300) : r;
+    }
+
     private String login(UUID userId) {
         return users.findById(userId).map(pt.vclubroom.identity.api.UserSummary::login).orElse(null);
     }
@@ -69,10 +82,49 @@ class AdminUserController {
     @org.springframework.transaction.annotation.Transactional
     AdminUserView update(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
                          @RequestBody UpdateUserRequest request) {
+        boolean needsReason = request.status() == pt.vclubroom.identity.domain.UserStatus.DISABLED
+            || request.platformRole() == pt.vclubroom.identity.api.PlatformRole.USER;           // U-21: disable, remove admin
+        String reason = needsReason ? reason(request.reason()) : null;
         AdminUserView updated = accounts.update(me.actor(), userId, request.platformRole(), request.status());
-        audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), java.util.Map.of(
-            "role", String.valueOf(updated.role()), "status", String.valueOf(updated.status())));
+        if (request.platformRole() != null || request.status() != null) {
+            java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
+            details.put("role", String.valueOf(updated.role()));
+            details.put("status", String.valueOf(updated.status()));
+            if (reason != null) {
+                details.put("reason", reason);
+            }
+            audit.record(me.userId(), "USER_UPDATED", "USER", userId.toString(), updated.login(), details);
+        }
+        if (request.labelOverride() != null) {                                               // U-16: "" back to automatic
+            updated = accounts.overrideLabel(userId, request.labelOverride());
+            audit.record(me.userId(), "USER_LABEL_CHANGED", "USER", userId.toString(), updated.login(), java.util.Map.of(
+                "override", updated.labelOverride() == null ? "automatic" : updated.labelOverride()));
+        }
+        if (request.fortyTwoLoginVisibility() != null) {                                     // U-15
+            updated = accounts.overrideFortyTwoLogin(userId, request.fortyTwoLoginVisibility());
+            audit.record(me.userId(), "USER_42_LOGIN_VISIBILITY_CHANGED", "USER", userId.toString(), updated.login(), java.util.Map.of(
+                "visibility", updated.fortyTwoLoginVisibility() == null ? "platform" : updated.fortyTwoLoginVisibility()));
+        }
+        if (request.expectedFortyTwoLogin() != null) {                                       // E37-S02
+            updated = accounts.expectFortyTwoLogin(userId, request.expectedFortyTwoLogin());
+            audit.record(me.userId(), updated.expectedFortyTwoLogin() == null ? "USER_42_EXPECTATION_CLEARED" : "USER_42_EXPECTED",
+                "USER", userId.toString(), updated.login(), java.util.Map.of("fortyTwoLogin", String.valueOf(updated.expectedFortyTwoLogin())));
+        }
         return updated;
+    }
+
+    record RestoreRequest(String method, String ticket) { }
+
+    /** E37-S06: restore someone's access after checking it's them; never an admin's. */
+    @PostMapping("/{userId}/restore-access")
+    @org.springframework.transaction.annotation.Transactional
+    pt.vclubroom.identity.application.AccessRestoreService.Restored restoreAccess(@AuthenticationPrincipal AuthenticatedUser me,
+                                                                                @PathVariable("userId") UUID userId,
+                                                                                @RequestBody RestoreRequest request) {
+        var restored = restore.restore(userId, request.method());
+        audit.record(me.userId(), "ACCESS_RESTORED", "USER", userId.toString(), null, java.util.Map.of(
+            "method", restored.method(), "ticket", request.ticket() == null || request.ticket().isBlank() ? "-" : request.ticket().strip()));
+        return restored;
     }
 
     @PostMapping("/{userId}/password")
@@ -88,17 +140,21 @@ class AdminUserController {
     @DeleteMapping("/{userId}/tokens")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
-    void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+    void revokeTokens(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                      @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
+        String why = reason(reason);                                                          // U-21
         tokens.revokeAll(userId);
-        audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId, login(userId));
+        audit.record(me.userId(), "USER_TOKENS_REVOKED", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
 
     /** For a lost phone (E23-S03): never your own. The person is told in the app and by email. */
     @DeleteMapping("/{userId}/two-factor")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @org.springframework.transaction.annotation.Transactional
-    void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId) {
+    void resetTwoFactor(@AuthenticationPrincipal AuthenticatedUser me, @PathVariable("userId") UUID userId,
+                        @org.springframework.web.bind.annotation.RequestParam(name = "reason", required = false) String reason) {
+        String why = reason(reason);                                                          // U-21
         twoFactor.resetByAdmin(me.actor(), userId);
-        audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId, login(userId));
+        audit.record(me.userId(), "USER_TWO_FACTOR_RESET", "USER", userId.toString(), login(userId), java.util.Map.of("reason", why));
     }
 }

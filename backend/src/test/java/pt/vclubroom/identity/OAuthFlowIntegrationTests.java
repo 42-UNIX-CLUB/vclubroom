@@ -242,7 +242,7 @@ class OAuthFlowIntegrationTests {
             .andReturn().getResponse().getContentAsString(), "$.access_token");
 
         mvc.perform(patch("/api/admin/users/" + ada.id()).with(user(admin.id(), true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
             .andExpect(status().isOk());
 
         mvc.perform(get("/api/reactions").with(bearer(access))).andExpect(status().isUnauthorized());

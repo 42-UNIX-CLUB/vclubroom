@@ -26,8 +26,11 @@ public class Ticket {
     @Column(nullable = false)
     private long number;
 
-    @Column(name = "reporter_id", nullable = false)
-    private UUID reporterId;
+    @Column(name = "reporter_id")
+    private UUID reporterId;                                      // null for "I can't log in" (E37-S06)
+
+    @Column(name = "contact_email")
+    private String contactEmail;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -87,6 +90,15 @@ public class Ticket {
         t.updatedAt = now;
         return t;
     }
+
+    /** E37-S06: from someone who can't sign in; the team answers by email. */
+    public static Ticket openCantLogIn(long number, String title, String description, String contactEmail, Instant now) {
+        Ticket t = open(number, null, TicketType.CANT_LOG_IN, title, description, null, null, now);
+        t.contactEmail = contactEmail;
+        return t;
+    }
+
+    public String contactEmail() { return contactEmail; }
 
     public UUID id() { return id; }
     public long number() { return number; }

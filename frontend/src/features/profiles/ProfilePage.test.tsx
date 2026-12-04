@@ -31,7 +31,8 @@ describe("ProfilePage", () => {
     ] });
 
     expect(await screen.findByRole("heading", { name: "Ada Lopes", level: 1 })).toBeTruthy();
-    expect(screen.getByText(/@ada · Here since/)).toBeTruthy();
+    expect(screen.getByText("@ada")).toBeTruthy();
+    expect(screen.getByText(/· Here since/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "https://example.com" })).toBeTruthy();
     const links = within(screen.getByRole("region", { name: "Clubs" })).getAllByRole("link");
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/clubs/chess/about", "/c/climb"]);   // not a member: its public page

@@ -138,6 +138,38 @@ class FeedIntegrationTests {
             .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.actor.id == '" + friend.id() + "')]", hasSize(0)));
     }
 
+    /** U-20: joining a club that needs approval stays out of friends' feeds, unless they share those joins from then on. */
+    @Test
+    void joinsToClubsThatNeedApprovalAreSharedOnlyByChoice() throws Exception {
+        User me = person("Me");
+        User friend = person("Fran Friend");
+        User founder = person("Founder");
+        befriend(me, friend);
+        String quiet = club(founder, "Quiet club")[0];
+        String shared = club(founder, "Shared club")[0];
+        for (String id : List.of(quiet, shared)) {
+            tx.executeWithoutResult(s -> clubRepository.findById(UUID.fromString(id)).orElseThrow().changeJoinPolicy(JoinPolicy.APPROVAL, Instant.now()));
+        }
+        askAndAccept(friend, founder, quiet);
+        mvc.perform(get("/api/me/activity-sharing").with(user(friend.id(), false))).andExpect(jsonPath("$.shareClosedClubJoins").value(false));
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true,\"shareClosedClubJoins\":true}")
+            .andExpect(jsonPath("$.shareClosedClubJoins").value(true));
+        askAndAccept(friend, founder, shared);
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> feed(me)
+            .andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + shared + "')]", hasSize(1))));
+        feed(me).andExpect(jsonPath("$.items[?(@.kind == 'JOINED_CLUB' && @.clubId == '" + quiet + "')]", hasSize(0)));
+        as(friend, put("/api/me/activity-sharing"), "{\"shareWithFriends\":true}")     // an older client: the choice stays
+            .andExpect(jsonPath("$.shareClosedClubJoins").value(true));
+    }
+
+    private void askAndAccept(User who, User owner, String clubId) throws Exception {
+        String request = as(who, post("/api/clubs/{id}/join", clubId), "{}").andReturn().getResponse().getContentAsString();
+        String requestId = JsonPath.read(request, "$.requestId");
+        as(owner, post("/api/clubs/{clubId}/join-requests/{id}/approve", clubId, requestId), "{}").andExpect(status().is2xxSuccessful());
+        await().atMost(Duration.ofSeconds(10)).until(() -> authorization.isActiveMember(UUID.fromString(clubId), who.id()));
+    }
+
     @Test
     void nothingAcrossABlockEitherWay() throws Exception {
         User me = person("Me");

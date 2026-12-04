@@ -133,12 +133,67 @@ export function useCreateUser() {
   });
 }
 
+export type Restored = { method?: string; sentTo?: string; temporaryPassword?: string };
+
+/** E37-S06: restore someone's access (never an admin's): a sign-in link by email, or a temporary password. */
+export function useRestoreAccess() {
+  return useMutation({
+    mutationFn: async ({ userId, method, ticket }: { userId: string; method: "SIGN_IN_LINK" | "TEMPORARY_PASSWORD"; ticket?: string }) =>
+      (await api.POST("/api/admin/users/{userId}/restore-access", { params: { path: { userId } }, body: { method, ticket } })).data as Restored,
+  });
+}
+
+export type MergePreview = components["schemas"]["MergePreview"];
+export type MergeCount = components["schemas"]["MergeCount"];
+
+/** E37-S04: the dry run of merging mergeIn into keep (the same code as the merge, rolled back). */
+export function useMergePreview(keepId: string, mergeInId: string | null) {
+  return useQuery({
+    queryKey: ["admin", "merge", keepId, mergeInId],
+    enabled: !!keepId && !!mergeInId,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/admin/users/{userId}/merge", { params: { path: { userId: keepId }, query: { mergeIn: mergeInId ?? "" } } });
+      if (error) throw error;
+      return data as MergePreview;
+    },
+  });
+}
+
+export function useMergeAccounts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ keepId, mergeInId, confirmLogin, reason }: { keepId: string; mergeInId: string; confirmLogin: string; reason: string }) =>
+      (await api.POST("/api/admin/users/{userId}/merge", { params: { path: { userId: keepId } }, body: { mergeInId, confirmLogin, reason } })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin"] }),
+  });
+}
+
+/** E37-S02: the 42 login an account waits for; "" clears it. */
+export function useExpectFortyTwoLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, login }: { userId: string; login: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { expectedFortyTwoLogin: login } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 /** Role and/or status; the server ends that person's sessions (BR-24). */
+/** U-16: an admin overrides someone's label; "" goes back to automatic. */
+export function useOverrideLabel() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, labelOverride }: { userId: string; labelOverride: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { labelOverride } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 export function useUpdateUser() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ userId, platformRole, status }: { userId: string; platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED" }) =>
-      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { platformRole, status } })).data as AdminUser,
+    mutationFn: async ({ userId, platformRole, status, reason }: { userId: string; platformRole?: "USER" | "ADMIN"; status?: "ACTIVE" | "DISABLED"; reason?: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { platformRole, status, reason } })).data as AdminUser,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
 }
@@ -154,8 +209,8 @@ export function useResetPassword() {
 /** Every personal access token of someone stops working (E20-S02). */
 export function useRevokeUserTokens() {
   return useMutation({
-    mutationFn: async (userId: string) => {
-      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId } } });
+    mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
+      await api.DELETE("/api/admin/users/{userId}/tokens", { params: { path: { userId }, query: { reason } } });
     },
   });
 }
@@ -164,8 +219,8 @@ export function useRevokeUserTokens() {
 export function useResetUserTwoFactor() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (userId: string) => {
-      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId } } });
+    mutationFn: async ({ userId, reason }: { userId: string; reason: string }) => {
+      await api.DELETE("/api/admin/users/{userId}/two-factor", { params: { path: { userId }, query: { reason } } });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
@@ -240,7 +295,15 @@ export function useOps() {
 }
 
 export type AuditEntry = components["schemas"]["AuditEntry"];
-export type AuditFilters = { action?: string; actor?: string; from?: string; to?: string };
+export type AuditFilters = { action?: string; actor?: string; target?: string; from?: string; to?: string };
+
+/** U-21: every admin who appears in the log, for the filter. */
+export function useAuditActors() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "audit-actors"],
+    queryFn: async () => (await api.GET("/api/admin/audit/actors")).data ?? [],
+  });
+}
 
 /** The audit log (E35-S02), newest first, 50 at a time. */
 export function useAuditLog(filters: AuditFilters) {
@@ -292,5 +355,32 @@ export function useTrustApp() {
       return data;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+  });
+}
+
+/** U-15: Admin › Settings › "42 logins on profiles". toRename: how many get a made-up name if hidden now. */
+export function useFortyTwoLoginsSetting() {
+  return useQuery({
+    queryKey: [...adminKeys.all(), "forty-two-logins"],
+    queryFn: async () => (await api.GET("/api/admin/settings/forty-two-logins")).data as { mode: "SHOWN" | "HIDDEN"; toRename: number },
+  });
+}
+
+export function useSwitchFortyTwoLogins() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ mode, reason }: { mode: "SHOWN" | "HIDDEN"; reason: string }) =>
+      (await api.PUT("/api/admin/settings/forty-two-logins", { body: { mode, reason } })).data,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: adminKeys.all() }),
+  });
+}
+
+/** U-15: an admin shows or hides someone's 42 login; "" goes back to the platform's setting. */
+export function useFortyTwoLoginVisibility() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, visibility }: { userId: string; visibility: "" | "SHOWN" | "HIDDEN" }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { fortyTwoLoginVisibility: visibility } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
   });
 }

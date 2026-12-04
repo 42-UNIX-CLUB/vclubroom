@@ -24,6 +24,9 @@ class SupportNotificationListener {
 
     @ApplicationModuleListener
     void on(TicketSubmitted e) {
+        if (e.reporterId() == null) {
+            return;                                                     // E37-S06: no account; the team answers by email
+        }
         dispatcher.dispatch(new NotificationDraft(NotificationType.SUPPORT_TICKET_RECEIVED,
             e.ref() + " received: " + e.title(),
             "Thanks for writing to us. The team answers on the ticket's page, and you'll hear about it here.",
@@ -32,6 +35,9 @@ class SupportNotificationListener {
 
     @ApplicationModuleListener
     void on(TicketReplied e) {
+        if (e.reporterId() == null) {
+            return;
+        }
         String body = e.body().length() <= EXCERPT ? e.body() : e.body().substring(0, EXCERPT) + "…";
         dispatcher.dispatch(new NotificationDraft(NotificationType.SUPPORT_TICKET_REPLIED,
             e.ref() + ": the team answered “" + e.title() + "”", body,
@@ -40,6 +46,9 @@ class SupportNotificationListener {
 
     @ApplicationModuleListener
     void on(TicketStatusChanged e) {
+        if (e.reporterId() == null) {
+            return;
+        }
         boolean waiting = "WAITING_ON_REPORTER".equals(e.status());
         dispatcher.dispatch(new NotificationDraft(e.closed() ? NotificationType.SUPPORT_TICKET_CLOSED : NotificationType.SUPPORT_TICKET_UPDATED,
                 e.closed() ? e.ref() + " is closed: " + e.statusLabel() : e.ref() + " is now " + e.statusLabel().toLowerCase(Locale.ROOT),

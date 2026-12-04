@@ -26,8 +26,35 @@ public class User {
     @Column(name = "ft_id")
     private Long ftId;
 
+    @Column(name = "ft_login")
+    private String ftLogin;                                      // E37-S01: the linked 42 login
+
+    @Column(name = "expected_ft_login")
+    private String expectedFtLogin;                              // E37-S02: prepared by an admin for this 42 login
+
+    @Column(name = "welcome_pending", nullable = false)
+    private boolean welcomePending;                              // E37-S02: the one-time welcome after that first login
+
+    @Column(name = "password_must_change", nullable = false)
+    private boolean passwordMustChange;                          // E37-S06: logged in with a temporary password
+
     @Column(nullable = false)
     private String login;
+
+    @Column(nullable = false)
+    private String handle;                                       // U-15: the Clubroom name, public; login stays for sign-in
+
+    @Column(name = "handle_changed_at")
+    private Instant handleChangedAt;
+
+    @Column(name = "handle_auto", nullable = false)
+    private boolean handleAuto;
+
+    @Column(name = "ft_login_override")
+    private String ftLoginOverride;                              // U-15: SHOWN or HIDDEN by an admin; null = the platform's
+
+    @Column(name = "show_ft_login", nullable = false)
+    private boolean showFtLogin;
 
     private String email;
 
@@ -60,6 +87,12 @@ public class User {
     @Column(name = "ft_staff", nullable = false)
     private boolean ftStaff;
 
+    @Column(name = "local_label", nullable = false)
+    private String localLabel = "GUEST";                         // U-16: GUEST or PARTNER, for accounts not linked to 42
+
+    @Column(name = "label_override")
+    private String labelOverride;                                // U-16: an admin's choice; NONE = no label; null = derived
+
     @Column(name = "ft_active")
     private Boolean ftActive;                                    // E28-S02: OIDC's ft_active; null = unknown
 
@@ -75,6 +108,9 @@ public class User {
     @Column(name = "bio")
     private String bio;
 
+    @Column(name = "merged_into")
+    private UUID mergedInto;                                     // E37-S04: closed, merged into this account
+
     @Version
     private Long version;   // null until the first save, so Spring Data persists (not merges) new users
 
@@ -87,7 +123,9 @@ public class User {
         u.id = UUID.randomUUID();
         u.provider = AuthProvider.FORTY_TWO;
         u.ftId = p.ftId();
+        u.ftLogin = p.login();
         u.login = p.login();
+        u.handle = p.login().toLowerCase(java.util.Locale.ROOT);
         u.platformRole = bootstrapAdmin ? PlatformRole.ADMIN : PlatformRole.USER;
         u.status = UserStatus.ACTIVE;
         u.createdAt = now.truncatedTo(ChronoUnit.MICROS);
@@ -101,6 +139,7 @@ public class User {
         u.id = UUID.randomUUID();
         u.provider = AuthProvider.LOCAL;
         u.login = login;
+        u.handle = login.toLowerCase(java.util.Locale.ROOT);
         u.displayName = displayName;
         u.email = email;
         u.passwordHash = passwordHash;
@@ -112,6 +151,7 @@ public class User {
     }
 
     public void syncFromFortyTwo(FortyTwoProfile p, Instant now) {
+        this.ftLogin = p.login();
         this.email = p.email();
         this.displayName = p.displayName();
         this.avatarUrl = p.avatarUrl();
@@ -150,11 +190,103 @@ public class User {
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
-    public void changePasswordHash(String newHash, Instant now) {
-        if (provider != AuthProvider.LOCAL) {
-            throw new IllegalStateException("Only local accounts have passwords");
+    /** E37-S01: links this account to a 42 account; its snapshot comes along. The login stays the account's own. */
+    public void linkFortyTwo(FortyTwoProfile p, Instant now) {
+        this.ftId = p.ftId();
+        syncFromFortyTwo(p, now);
+    }
+
+    /** E37-S01: drops the 42 link; never the last way to sign in. */
+    public void unlinkFortyTwo(Instant now) {
+        if (passwordHash == null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("LAST_SIGN_IN_METHOD", "Add a password first, so you can still log in.");
         }
+        this.ftId = null;
+        this.ftLogin = null;
+        this.ftActive = null;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S01: removes the password; never the last way to sign in. */
+    public void removePassword(Instant now) {
+        if (ftId == null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("LAST_SIGN_IN_METHOD", "Link 42 first, so you can still log in.");
+        }
+        this.passwordHash = null;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */
+    /**
+     * U-16: the admin's override, else STAFF or ALUMNI from 42 for linked accounts (students: none), else the local label.
+     */
+    public pt.vclubroom.identity.api.AccountLabel label() {
+        if (labelOverride != null) {
+            return "NONE".equals(labelOverride) ? null : pt.vclubroom.identity.api.AccountLabel.valueOf(labelOverride);
+        }
+        if (fortyTwoLinked()) {
+            return ftStaff ? pt.vclubroom.identity.api.AccountLabel.STAFF
+                : ftAlumni ? pt.vclubroom.identity.api.AccountLabel.ALUMNI : null;
+        }
+        return pt.vclubroom.identity.api.AccountLabel.valueOf(localLabel);
+    }
+
+    public String localLabel() { return localLabel; }
+
+    public String labelOverride() { return labelOverride; }
+
+    /** U-16: GUEST or PARTNER, picked when an admin creates the account. */
+    public void chooseLocalLabel(pt.vclubroom.identity.api.AccountLabel label, Instant now) {
+        if (label != pt.vclubroom.identity.api.AccountLabel.GUEST && label != pt.vclubroom.identity.api.AccountLabel.PARTNER) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("INVALID_LABEL", "A local account is a Guest or a Partner.");
+        }
+        this.localLabel = label.name();
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** U-16: an admin's override (STAFF, ALUMNI, GUEST, PARTNER or NONE); null goes back to the derived label. */
+    public void overrideLabel(String override, Instant now) {
+        this.labelOverride = override;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public void expectFortyTwoLogin(String login, Instant now) {
+        if (login != null && ftId != null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("FORTY_TWO_ALREADY_LINKED", "This account is already linked to 42.");
+        }
+        this.expectedFtLogin = login;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S02: the first Login with 42 with the expected login: linked, and a welcome to show once. */
+    public void linkPrepared(FortyTwoProfile p, Instant now) {
+        linkFortyTwo(p, now);
+        this.expectedFtLogin = null;
+        this.welcomePending = true;
+    }
+
+    public void welcomeSeen() { this.welcomePending = false; }
+
+    /** E37-S06: a temporary password from an admin; the person picks their own right after logging in. */
+    public void temporaryPassword(String hash, Instant now) {
+        changePasswordHash(hash, now);
+        this.passwordMustChange = true;
+    }
+
+    public boolean passwordMustChange() { return passwordMustChange; }
+
+    public String expectedFtLogin() { return expectedFtLogin; }
+
+    public boolean welcomePending() { return welcomePending; }
+
+    public boolean fortyTwoLinked() { return ftId != null; }
+
+    public String ftLogin() { return ftLogin; }
+
+    /** Any account may have a password (E37-S01); 42 accounts used to have none. */
+    public void changePasswordHash(String newHash, Instant now) {
         this.passwordHash = newHash;
+        this.passwordMustChange = false;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 
@@ -162,6 +294,47 @@ public class User {
     public boolean isActive() { return status == UserStatus.ACTIVE; }
     public UUID id() { return id; }
     public String login() { return login; }
+
+    public String handle() { return handle; }
+
+    public Instant handleChangedAt() { return handleChangedAt; }
+
+    public boolean handleAuto() { return handleAuto; }
+
+    public String ftLoginOverride() { return ftLoginOverride; }
+
+    public boolean showFtLogin() { return showFtLogin; }
+
+    /** U-15: chosen by the person (counts for the cooldown) or made by the platform (auto, no cooldown). */
+    public void changeHandle(String newHandle, boolean auto, Instant now) {
+        this.handle = newHandle;
+        this.handleAuto = auto;
+        if (!auto) {
+            this.handleChangedAt = now.truncatedTo(ChronoUnit.MICROS);
+        }
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public void overrideFtLoginVisibility(String override, Instant now) {
+        this.ftLoginOverride = override;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    public void chooseShowFtLogin(boolean show, Instant now) {
+        this.showFtLogin = show;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** U-15: whether this person's 42 login shows, given the platform setting (true = shown to everyone). */
+    public boolean ftLoginVisible(boolean platformShows) {
+        if (ftLogin == null) {
+            return false;
+        }
+        if (ftLoginOverride != null) {
+            return "SHOWN".equals(ftLoginOverride);
+        }
+        return platformShows || showFtLogin;
+    }
 
     public Long ftId() { return ftId; }
 
@@ -176,4 +349,5 @@ public class User {
     public Instant createdAt() { return createdAt; }
     public Instant lastLoginAt() { return lastLoginAt; }
     public String bio() { return bio; }
+    public UUID mergedInto() { return mergedInto; }
 }

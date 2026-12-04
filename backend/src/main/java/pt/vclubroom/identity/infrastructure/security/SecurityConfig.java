@@ -142,9 +142,15 @@ class SecurityConfig {
                 .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
             .oauth2Login(oauth -> oauth
                 .userInfoEndpoint(userInfo -> userInfo.userService(fortyTwoUserService))
-                .successHandler((request, response, authentication) ->                // E23-S02: a code first?
-                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? "/login/two-factor" : "/"))
-                .failureUrl("/login?error"))
+                .successHandler((request, response, authentication) -> {
+                    if (FortyTwoLinkIntent.finish(request.getSession(false))) {          // E37-S01: back to Settings
+                        response.sendRedirect("/settings/security?linked=forty-two");   // already signed in, second factor included
+                        return;
+                    }
+                    response.sendRedirect(secondFactor.signIn(authentication, request, response) ? "/login/two-factor" : "/");   // E23-S02
+                })
+                .failureHandler((request, response, exception) -> response.sendRedirect(
+                    FortyTwoLinkIntent.finish(request.getSession(false)) ? "/settings/security?link-error=forty-two" : "/login?error")))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")                                   // POST + CSRF
                 .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT))

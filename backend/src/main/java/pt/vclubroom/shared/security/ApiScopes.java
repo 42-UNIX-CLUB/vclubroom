@@ -18,12 +18,12 @@ public final class ApiScopes {
 
     /** Never with a token, whatever its scopes. */
     private static final List<PathPattern> NOT_FOR_TOKENS = patterns(
-        "/api/admin/**", "/api/auth/**", "/api/me/password", "/api/me/two-factor/**", "/api/me/blocks/**", "/api/me/friends/**",
+        "/api/admin/**", "/api/auth/**", "/api/me/password", "/api/me/sign-in-methods", "/api/me/sign-in-methods/**", "/api/me/welcome-seen", "/api/me/clubroom-name", "/api/me/clubroom-name/**", "/api/me/two-factor/**", "/api/me/blocks/**", "/api/me/friends/**",
         "/api/me/friend-requests/**", "/api/users/{userId}/friendship", "/api/users/{userId}/follow", "/api/users/{userId}/look", "/api/me/look",
         "/api/users/{userId}/pinned-community-post", "/api/me/pinned-community-post", "/api/me/activity-sharing", "/api/me/feed", "/api/conversations/**",
         "/api/conversation-messages/**", "/api/me/messaging", "/api/users/{userId}/can-message", "/api/me/tokens/**",
         "/api/me/apps/**", "/api/me/authorized-apps/**", "/api/oauth/**", "/api/community/**",
-        "/api/me/presence", "/api/me/status", "/api/presence", "/api/presence/**");
+        "/api/me/presence", "/api/me/status", "/api/presence", "/api/presence/**", "/api/me/typing", "/api/channels/{channelId}/typing");
 
     /** The first match wins: specific paths before the general ones. */
     private static final List<Map.Entry<PathPattern, ApiArea>> AREAS = Stream.of(
@@ -35,7 +35,7 @@ public final class ApiScopes {
                 "/api/channels/{channelId}/posts/**", "/api/posts/**",
                 "/api/comments/**", "/api/reactions"),
             area(ApiArea.CHAT, "/api/clubs/{clubId}/chat-unread", "/api/channels/{channelId}/messages/**", "/api/messages/**"),
-            area(ApiArea.CLUBS, "/api/goals/**", "/api/goal-items/**", "/api/me/goal-deadlines", "/api/me/goals/**", "/api/users/{userId}/badges", "/api/me/badges/**"),
+            area(ApiArea.CLUBS, "/api/emoji/**", "/api/goals/**", "/api/goal-items/**", "/api/me/goal-deadlines", "/api/me/goals/**", "/api/users/{userId}/badges", "/api/me/badges/**"),
             area(ApiArea.CLUBS, "/api/clubs/**", "/api/spaces/**", "/api/channels/**", "/api/ownership-invitations/**",
                 "/api/reports/**",
                 "/api/invite-links/**",

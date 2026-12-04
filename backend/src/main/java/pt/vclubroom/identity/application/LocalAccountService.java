@@ -37,7 +37,19 @@ public class LocalAccountService {
     static final int MIN_PASSWORD = 10;
     static final int MAX_PASSWORD_BYTES = 72;                                  // all bcrypt reads; it refuses more
 
-    public record NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin) { }
+    public record NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin,
+                                  String expectedFortyTwoLogin, pt.vclubroom.identity.api.AccountLabel label) {
+        public NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin) {
+            this(login, displayName, email, temporaryPassword, admin, null, null);
+        }
+
+        public NewLocalAccount(String login, String displayName, String email, String temporaryPassword, boolean admin,
+                               String expectedFortyTwoLogin) {
+            this(login, displayName, email, temporaryPassword, admin, expectedFortyTwoLogin, null);
+        }
+    }
+
+    private static final java.util.regex.Pattern FT_LOGIN = java.util.regex.Pattern.compile("[a-z0-9][a-z0-9-]{0,31}");
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -46,10 +58,14 @@ public class LocalAccountService {
     private final AuthorizedAppService authorizedApps;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
                         AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
-                        Clock clock) {
+                        Clock clock,
+                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
+        this.names = names;
+        this.events = events;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
@@ -76,13 +92,59 @@ public class LocalAccountService {
             throw new InvalidRequestException("INVALID_LOGIN",
                 "Use 3 to 30 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit.");
         }
-        if (users.existsByLoginIgnoreCase(login)) {                                         // BR-23: 42 logins too
+        if (users.existsByLoginIgnoreCase(login) || users.existsOtherWithHandleOrLogin(login, UUID.randomUUID())
+            || pt.vclubroom.identity.domain.HandleRules.RESERVED.contains(login)) {         // BR-23: 42 logins too; U-15: names
             throw new ConflictException("LOGIN_TAKEN", "Someone already uses the login " + login + ".");
         }
         String email = account.email() == null || account.email().isBlank() ? null : account.email().strip();
         User user = User.createLocal(login, account.displayName().strip(), email, encode(account.temporaryPassword()),
             account.admin() ? PlatformRole.ADMIN : PlatformRole.USER, clock.instant());
+        String expected = expectedLogin(account.expectedFortyTwoLogin(), null);
+        if (expected != null) {
+            user.expectFortyTwoLogin(expected, clock.instant());                          // E37-S02
+        }
+        if (account.label() != null) {
+            user.chooseLocalLabel(account.label(), clock.instant());                      // U-16: INVALID_LABEL
+        }
         return view(users.save(user));
+    }
+
+    /** U-16: an admin overrides someone's label; "" or null with clear goes back to the derived one. */
+    @Transactional
+    public AdminUserView overrideLabel(UUID userId, String override) {
+        String value = override == null || override.isBlank() ? null : override.strip().toUpperCase(java.util.Locale.ROOT);
+        if (value != null && !java.util.Set.of("STAFF", "ALUMNI", "GUEST", "PARTNER", "NONE").contains(value)) {
+            throw new InvalidRequestException("INVALID_LABEL", "Use Staff, Alumni, Guest, Partner or no label.");
+        }
+        User user = load(userId);
+        user.overrideLabel(value, clock.instant());
+        return view(user);
+    }
+
+    /** E37-S02: set, change or clear (blank) the 42 login an account is prepared for. */
+    @Transactional
+    public AdminUserView expectFortyTwoLogin(UUID userId, String login) {
+        User user = load(userId);
+        user.expectFortyTwoLogin(expectedLogin(login, userId), clock.instant());          // FORTY_TWO_ALREADY_LINKED
+        return view(user);
+    }
+
+    /** null for blank; otherwise a 42-style login no other account has linked or is prepared for. */
+    private String expectedLogin(String raw, UUID self) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String login = raw.strip().toLowerCase();
+        if (!FT_LOGIN.matcher(login).matches()) {
+            throw new InvalidRequestException("INVALID_FORTY_TWO_LOGIN", "Use the person's 42 login: lowercase letters, digits and dashes.");
+        }
+        if (users.existsByFtLoginIgnoreCase(login)) {
+            throw new ConflictException("FORTY_TWO_LINKED_ELSEWHERE", "Another account is already linked to the 42 login " + login + ".");
+        }
+        users.findPreparedFor(login).filter(other -> !other.id().equals(self)).ifPresent(other -> {
+            throw new ConflictException("FORTY_TWO_ALREADY_EXPECTED", "Another account is already prepared for " + login + ".");
+        });
+        return login;
     }
 
     /** Role and/or status; never your own, so an admin can't lock themselves out by mistake. */
@@ -123,16 +185,24 @@ public class LocalAccountService {
     /** The owner of a local account; their other browsers are logged out, this one stays. */
     @Transactional
     public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId) {
-        User user = requireLocal(load(userId));
+        User user = load(userId);
+        if (user.passwordHash() == null) {
+            throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
+        }
         if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.passwordHash())) {
             throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
     }
 
     private User load(UUID userId) {
-        return users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        User user = users.findById(userId).orElseThrow(() -> new NotFoundException("USER_NOT_FOUND", "User not found"));
+        if (user.mergedInto() != null) {
+            throw new BusinessRuleException("ACCOUNT_MERGED", "This account was merged into another one and can't be changed.");
+        }
+        return user;
     }
 
     private static User requireLocal(User user) {
@@ -140,6 +210,10 @@ public class LocalAccountService {
             throw new BusinessRuleException("NOT_LOCAL_ACCOUNT", "This account logs in with 42 and has no password here.");
         }
         return user;
+    }
+
+    String encodeForSignInMethods(String password) {
+        return encode(password);
     }
 
     private String encode(String password) {
@@ -153,12 +227,22 @@ public class LocalAccountService {
         return passwordEncoder.encode(password);
     }
 
+    private final ClubroomNameService names;
+
+    /** U-15: an admin shows or hides someone's 42 login (SHOWN, HIDDEN, "" = the platform's). */
+    @Transactional
+    public AdminUserView overrideFortyTwoLogin(UUID userId, String visibility) {
+        return view(names.overrideFortyTwoLogin(userId, visibility));
+    }
+
     private AdminUserView view(User u) {
         return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
     }
 
-    private static AdminUserView view(User u, boolean twoFactorEnabled) {
+    private AdminUserView view(User u, boolean twoFactorEnabled) {
+        String mergedInto = u.mergedInto() == null ? null : users.findById(u.mergedInto()).map(User::handle).orElse(null);  // E37-S04
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
-            u.createdAt(), u.lastLoginAt(), twoFactorEnabled);
+            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
+            u.handle(), u.ftLoginOverride(), mergedInto);
     }
 }

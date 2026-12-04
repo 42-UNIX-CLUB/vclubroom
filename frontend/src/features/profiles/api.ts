@@ -91,3 +91,40 @@ export function usePinnedPost(userId: string | undefined) {
     enabled: !!userId,
   });
 }
+
+/** U-15: my Clubroom name and whether my 42 login shows (Settings › Profile). */
+export type MyName = {
+  handle: string;
+  changeableFrom?: string | null;
+  fortyTwoLogin?: string | null;
+  showFortyTwoLogin: boolean;
+  platformMode: "SHOWN" | "HIDDEN";
+  lockedBy?: "PLATFORM" | "ADMIN" | null;
+};
+
+export function useMyName() {
+  return useQuery({
+    queryKey: ["clubroom-name"],
+    queryFn: async () => (await api.GET("/api/me/clubroom-name")).data as MyName,
+  });
+}
+
+export function useChangeName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (handle: string) => (await api.PUT("/api/me/clubroom-name", { body: { handle } })).data as MyName,
+    onSuccess: (data) => {
+      queryClient.setQueryData(["clubroom-name"], data);
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
+}
+
+export function useShowFortyTwoLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (show: boolean) =>
+      (await api.PUT("/api/me/clubroom-name/forty-two-login", { body: { show } })).data as MyName,
+    onSuccess: (data) => queryClient.setQueryData(["clubroom-name"], data),
+  });
+}

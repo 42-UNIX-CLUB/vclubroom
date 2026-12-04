@@ -26,7 +26,7 @@ spring:
     # One schema per module (no cross-schema FKs). Flyway creates them only on an empty database;
     # db/migration/shared creates them too, so databases migrated before this list existed get them as well.
     create-schemas: true
-    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit,goals
+    schemas: identity,club,membership,groups,space,forum,media,chat,calendar,notification,discovery,history,support,report,social,conversation,community,audit,goals,emoji
     default-schema: public   # flyway_schema_history and event_publication stay in public
 
   jpa:
@@ -208,6 +208,7 @@ app:
     session-writes: { burst: 60, per-hour: 1200 }
     chat-messages: { burst: 30, per-hour: 600 }
     reports: { burst: 5, per-hour: 20 }
+    password-resets: { burst: 5, per-hour: 20 }   # E37-S03: "Forgot password?" per address, on top of anonymous
   calendar:
     reminder-interval: PT1M            # how often ReminderScheduler sends due reminders (24 h and 1 h before: ReminderKind)
     display-zone: Europe/Lisbon

@@ -1,13 +1,18 @@
+import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { PasswordForm, TwoFactorPanel, useMe } from "@/features/auth";
+import { api } from "@/shared/api/client";
+import { PasswordForm, SignInMethodsCard, TwoFactorPanel, useMe } from "@/features/auth";
 import { CalendarFeedPanel } from "@/features/calendar";
-import { MessagingSettingsForm } from "@/features/conversations";
+import { MessagingSettingsForm, TypingSettingForm } from "@/features/conversations";
 import { AppsPanel, AuthorizedAppsPanel, TokensPanel } from "@/features/developer";
 import { ActivitySharingForm } from "@/features/feed";
 import { FriendsPanel } from "@/features/friends";
 import { PreferencesForm } from "@/features/notifications";
-import { BioForm, BlockedPeople, ProfileLookForm } from "@/features/profiles";
+import { BusyBanner } from "@/features/presence";
+import { BioForm, BlockedPeople, ClubroomNameForm, ProfileLookForm } from "@/features/profiles";
+import { setPlayAnimatedEmoji, usePlayAnimatedEmoji } from "@/shared/lib/playAnimatedEmoji";
 import { PageHeader } from "@/shared/ui/PageHeader";
+import { Switch } from "@/shared/ui/switch";
 import { BadgeSettings } from "@/features/goals";
 import { ThemeToggle } from "@/shared/ui/ThemeToggle";
 
@@ -28,6 +33,7 @@ export function ProfileSettings() {
       <PageHeader title="Profile" description="What people see on your profile page." />
       {me?.login && (
         <div className="space-y-8">
+          <ClubroomNameForm />
           <BioForm login={me.login} />
           {me.id && <ProfileLookForm userId={me.id} />}
           {me.id && <BadgeSettings userId={me.id} />}
@@ -43,7 +49,7 @@ export function PrivacySettings() {
       <PageHeader title="Privacy and people" description="Who you're connected to, and who can reach you." />
       <div className="space-y-10">
         <Part id="friends" title="Friends"><FriendsPanel /><ActivitySharingForm /></Part>
-        <Part id="messaging" title="Messages"><MessagingSettingsForm /></Part>
+        <Part id="messaging" title="Messages"><MessagingSettingsForm /><TypingSettingForm /></Part>
         <Part id="blocked" title="Blocked people"><BlockedPeople /></Part>
       </div>
     </>
@@ -54,8 +60,23 @@ export function NotificationSettings() {
   return (
     <>
       <PageHeader title="Notifications" description="Where each kind of news reaches you. Saved as you go." />
+      <BusyBanner />
       <PreferencesForm />
     </>
+  );
+}
+
+/** E39-S02: clubs' animated emoji play, or show their first frame until hovered. Defaults to off under reduced motion. */
+function AnimatedEmojiSetting() {
+  const on = usePlayAnimatedEmoji();
+  return (
+    <div className="flex max-w-xl items-start justify-between gap-4">
+      <div>
+        <p id="play-animated-emoji" className="text-sm font-medium">Play animated emoji</p>
+        <p className="text-sm text-muted-foreground">When off, animated emoji show still and play when you hover over or focus them.</p>
+      </div>
+      <Switch aria-labelledby="play-animated-emoji" checked={on} onCheckedChange={(value) => setPlayAnimatedEmoji(value)} />
+    </div>
   );
 }
 
@@ -63,19 +84,29 @@ export function AppearanceSettings() {
   return (
     <>
       <PageHeader title="Appearance" />
-      <ThemeToggle />
+      <div className="space-y-8">
+        <ThemeToggle />
+        <AnimatedEmojiSetting />
+      </div>
     </>
   );
 }
 
+/** Changing a password, for accounts that have one (E37-S01: 42 accounts too, once they set one). */
+function PasswordPart() {
+  const { data } = useQuery({ queryKey: ["sign-in-methods"], queryFn: async () => (await api.GET("/api/me/sign-in-methods")).data });
+  if (!data?.passwordSet) return null;
+  return <Part id="password" title="Change password"><PasswordForm /></Part>;
+}
+
 export function SecuritySettings() {
-  const { data: me } = useMe();
   return (
     <>
       <PageHeader title="Account and security" />
       <div className="space-y-10">
+        <Part id="sign-in-methods" title="Sign-in methods"><SignInMethodsCard /></Part>
         <Part id="two-factor" title="Two-factor sign-in"><TwoFactorPanel /></Part>
-        {me?.provider === "LOCAL" && <Part id="password" title="Password"><PasswordForm /></Part>}
+        <PasswordPart />
       </div>
     </>
   );

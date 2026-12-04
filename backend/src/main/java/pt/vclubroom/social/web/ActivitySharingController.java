@@ -26,6 +26,7 @@ class ActivitySharingController {
 
     @PutMapping("/api/me/activity-sharing")
     ActivitySharing changeActivitySharing(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody ActivitySharing request) {
-        return sharing.change(me.userId(), request == null || request.shareWithFriends());
+        return sharing.change(me.userId(), request == null || request.shareWithFriends(),
+            request == null ? null : request.shareClosedClubJoins());
     }
 }

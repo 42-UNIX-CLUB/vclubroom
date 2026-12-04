@@ -1,6 +1,6 @@
 import { CrownIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { useMe } from "@/features/auth";
 import { MessageButton } from "@/features/conversations";
@@ -8,6 +8,7 @@ import { FollowButton, FollowCounts, FriendButton } from "@/features/friends";
 import { ReportButton } from "@/features/reports";
 import { ApiError } from "@/shared/api/errors";
 import { formatDate } from "@/shared/lib/dates";
+import { cn } from "@/shared/lib/utils";
 import { Badge } from "@/shared/ui/badge";
 import { Button, buttonVariants } from "@/shared/ui/button";
 import { CustomStatus, PresenceDot, usePresence } from "@/features/presence";
@@ -19,6 +20,7 @@ import { LinkedText } from "@/shared/ui/LinkedText";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { BadgeList } from "@/features/goals";
 import { useBlock, useBlockedIds, usePinnedPost, useProfile, useProfileLook } from "./api";
+import { AccountLabel } from "@/shared/ui/AccountLabel";
 
 /**
  * /u/:login (E24-S01): someone's profile. Their clubs are the ones I'm in too, plus the ones they own: a club's
@@ -42,6 +44,9 @@ export function ProfilePage() {
   }
   if (!profile?.person) return <EmptyState icon={UserRoundXIcon} title="Couldn't load this profile" description="Please try again." />;
   const person = profile.person;
+  if (person.login && person.login.toLowerCase() !== login.toLowerCase()) {
+    return <Navigate to={`/u/${person.login}`} replace />;                // E37-S04: a merged account's old link
+  }
   const name = person.displayName ?? person.login ?? "";
   const isMe = !!me?.id && me.id === person.id;
   const isBlocked = !!person.id && blocked.has(person.id);
@@ -50,33 +55,38 @@ export function ProfilePage() {
   return (
     <div className="max-w-2xl space-y-8">
       {person.active && (
-        <div aria-hidden="true" className="-mb-4 h-28 overflow-hidden rounded-xl sm:h-36" style={{ backgroundColor: accentOf(look?.accent).fill }}>
-          {look?.bannerUrl && <img src={look.bannerUrl} alt="" className="size-full object-cover" />}
+        <div aria-hidden="true" className="h-28 overflow-hidden rounded-xl sm:h-36" style={{ backgroundColor: accentOf(look?.accent).fill }}>
+          {/* No banner: the accent with a pixel dither (as clubs have), never a flat block. */}
+          {look?.bannerUrl ? <img src={look.bannerUrl} alt="" className="size-full object-cover" />
+            : <div className="size-full [background-image:repeating-conic-gradient(rgb(255_255_255/0.14)_0_25%,transparent_0_50%)] [background-size:8px_8px]" />}
         </div>
       )}
       <header className="flex flex-wrap items-center gap-4">
-        <span className="relative">
+        <div className={cn(person.active && "-mt-14 w-full")}><span className="relative inline-block rounded-xl bg-background p-1">
           <ClubAvatar name={name} url={person.avatarUrl} size="lg" />
           {person.active && <PresenceDot presence={presence} className="absolute right-0 bottom-0 size-3.5" />}
-        </span>
+        </span></div>
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold">{name}</h1>
+          <h1 className="text-2xl font-extrabold break-words">{name}<AccountLabel label={person.label} className="ml-2" /></h1>
           {person.active && <CustomStatus presence={presence} className="block" />}
           <p className="text-sm text-muted-foreground">
-            @{person.login}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
+            <span className="font-mono text-xs">@{person.login}</span>{person.fortyTwoLogin ? ` · 42: ${person.fortyTwoLogin}` : ""}{person.joinedAt ? ` · Here since ${formatDate(person.joinedAt)}` : ""}
           </p>
           {person.active && person.id && <FollowCounts userId={person.id} />}
         </div>
-        {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
-        {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
-        {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
-        {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
-        {!isMe && person.id && (isBlocked
-          ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
-              onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
-            })}>Unblock</Button>
-          : <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Block</Button>)}
-        {!isMe && person.id && person.active && <ReportButton targetType="USER" targetId={person.id} variant="icon" />}
+        {/* Actions get their own line on phones, so the name keeps its width. */}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          {isMe && <Link to="/settings/profile" className={buttonVariants({ variant: "outline", size: "sm" })}>Edit profile</Link>}
+          {!isMe && person.id && person.active && !isBlocked && <FollowButton userId={person.id} name={name} />}
+          {!isMe && person.id && person.active && !isBlocked && <FriendButton userId={person.id} name={name} />}
+          {!isMe && person.id && person.active && !isBlocked && <MessageButton userId={person.id} />}
+          {!isMe && person.id && (isBlocked
+            ? <Button variant="outline" size="sm" disabled={block.isPending} onClick={() => block.mutate({ userId: person.id ?? "", block: false }, {
+                onSuccess: () => toast.success(`${name} can reach you again.`), onError: (e) => toast.error(e.message),
+              })}>Unblock</Button>
+            : <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>Block</Button>)}
+          {!isMe && person.id && person.active && <ReportButton targetType="USER" targetId={person.id} variant="icon" />}
+        </div>
       </header>
       <ConfirmDialog open={confirming} title={`Block ${name}?`}
                      description="What they write is collapsed for you, and they won't be able to message you or send you a friend request. They aren't told. You can unblock them any time."
@@ -100,8 +110,8 @@ export function ProfilePage() {
           )}
           {pinned && (
             <section aria-labelledby="profile-pinned" className="space-y-2">
-              <h2 id="profile-pinned" className="text-lg font-semibold">Pinned</h2>
-              <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border p-4 text-sm hover:bg-muted/50">
+              <h2 id="profile-pinned" className="text-lg font-bold">Pinned</h2>
+              <Link to={`/community/posts/${pinned.id}`} className="block rounded-xl border bg-card p-4 text-sm hover:bg-muted/50">
                 <span className="line-clamp-4 break-words whitespace-pre-wrap">{pinned.body}</span>
                 <span className="mt-2 block text-xs text-muted-foreground">{pinned.topic?.name} · {pinned.replyCount ?? 0} replies</span>
               </Link>
@@ -109,13 +119,13 @@ export function ProfilePage() {
           )}
           <BadgeList userId={profile.person?.id} />
           <section aria-labelledby="profile-clubs" className="space-y-3">
-            <h2 id="profile-clubs" className="text-lg font-semibold">Clubs</h2>
+            <h2 id="profile-clubs" className="text-lg font-bold">Clubs</h2>
             {profile.clubs?.length ? (
               <ul className="grid gap-2 sm:grid-cols-2">
                 {profile.clubs.map((club) => (
                   <li key={club.id}>
                     <Link to={club.shared ? `/c/${club.slug}` : `/clubs/${club.slug}/about`}
-                          className="flex items-center gap-3 rounded-lg border p-3 hover:bg-accent">
+                          className="flex min-h-11 items-center gap-3 rounded-xl border bg-card p-3 hover:bg-muted/50">
                       <ClubAvatar name={club.name ?? ""} size="sm" />
                       <span className="min-w-0 flex-1 truncate font-medium">{club.name}</span>
                       {club.owner && <Badge variant="secondary"><CrownIcon aria-hidden="true" /> Owner</Badge>}

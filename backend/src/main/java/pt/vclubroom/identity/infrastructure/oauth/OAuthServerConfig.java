@@ -141,26 +141,25 @@ class OAuthServerConfig {
             } catch (IllegalArgumentException e) {
                 return;
             }
-            // E31-S01: apps made in Settings › Your apps get the standard claims only; the rest is for first-party platforms.
-            // An app made in Settings › Your apps gets the first-party claims only when it's trusted (E31-S03) and was
-            // granted platform:identity; first-party clients configured on the server always do.
-            Boolean trusted = jdbc.query("select trusted from identity.oauth_apps where id = ?", (rs, n) -> rs.getBoolean(1),
-                context.getRegisteredClient().getId()).stream().findFirst().orElse(null);
-            boolean app = trusted != null && !(trusted && authorization.getAuthorizedScopes().contains(
-                pt.vclubroom.identity.application.AuthorizedAppService.PLATFORM_SCOPE));
+            // U-23 (owner: "a norm, not specific case exceptions"): the same rule for every app. The 42 details (status,
+            // ft_linked, ft_active, login) only with platform:identity, or the first-party client's uc-os:connect, both
+            // allowed on the consent screen; being verified (formerly trusted) adds nothing.
+            java.util.Set<String> granted = authorization.getAuthorizedScopes();
+            boolean app = !granted.contains(pt.vclubroom.identity.application.AuthorizedAppService.PLATFORM_SCOPE)
+                && !granted.contains("uc-os:connect");
             users.findById(userId).ifPresent(user -> {
-                context.getClaims().claim("preferred_username", user.login());
+                context.getClaims().claim("preferred_username", user.handle());   // U-15: the Clubroom name; key on sub
                 if (user.displayName() != null) {
                     context.getClaims().claim("name", user.displayName());
                 }
                 if (app) {
                     return;
                 }
-                boolean linked = user.provider() == AuthProvider.FORTY_TWO;
+                boolean linked = user.fortyTwoLinked();                          // E37-S01: the link, not how it was made
                 context.getClaims().claim("status", user.status().name().toLowerCase(Locale.ROOT));
                 context.getClaims().claim("ft_linked", linked);
                 if (linked) {
-                    context.getClaims().claim("login", user.login());
+                    context.getClaims().claim("login", user.ftLogin());
                     if (user.ftActive() != null) {
                         context.getClaims().claim("ft_active", user.ftActive());
                     }

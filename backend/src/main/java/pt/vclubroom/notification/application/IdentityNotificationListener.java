@@ -52,6 +52,87 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccessRestored e) {
+        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time sign-in link" : "a temporary password";
+        if (e.token() != null) {
+            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom sign-in link",
+                "An admin sent you this link to get back into your account. It works once, for 30 minutes.",
+                "/api/public/sign-in-link?token=" + e.token(), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
+                Set.of(e.userId()));
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
+            "An admin helped you get back into your account using " + method + ". If you didn't ask for this, reply to this email or contact support right away.",
+            "/settings/security", Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** E37-S04: both addresses hear about it; the closed account only by email (EmailDispatchJob lets this type through). */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccountMerged e) {
+        String key = "ACCOUNT_MERGED:" + e.mergedId() + ":" + e.at().toEpochMilli();
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your accounts were merged",
+            "An admin merged your other account, " + e.mergedLogin() + ", into this one (" + e.keptLogin() + "). Its clubs, posts, "
+                + "messages and friends are here now, and it can't be used any more. If you didn't ask for this, contact support right away.",
+            "/settings/security", Map.of("mergedLogin", e.mergedLogin()), key), Set.of(e.keptId()));
+        if (!e.tellClosed()) {
+            return;
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCOUNT_MERGED, "Your account was merged",
+            "An admin merged this account, " + e.mergedLogin() + ", into your other account, " + e.keptLogin() + ". Log in as "
+                + e.keptLogin() + " from now on: everything is there. If you didn't ask for this, contact support right away.",
+            "/login", Map.of("keptLogin", e.keptLogin()), key + ":closed"), Set.of(e.mergedId()));
+    }
+
+    /** E37-S03: the reset link, by email only; never shown in the app. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.PasswordResetRequested e) {
+        dispatcher.dispatch(new NotificationDraft(NotificationType.PASSWORD_RESET_LINK, "Reset your Virtual Clubroom password",
+            "Someone asked to reset the password of your account. If it was you, open the link within 30 minutes. "
+                + "If it wasn't, you can ignore this email: your password stays as it is.",
+            "/reset-password?token=" + e.token(), Map.of(), "PASSWORD_RESET_LINK:" + e.userId() + ":" + e.expiresAt().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** E37-S01: any change to how someone signs in, so a stranger's change never goes unnoticed. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.SignInMethodChanged e) {
+        String what = switch (e.change()) {
+            case "FORTY_TWO_LINKED" -> "42 was linked to your account" + (e.ftLogin() == null ? "" : " (" + e.ftLogin() + ")");
+            case "FORTY_TWO_UNLINKED" -> "42 was unlinked from your account";
+            case "PASSWORD_SET" -> "A password was added to your account";
+            case "PASSWORD_REMOVED" -> "The password was removed from your account";
+            default -> "Your password was changed";
+        };
+        dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
+            "This happened on " + day.format(e.at()) + ". If it wasn't you, contact support now.",
+            "/settings/security", Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
+    /** U-15: copy from the design lead. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.ClubroomNameNotice e) {
+        NotificationDraft draft = switch (e.kind()) {
+            case "NAME_ASSIGNED" -> new NotificationDraft(NotificationType.CLUBROOM_NAME_ASSIGNED, "Your Clubroom name is @" + e.handle(),
+                "Admins now hide 42 logins on profiles, so your profile shows @" + e.handle() + " instead of your 42 login. Your "
+                    + "profile address changed to /u/" + e.handle() + ". You can pick another name or show your 42 login in Settings › Profile.",
+                "/settings/profile", Map.of("handle", e.handle()), "CLUBROOM_NAME_ASSIGNED:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "SHOWN_AGAIN" -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_AGAIN, "Your 42 login shows on your profile again",
+                "Admins now show 42 logins for everyone, so your profile shows " + e.ftLogin() + " again. Your Clubroom name stays @"
+                    + e.handle() + ".",
+                "/u/" + e.handle(), Map.of(), "FT_LOGIN_SHOWN_AGAIN:" + e.userId() + ":" + e.at().toEpochMilli());
+            case "HIDDEN_BY_ADMIN" -> new NotificationDraft(NotificationType.FT_LOGIN_HIDDEN_BY_ADMIN, "An admin hid your 42 login",
+                "An admin hid your 42 login from your profile. Your profile shows @" + e.handle() + ".",
+                "/settings/profile", Map.of(), "FT_LOGIN_HIDDEN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
+            default -> new NotificationDraft(NotificationType.FT_LOGIN_SHOWN_BY_ADMIN, "Your 42 login shows again",
+                "An admin made your 42 login visible on your profile again.",
+                "/u/" + e.handle(), Map.of(), "FT_LOGIN_SHOWN_BY_ADMIN:" + e.userId() + ":" + e.at().toEpochMilli());
+        };
+        dispatcher.dispatch(draft, Set.of(e.userId()));
+    }
+
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
     @ApplicationModuleListener
     void on(TwoFactorLockedOutRepeatedly e) {

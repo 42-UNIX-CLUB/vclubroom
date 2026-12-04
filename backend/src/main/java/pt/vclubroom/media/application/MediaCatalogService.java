@@ -66,6 +66,8 @@ class MediaCatalogService implements MediaCatalog {
         String url = m.purpose().isPublic()
             ? storage.publicUrl(m.bucket(), m.storageKey())
             : storage.presignDownload(m.bucket(), m.storageKey(), properties.downloadUrlTtl());
-        return new MediaView(m.id(), m.kind(), m.contentType(), m.sizeBytes(), url);
+        // The file's name only for private attachments, which reach people already allowed to see them; never on public
+        // logos, banners or covers (names can carry personal details).
+        return new MediaView(m.id(), m.kind(), m.contentType(), m.sizeBytes(), url, m.purpose().isPublic() ? null : m.originalFilename());
     }
 }

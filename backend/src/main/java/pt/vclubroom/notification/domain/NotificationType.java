@@ -25,12 +25,22 @@ public enum NotificationType {
     SUPPORT_TICKET_CLOSED(true, true),
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
+    SIGN_IN_METHOD_CHANGED(true, true),         // E37-S01: 42 linked or unlinked, a password set, changed or removed
+    PASSWORD_RESET_LINK(false, true),           // E37-S03: the "Forgot password?" link, by email only
+    SIGN_IN_LINK(false, true),                  // E37-S06: an admin's one-time sign-in link, by email only
+    ACCESS_RESTORED(true, true),                // E37-S06: an admin restored your access
+    ACCOUNT_MERGED(true, true),                 // E37-S04: an admin merged another account of yours into this one
+    CLUBROOM_NAME_ASSIGNED(true, true),         // U-15: 42 logins were hidden, so your Clubroom name was made up
+    FT_LOGIN_SHOWN_AGAIN(true, false),          // U-15: 42 logins show for everyone again
+    FT_LOGIN_HIDDEN_BY_ADMIN(true, true),       // U-15: an admin hid your 42 login
+    FT_LOGIN_SHOWN_BY_ADMIN(true, false),       // U-15: an admin made your 42 login visible again
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
     FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
+    DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
     GOAL_DUE_SOON(true, false);                 // E36-S02: an item of a goal you joined is due tomorrow
 
@@ -53,14 +63,21 @@ public enum NotificationType {
         String n = name();
         if (n.startsWith("EVENT_")) return Group.EVENTS;
         if (n.startsWith("GOAL_")) return Group.GOALS;
-        if (n.equals("NEW_DIRECT_MESSAGE")) return Group.MESSAGES;
+        if (n.equals("NEW_DIRECT_MESSAGE") || n.equals("DIRECT_MESSAGE_MENTION")) return Group.MESSAGES;
         if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
-        if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")) return Group.ACCOUNT;
+        if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
+            || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
+            || n.startsWith("CLUBROOM_NAME_") || n.startsWith("FT_LOGIN_")
+            || n.equals("ACCOUNT_MERGED")) return Group.ACCOUNT;
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
 
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
-    public boolean locked() { return this == TWO_FACTOR_RESET; }
+    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED || this == ACCOUNT_MERGED; }
+
+    /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
+    public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }
 
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */
     public boolean support() { return name().startsWith("SUPPORT_"); }

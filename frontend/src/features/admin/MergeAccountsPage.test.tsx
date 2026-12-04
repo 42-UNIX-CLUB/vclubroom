@@ -1,0 +1,96 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { MergeAccountsPage } from "./MergeAccountsPage";
+
+vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const side = (id: string, login: string, extra: object = {}) => ({
+  id, login, handle: login, displayName: login.toUpperCase(), password: false, twoFactor: false, role: "USER", status: "ACTIVE", owns: [], ...extra,
+});
+const keep = side("u-keep", "ana", { password: true });
+const dup = side("u-dup", "alopes", { fortyTwoLogin: "alopes" });
+
+function renderPage(preview: (mergeIn: string) => object) {
+  vi.mocked(api.GET).mockImplementation(((path: string, init: { params: { query?: { mergeIn?: string; query?: string } } }) => {
+    if (path === "/api/admin/users") {
+      return Promise.resolve({ data: { items: [{ id: "u-keep", login: "ana", handle: "ana", displayName: "Ana" },
+        { id: "u-dup", login: "alopes", handle: "alopes", displayName: "Ana Lopes", fortyTwoLogin: "alopes" }] } });
+    }
+    return Promise.resolve({ data: preview(init.params.query?.mergeIn ?? "") });
+  }) as never);
+  vi.mocked(api.POST).mockResolvedValue({ data: { moved: [] } } as never);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter initialEntries={["/admin/people/u-keep/merge"]}>
+        <Routes>
+          <Route path="/admin/people/:id/merge" element={<MergeAccountsPage />} />
+          <Route path="/admin/people" element={<p>People list</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function pick() {
+  fireEvent.change(await screen.findByRole("textbox", { name: "Find the account to merge in" }), { target: { value: "alo" } });
+  fireEvent.click(await screen.findByRole("button", { name: /Ana Lopes/ }));
+}
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+describe("MergeAccountsPage", () => {
+  it("shows both accounts and the dry run, then merges after the typed name and a reason", async () => {
+    renderPage((mergeIn) => mergeIn === "u-keep"
+      ? { keep, mergeIn: keep, moves: [], blockers: ["SAME_ACCOUNT"] }
+      : {
+          keep: { ...keep, owns: [{ key: "POSTS", count: 2, names: [] }] },
+          mergeIn: { ...dup, owns: [{ key: "POSTS", count: 12, names: [] }] },
+          moves: [
+            { key: "POSTS", count: 12, names: [] }, { key: "CLUBS", count: 3, names: [] },
+            { key: "CLUBS_BOTH", count: 1, names: ["Chess Club"] }, { key: "RESTRICTIONS", count: 1, names: ["Book Club"] },
+            { key: "CONVERSATIONS_BETWEEN", count: 1, names: [] }, { key: "CONVERSATIONS_JOINED", count: 1, names: [] },
+            { key: "SIGN_IN_42", count: 1, names: ["alopes"] }, { key: "OLD_LINKS", count: 1, names: ["alopes", "ana"] },
+          ],
+          blockers: [],
+        });
+    await pick();
+
+    expect(await screen.findByText(/Moves to @ana:/)).toBeTruthy();
+    expect(screen.getByText(/12 posts, 3 clubs/)).toBeTruthy();
+    expect(screen.getByText(/Both are in Chess Club/)).toBeTruthy();
+    expect(screen.getByText(/removed from Book Club/)).toBeTruthy();
+    expect(screen.getByText("Their messages to each other will be deleted.")).toBeTruthy();
+    expect(screen.getByText("Conversations with the same person will become one.")).toBeTruthy();
+    expect(screen.getByText("Links to @alopes will open @ana's profile.")).toBeTruthy();
+    expect(screen.getByText(/can't be undone/)).toBeTruthy();
+
+    const merge = screen.getByRole("button", { name: "Merge @alopes into @ana" });
+    expect(merge.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Reason (only admins see it)"), { target: { value: "T-12" } });
+    fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "alopes" } });
+    expect(merge.hasAttribute("disabled")).toBe(true);                       // the other account's name doesn't do
+    fireEvent.change(screen.getByLabelText(/to confirm/), { target: { value: "ana" } });
+    fireEvent.click(merge);
+
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/merge",
+      { params: { path: { userId: "u-keep" } }, body: { mergeInId: "u-dup", confirmLogin: "ana", reason: "T-12" } }));
+    expect(await screen.findByText("People list")).toBeTruthy();
+  });
+
+  it("says why a merge isn't possible and offers no button", async () => {
+    renderPage((mergeIn) => mergeIn === "u-keep"
+      ? { keep, mergeIn: keep, moves: [], blockers: ["SAME_ACCOUNT"] }
+      : { keep, mergeIn: dup, moves: [], blockers: ["DIFFERENT_42"] });
+    await pick();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("probably different people");
+    expect(screen.queryByRole("button", { name: /Merge @/ })).toBeNull();
+  });
+});

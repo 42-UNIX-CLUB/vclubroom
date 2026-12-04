@@ -76,7 +76,7 @@ class AuditIntegrationTests {
 
         asAdmin(post("/api/admin/clubs/{id}/approve", clubId), "").andExpect(status().isOk());
         asAdmin(post("/api/admin/clubs/{id}/approve", clubId), "").andExpect(status().is4xxClientError());   // fails: no second entry
-        asAdmin(delete("/api/admin/users/{id}/tokens", ana.id()), "").andExpect(status().isNoContent());
+        asAdmin(delete("/api/admin/users/{id}/tokens", ana.id()).param("reason", "Leaked token"), "").andExpect(status().isNoContent());
         String topic = com.jayway.jsonpath.JsonPath.read(asAdmin(post("/api/admin/community/topics"),
             "{\"name\":\"Audit " + TestRequests.suffix() + "\"}").andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
         asAdmin(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/community/topics/{id}", topic),
@@ -99,6 +99,12 @@ class AuditIntegrationTests {
         mvc.perform(get("/api/admin/audit").param("actor", admin.toString()).param("action", "USER_TOKENS_REVOKED").with(user(admin, true)))
             .andExpect(jsonPath("$.items[0].targetLabel").value(ana.login()));
         mvc.perform(get("/api/admin/audit/actions").with(user(admin, true))).andExpect(jsonPath("$", hasItem("CLUB_ARCHIVED")));
+        // U-21: a reason is required and kept; one person's entries; every admin in the filter.
+        asAdmin(delete("/api/admin/users/{id}/tokens", ana.id()), "").andExpect(jsonPath("$.code").value("REASON_REQUIRED"));
+        mvc.perform(get("/api/admin/audit").param("target", ana.id().toString()).with(user(admin, true)))
+            .andExpect(jsonPath("$.items[*].targetId", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(ana.id().toString()))))
+            .andExpect(jsonPath("$.items[?(@.action == 'USER_TOKENS_REVOKED')].details.reason", hasItem("Leaked token")));
+        mvc.perform(get("/api/admin/audit/actors").with(user(admin, true))).andExpect(jsonPath("$", hasItem(admin.toString())));
         mvc.perform(get("/api/admin/audit").with(user(ana.id(), false))).andExpect(status().isForbidden());
     }
 

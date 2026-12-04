@@ -36,6 +36,12 @@ describe("reports (E25-S02)", () => {
       { body: { targetType: "MESSAGE", targetId: "42", reason: "HARASSMENT", details: "third time" } }));
   });
 
+  it("says a Community emoji's report goes to admins (E39-S02)", async () => {
+    renderWith(<ReportButton targetType="EMOJI" targetId="e1" toAdmins />);
+    fireEvent.click(screen.getByRole("button", { name: "Report to admins" }));
+    expect(await screen.findByText(/The platform's admins will look at it/)).toBeTruthy();
+  });
+
   it("lists open reports without the reporter, and dismisses or marks one handled", async () => {
     renderWith(<ReportQueue isPending={false} reports={[
       { id: "r1", targetType: "POST", reason: "SPAM", excerpt: "Buy now", link: "/posts/p1", targetAuthor: { displayName: "Mo" }, details: "again" },
