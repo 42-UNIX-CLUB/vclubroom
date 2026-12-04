@@ -35,6 +35,16 @@ public class UserProvisioningService {
         User user = users.findByFtId(profile.ftId()).orElse(null);
 
         if (user == null) {
+            User prepared = users.findPreparedFor(profile.login()).orElse(null);
+            if (prepared != null) {                                         // E37-S02: an admin set this account up
+                prepared.linkPrepared(profile, now);
+                prepared.recordLogin(now);
+                users.save(prepared);
+                events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(prepared.id(), "FORTY_TWO_LINKED", profile.login(), now));
+                events.publishEvent(new UserProfileSynced(prepared.id(), profile.login(), profile.poolYear(),
+                    profile.poolMonth(), profile.campusNames(), profile.cursusSlugs(), profile.alumni(), now));
+                return new ProvisionedUser(prepared.id(), prepared.login(), prepared.isAdmin(), prepared.isActive());
+            }
             if (users.existsByLoginIgnoreCase(profile.login())) {           // BR-23
                 throw new ConflictException("LOGIN_TAKEN",
                     "A local account already uses the login " + profile.login() + ". Contact an admin.");

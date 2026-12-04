@@ -165,6 +165,12 @@ class PresenceIntegrationTests {
         assertThat(jdbc.queryForObject("""
             select email_requested from notification.notifications where recipient_id = ? and type = 'TWO_FACTOR_RESET'""",
             Boolean.class, rui.id())).isTrue();
+        dispatcher.dispatch(new pt.vclubroom.notification.application.NotificationDraft(          // E37-S01: sign-in changes too
+            pt.vclubroom.notification.domain.NotificationType.SIGN_IN_METHOD_CHANGED, "A sign-in method changed", "", "/settings/security",
+            java.util.Map.of(), "SIGN_IN_METHOD_CHANGED:" + rui.id()), java.util.List.of(rui.id()));
+        assertThat(jdbc.queryForObject("""
+            select email_requested from notification.notifications where recipient_id = ? and type = 'SIGN_IN_METHOD_CHANGED'""",
+            Boolean.class, rui.id())).isTrue();
     }
 
     /** E32-S05: the People view's "active now": heartbeats, minus the invisible, blocks and myself. */

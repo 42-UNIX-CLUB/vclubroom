@@ -133,6 +133,16 @@ export function useCreateUser() {
   });
 }
 
+/** E37-S02: the 42 login an account waits for; "" clears it. */
+export function useExpectFortyTwoLogin() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, login }: { userId: string; login: string }) =>
+      (await api.PATCH("/api/admin/users/{userId}", { params: { path: { userId } }, body: { expectedFortyTwoLogin: login } })).data as AdminUser,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "users"] }),
+  });
+}
+
 /** Role and/or status; the server ends that person's sessions (BR-24). */
 export function useUpdateUser() {
   const queryClient = useQueryClient();

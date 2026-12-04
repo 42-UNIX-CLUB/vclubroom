@@ -29,6 +29,12 @@ public class User {
     @Column(name = "ft_login")
     private String ftLogin;                                      // E37-S01: the linked 42 login
 
+    @Column(name = "expected_ft_login")
+    private String expectedFtLogin;                              // E37-S02: prepared by an admin for this 42 login
+
+    @Column(name = "welcome_pending", nullable = false)
+    private boolean welcomePending;                              // E37-S02: the one-time welcome after that first login
+
     @Column(nullable = false)
     private String login;
 
@@ -180,6 +186,28 @@ public class User {
         this.passwordHash = null;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
+
+    /** E37-S02: an admin expects this 42 login to land here (null clears it); only while no 42 account is linked. */
+    public void expectFortyTwoLogin(String login, Instant now) {
+        if (login != null && ftId != null) {
+            throw new pt.vclubroom.shared.error.BusinessRuleException("FORTY_TWO_ALREADY_LINKED", "This account is already linked to 42.");
+        }
+        this.expectedFtLogin = login;
+        this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+
+    /** E37-S02: the first Login with 42 with the expected login: linked, and a welcome to show once. */
+    public void linkPrepared(FortyTwoProfile p, Instant now) {
+        linkFortyTwo(p, now);
+        this.expectedFtLogin = null;
+        this.welcomePending = true;
+    }
+
+    public void welcomeSeen() { this.welcomePending = false; }
+
+    public String expectedFtLogin() { return expectedFtLogin; }
+
+    public boolean welcomePending() { return welcomePending; }
 
     public boolean fortyTwoLinked() { return ftId != null; }
 
