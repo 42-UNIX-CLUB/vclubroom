@@ -78,8 +78,20 @@ export function consentLine(scope: string, fortyTwoLogin?: string | null): strin
   if (scope === "platform:identity" || scope === "uc-os:connect") {
     return fortyTwoLogin ? `Know if you're a 42 student, and see your 42 login (${fortyTwoLogin})` : "Know if you're a 42 student";
   }
+  return otherLine(scope);
+}
+
+/** The same line, with the 42 login set in mono so it reads as a value (design review). */
+export function ConsentLine({ scope, fortyTwoLogin }: { scope: string; fortyTwoLogin?: string | null }) {
+  if ((scope === "platform:identity" || scope === "uc-os:connect") && fortyTwoLogin) {
+    return <>Know if you're a 42 student, and see your 42 login (<span className="font-mono">{fortyTwoLogin}</span>)</>;
+  }
+  return <>{consentLine(scope, fortyTwoLogin)}</>;
+}
+
+function otherLine(scope: string): string | null {
   if (scope === "openid") return "Know who you are: your Clubroom name and display name";
-  if (scope === "clubs:roles") return "See which clubs you're in, and your roles there";
+  if (scope === "clubs:roles") return "See which clubs you're in and your roles in them";
   const about = describeScope(scope);
   if (!about) return null;
   return about.access === "read" ? `Read your ${about.area.toLowerCase()}` : `Create, change and delete your ${about.area.toLowerCase()}`;

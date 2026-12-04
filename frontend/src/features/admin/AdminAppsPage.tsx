@@ -5,6 +5,8 @@ import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { useState } from "react";
+import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { useAdminApps, useTrustApp } from "./api";
 
 /**
@@ -14,6 +16,7 @@ import { useAdminApps, useTrustApp } from "./api";
 export function AdminAppsPage() {
   const { data: apps, isPending } = useAdminApps();
   const trust = useTrustApp();
+  const [verifying, setVerifying] = useState<{ id: string; name: string } | null>(null);
   return (
     <>
       <PageHeader title="Apps" level={2}
@@ -29,16 +32,23 @@ export function AdminAppsPage() {
                 <p className="break-all text-xs text-muted-foreground">{app?.clientId} · {app?.redirectUris?.join(", ")}</p>
               </div>
               <Button variant="outline" size="sm" disabled={trust.isPending}
-                      onClick={() => trust.mutate({ appId: app?.id ?? "", trusted: !app?.trusted }, {
-                        onSuccess: () => toast.success(app?.trusted ? `${app?.name} isn't verified any more` : `${app?.name} is verified`),
-                        onError: (e) => toast.error(e.message),
-                      })}>
+                      onClick={() => app?.trusted
+                        ? trust.mutate({ appId: app?.id ?? "", trusted: false }, {
+                            onSuccess: () => toast.success(`${app?.name} isn't verified any more`),
+                            onError: (e) => toast.error(e.message),
+                          })
+                        : setVerifying({ id: app?.id ?? "", name: app?.name ?? "" })}>
                 {app?.trusted ? "Remove Verified" : "Mark as Verified"}
               </Button>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog open={verifying !== null} title={`Mark ${verifying?.name} as Verified?`}
+                     description="Verified only shows people that admins checked this app. It doesn't share anything more."
+                     confirmLabel="Mark as Verified" onClose={() => setVerifying(null)}
+                     onConfirm={() => trust.mutateAsync({ appId: verifying?.id ?? "", trusted: true })
+                       .then(() => toast.success(`${verifying?.name} is verified`))} />
     </>
   );
 }

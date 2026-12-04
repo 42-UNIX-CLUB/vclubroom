@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 function renderConsent(request: object = stats, query = "client_id=vcr_app_stats&scope=profile:read%20forum:read&state=st%3D") {
-  vi.mocked(api.GET).mockResolvedValue({ data: request } as never);
+  vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/me" ? { login: "ada.lopes" } : request })) as never);
   render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter initialEntries={[`/oauth/consent?${query}`]}>
@@ -49,12 +49,14 @@ describe("ConsentPage", () => {
 
     expect(await screen.findByText("Club stats wants to:", {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText(/Made by Omar Owner/)).toBeTruthy();
+    expect(screen.getByText(/Logged in as @ada.lopes/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "stats.example" }).getAttribute("href")).toBe("https://stats.example/about");
     expect(api.GET).toHaveBeenCalledWith("/api/oauth/consent", { params: { query: { client_id: "vcr_app_stats", scope: "profile:read forum:read" } } });
     expect(screen.getByText("Read your profile")).toBeTruthy();
     expect(screen.getByText("Read your forum")).toBeTruthy();
     expect(screen.queryByRole("checkbox")).toBeNull();                                   // all or nothing
     expect(screen.queryByText("Verified")).toBeNull();
+    expect(screen.getByText("Clubroom admins haven't checked this app. Authorize only apps you trust.")).toBeTruthy();
     expect(screen.getByText("You can remove its access any time in Settings › Connected apps.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Authorize" }));
@@ -69,8 +71,10 @@ describe("ConsentPage", () => {
   it("shows the 42 login inline and the Verified mark (U-23)", async () => {
     renderConsent({ ...stats, name: "UC.OS", verified: true, fortyTwoLogin: "alopes", scopes: ["openid", "platform:identity"] },
       "client_id=vcr_app_stats&scope=openid%20platform:identity&state=st");
-    expect(await screen.findByText("Know if you're a 42 student, and see your 42 login (alopes)", {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.getByText("Verified")).toBeTruthy();
+    expect((await screen.findByText("alopes", {}, { timeout: 3000 })).className).toContain("font-mono");
+    expect(screen.getByText(/Know if you're a 42 student, and see your 42 login/)).toBeTruthy();
+    expect(screen.getByTitle("Verified: checked by Clubroom admins")).toBeTruthy();
+    expect(screen.queryByText(/haven't checked this app/)).toBeNull();
     expect(screen.getByText("Know who you are: your Clubroom name and display name")).toBeTruthy();
   });
 
@@ -98,6 +102,6 @@ describe("ConsentPage", () => {
     renderConsent(stats, "");
 
     expect(screen.getByText(/part of signing in to an app/)).toBeTruthy();
-    expect(api.GET).not.toHaveBeenCalled();
+    expect(api.GET).not.toHaveBeenCalledWith("/api/oauth/consent", expect.anything());
   });
 });

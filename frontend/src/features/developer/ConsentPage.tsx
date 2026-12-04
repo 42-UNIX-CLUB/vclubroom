@@ -5,7 +5,8 @@ import { Button } from "@/shared/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/shared/ui/card";
 import { FullPageSpinner } from "@/shared/ui/FullPageSpinner";
 import { answerConsent, useConsentRequest } from "./api";
-import { consentLine } from "./scopes";
+import { ConsentLine, consentLine } from "./scopes";
+import { logout, useMe } from "@/features/auth";
 import { BadgeCheckIcon, CheckIcon } from "lucide-react";
 import { ClubAvatar } from "@/shared/ui/ClubAvatar";
 
@@ -27,12 +28,15 @@ export function ConsentPage() {
   const clientId = params.get("client_id") ?? "";
   const state = params.get("state") ?? "";
   const { data: request, isPending, isError } = useConsentRequest(clientId, params.get("scope") ?? "");
+  const { data: me } = useMe();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const [loggedOut, setLoggedOut] = useState(false);
 
   if (!clientId || !state) {
     return <Notice>This page is part of signing in to an app. Start again from the app.</Notice>;
   }
+  if (loggedOut) return <Notice>You're logged out. Go back to the app and sign in again with your own account.</Notice>;
   if (isPending) return <FullPageSpinner />;
   if (isError || !request) return <Notice>This app doesn't exist any more.</Notice>;
 
@@ -58,8 +62,10 @@ export function ConsentPage() {
           <CardTitle className="flex items-center justify-center gap-1.5">
             {request.name}
             {request.verified && (
-              <span className="inline-flex items-center gap-1 text-sm font-normal text-muted-foreground">
+              <span className="inline-flex items-center gap-1 text-sm font-normal text-muted-foreground"
+                    title="Verified: checked by Clubroom admins">
                 <BadgeCheckIcon aria-hidden="true" className="size-4 text-primary" /> Verified
+                <span className="sr-only">: checked by Clubroom admins</span>
               </span>
             )}
           </CardTitle>
@@ -70,6 +76,13 @@ export function ConsentPage() {
                 {hostOf(request.homepageUrl)}</a></>
             )}
           </CardDescription>
+          {me && (
+            <p className="text-xs text-muted-foreground">
+              Logged in as @{me.login} ·{" "}
+              <button type="button" className="underline" disabled={busy}
+                      onClick={() => void logout().catch(() => undefined).then(() => setLoggedOut(true))}>Not you?</button>
+            </p>
+          )}
         </CardHeader>
         <CardContent className="space-y-4 text-sm">
           {request.description && <p>{request.description}</p>}
@@ -79,17 +92,20 @@ export function ConsentPage() {
               {lines.map((l) => (
                 <li key={l.scope} className="flex items-start gap-2">
                   <CheckIcon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
-                  <span>{l.text}</span>
+                  <span><ConsentLine scope={l.scope} fortyTwoLogin={request.fortyTwoLogin} /></span>
                 </li>
               ))}
             </ul>
           </div>
           <p className="text-muted-foreground">You can remove its access any time in Settings › Connected apps.</p>
+          {!request.verified && (
+            <p className="text-muted-foreground">Clubroom admins haven't checked this app. Authorize only apps you trust.</p>
+          )}
           {failure && <p role="alert" className="text-destructive">{failure}</p>}
         </CardContent>
-        <CardFooter className="justify-end gap-2">
-          <Button variant="ghost" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
-          <Button disabled={busy || scopes.length === 0} onClick={() => void answer(scopes)}>Authorize</Button>
+        <CardFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-between">
+          <Button variant="ghost" className="w-full sm:w-auto" disabled={busy} onClick={() => void answer([])}>Cancel</Button>
+          <Button className="w-full sm:w-auto" disabled={busy || scopes.length === 0} onClick={() => void answer(scopes)}>Authorize</Button>
         </CardFooter>
       </Card>
     </div>
