@@ -47,7 +47,7 @@ export function ForgotPasswordPage() {
         <Button type="submit" className="w-full" disabled={!value.trim() || ask.isPending}>Send me a link</Button>
       </form>
       <p className="text-sm text-muted-foreground">
-        You log in with 42 only? Then there's no password to reset. <Link to="/support/new?topic=cant-log-in" className="underline">Can't log in?</Link>
+        You log in with 42 only? Then there's no password to reset. <Link to="/cant-log-in" className="underline">Can't log in?</Link>
       </p>
     </Frame>
   );
