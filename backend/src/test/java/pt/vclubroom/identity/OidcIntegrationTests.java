@@ -324,7 +324,7 @@ class OidcIntegrationTests {
         return ((List<Map<String, Object>>) claims.getClaim("clubs")).stream().filter(e -> slug.equals(e.get("slug"))).findFirst().orElse(null);
     }
 
-    /** E31-S02: with "clubs:roles", the ID token lists my active clubs: owner, role-granted permissions, role names. */
+    /** E31-S02: with "clubs:roles", the ID token lists my active clubs: owner, permissions (all for owners, U-17), role names. */
     @Test
     void clubsAndRolesComeWithConsentToClubsRoles() throws Exception {
         User olga = person("Olga Owner");
@@ -342,7 +342,8 @@ class OidcIntegrationTests {
         var app = apps.register(person("Dev").id(), new pt.vclubroom.identity.application.AppDetails("Unix blog", null, null, List.of(CALLBACK)), true);
 
         var owner = entry(appIdToken(app, olga, "openid clubs:roles", "openid", "clubs:roles"), club[1]);
-        assertThat(owner).containsEntry("owner", true).containsEntry("permissions", List.of()).containsEntry("roles", List.of());
+        assertThat(owner).containsEntry("owner", true).containsEntry("roles", List.of())
+            .containsEntry("permissions", java.util.Arrays.stream(pt.vclubroom.membership.api.ClubPermission.values()).map(Enum::name).toList());
         JWTClaimsSet moClaims = appIdToken(app, mo, "openid clubs:roles", "openid", "clubs:roles");
         assertThat(entry(moClaims, club[1])).containsEntry("owner", false)
             .containsEntry("permissions", List.of("CONTENT_MODERATE")).containsEntry("roles", List.of("Moderators"));

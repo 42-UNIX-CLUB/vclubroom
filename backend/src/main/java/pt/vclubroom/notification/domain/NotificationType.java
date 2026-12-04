@@ -39,6 +39,7 @@ public enum NotificationType {
     FRIEND_REQUEST_RECEIVED(true, false),       // E26: someone asks to be your friend
     FRIEND_REQUEST_ACCEPTED(true, false),       // E26: someone accepted your friend request
     NEW_DIRECT_MESSAGE(true, false),            // E27: once per conversation until read; never quotes the message
+    DIRECT_MESSAGE_MENTION(true, false),        // E38-S03: someone mentioned you in a group conversation (mutable on its own)
     COMMUNITY_CONTENT_REMOVED(true, false),     // E32-S03: a moderator removed your community post or message
     GOAL_DUE_SOON(true, false);                 // E36-S02: an item of a goal you joined is due tomorrow
 
@@ -61,7 +62,7 @@ public enum NotificationType {
         String n = name();
         if (n.startsWith("EVENT_")) return Group.EVENTS;
         if (n.startsWith("GOAL_")) return Group.GOALS;
-        if (n.equals("NEW_DIRECT_MESSAGE")) return Group.MESSAGES;
+        if (n.equals("NEW_DIRECT_MESSAGE") || n.equals("DIRECT_MESSAGE_MENTION")) return Group.MESSAGES;
         if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
         if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
             || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")
@@ -72,6 +73,9 @@ public enum NotificationType {
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
         || this == SIGN_IN_LINK || this == ACCESS_RESTORED; }
+
+    /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
+    public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }
 
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */
     public boolean support() { return name().startsWith("SUPPORT_"); }

@@ -21,6 +21,9 @@ class PresenceController {
 
     record Heartbeat(boolean active) { }
 
+    /** E40-S01: "Show when I'm typing". */
+    record Typing(boolean show) { }
+
     private final PresenceService presence;
 
     PresenceController(PresenceService presence) {
@@ -41,6 +44,16 @@ class PresenceController {
     @PutMapping("/api/me/status")
     MyStatus changeMyStatus(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody MyStatus status) {
         return presence.change(me.userId(), status);
+    }
+
+    @GetMapping("/api/me/typing")
+    Typing typing(@AuthenticationPrincipal AuthenticatedUser me) {
+        return new Typing(presence.typingShown(me.userId()));
+    }
+
+    @PutMapping("/api/me/typing")
+    Typing changeTyping(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody Typing typing) {
+        return new Typing(presence.showTyping(me.userId(), typing != null && typing.show()));
     }
 
     /** E32-S05: who's around now, for the People view. */

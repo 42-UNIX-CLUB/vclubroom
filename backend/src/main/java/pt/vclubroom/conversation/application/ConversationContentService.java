@@ -15,9 +15,11 @@ class ConversationContentService implements ConversationContent {
     private static final int EXCERPT = 200;
 
     private final JdbcTemplate jdbc;
+    private final pt.vclubroom.identity.api.UserDirectory users;
 
-    ConversationContentService(JdbcTemplate jdbc) {
+    ConversationContentService(JdbcTemplate jdbc, pt.vclubroom.identity.api.UserDirectory users) {
         this.jdbc = jdbc;
+        this.users = users;
     }
 
     @Override
@@ -25,7 +27,7 @@ class ConversationContentService implements ConversationContent {
     public Optional<DirectMessageRef> message(long messageId) {
         return jdbc.query("select conversation_id, author_id, body, deleted_at, system from conversation.messages where id = ?",
             (rs, n) -> rs.getBoolean("system") ? null : new DirectMessageRef(rs.getObject("conversation_id", UUID.class),
-                rs.getObject("author_id", UUID.class), rs.getTimestamp("deleted_at") != null ? null : excerpt(rs.getString("body")),
+                rs.getObject("author_id", UUID.class), rs.getTimestamp("deleted_at") != null ? null : excerpt(plain(rs.getString("body"))),
                 rs.getTimestamp("deleted_at") != null), messageId).stream().filter(java.util.Objects::nonNull).findFirst();
     }
 
@@ -48,6 +50,12 @@ class ConversationContentService implements ConversationContent {
                 Timestamp at = rs.getTimestamp("last_read_at");
                 return new ReadState(none ? null : last, at == null ? null : at.toInstant());
             }, conversationId, userId).stream().findFirst();
+    }
+
+    /** E38-S03: mentions as "@name", not tokens, in what reports show. */
+    private String plain(String body) {
+        var mentioned = Mentions.in(body);
+        return mentioned.isEmpty() ? body : Mentions.plain(body, users.findByIds(mentioned));
     }
 
     private static String excerpt(String body) {

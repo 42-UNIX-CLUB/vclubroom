@@ -48,10 +48,12 @@ public class CommunityService {
     private final Blocks blocks;
     private final pt.vclubroom.social.api.Follows follows;
     private final Clock clock;
+    private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
 
     CommunityService(NamedParameterJdbcTemplate jdbc, MediaCatalog media, UserDirectory users, Blocks blocks,
-                     pt.vclubroom.social.api.Follows follows, Clock clock) {
+                     pt.vclubroom.social.api.Follows follows, Clock clock, pt.vclubroom.emoji.api.EmojiCatalog customEmoji) {
         this.follows = follows;
+        this.customEmoji = customEmoji;
         this.jdbc = jdbc;
         this.media = media;
         this.users = users;
@@ -189,8 +191,12 @@ public class CommunityService {
      */
     @Transactional
     public CommunityPostView react(UUID me, UUID postId, String emoji, boolean add) {
-        if (!pt.vclubroom.shared.text.Emoji.isSingle(emoji)) {
+        boolean custom = pt.vclubroom.emoji.api.EmojiCatalog.isToken(emoji);                // E39-S02: the Community's set
+        if (!custom && !pt.vclubroom.shared.text.Emoji.isSingle(emoji)) {
             throw new InvalidRequestException("UNKNOWN_REACTION", "A reaction is one emoji.");
+        }
+        if (add && custom && !customEmoji.exists(null, emoji)) {
+            throw new InvalidRequestException("UNKNOWN_REACTION", "The Community has no emoji called " + emoji + ".");
         }
         Row row = find(postId);
         if (row.deleted() || row.hidden() || blocks.eitherBlocked(me, row.authorId())) {

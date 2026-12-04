@@ -10,6 +10,7 @@ import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { EmojiText } from "@/shared/ui/customEmoji";
 import {
   MAX_MESSAGE_LENGTH, type RoomMessage, type Topic, useCommunityModeration, useDeleteRoomMessage, useRemoveRoomMessage, useRoomHistory,
   useSendRoomMessage,
@@ -82,7 +83,7 @@ export function CommunityRoom({ topic }: { topic: Topic }) {
               ) : (
                 <>
                   <PersonLink login={m.author?.login} name={m.author?.displayName ?? m.author?.login} className="mr-1.5 font-medium" />
-                  <span className="whitespace-pre-wrap">{m.body}</span>
+                  <span className="whitespace-pre-wrap"><EmojiText>{m.body ?? ""}</EmojiText></span>
                 </>
               )}
             </div>

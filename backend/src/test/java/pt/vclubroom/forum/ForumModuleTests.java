@@ -48,6 +48,9 @@ class ForumModuleTests {
     MediaCatalog mediaCatalog;
 
     @MockitoBean
+    pt.vclubroom.emoji.api.EmojiCatalog customEmoji;      // E39-S02: custom emoji reactions
+
+    @MockitoBean
     UserDirectory users;
 
     @MockitoBean

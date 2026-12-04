@@ -7,6 +7,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,7 @@ public class ConversationService {
 
     static final int MAX_BODY = 4000;
     static final int PAGE = 50;
+    static final int MAX_ATTACHMENTS = 10;
     static final int UNREAD_CAP = 100;
     static final String QUEUE = "/queue/conversations";
     static final int MAX_PEOPLE = 20;
@@ -55,9 +57,16 @@ public class ConversationService {
     private final RealtimePublisher realtime;
     private final ApplicationEventPublisher events;
     private final Clock clock;
+    private final pt.vclubroom.social.api.Presence presence;
+    private final pt.vclubroom.shared.realtime.TypingThrottle typing;
+    private final pt.vclubroom.media.api.MediaCatalog media;
 
     ConversationService(JdbcTemplate jdbc, UserDirectory users, Blocks blocks, Friends friends, ClubAuthorization clubs,
-                        RealtimePublisher realtime, ApplicationEventPublisher events, Clock clock) {
+                        RealtimePublisher realtime, ApplicationEventPublisher events, Clock clock,
+                        pt.vclubroom.social.api.Presence presence, pt.vclubroom.media.api.MediaCatalog media) {
+        this.presence = presence;
+        this.media = media;
+        this.typing = new pt.vclubroom.shared.realtime.TypingThrottle(clock);
         this.jdbc = jdbc;
         this.users = users;
         this.blocks = blocks;
@@ -69,7 +78,7 @@ public class ConversationService {
     }
 
     private record Message(long id, UUID conversationId, UUID authorId, String body, Instant createdAt, Instant editedAt,
-                           Instant deletedAt, boolean system) { }
+                           Instant deletedAt, boolean system, Long replyToId, List<UUID> mediaIds) { }
 
     // --- who may message whom -------------------------------------------------------------------------------------
 
@@ -215,6 +224,35 @@ public class ConversationService {
         return view(me, conversationId);
     }
 
+    static final int MAX_DESCRIPTION = 200;
+
+    /** E38-S04: anyone in a group sets or removes its picture (an image uploaded for it); a line says so. */
+    @Transactional
+    public ConversationView changePicture(UUID me, UUID conversationId, UUID mediaId) {
+        requireGroup(me, conversationId);
+        if (mediaId != null) {
+            media.attach(List.of(mediaId), me, pt.vclubroom.media.api.MediaPurpose.GROUP_PICTURE);
+        }
+        jdbc.update("update conversation.conversations set picture_id = ? where id = ?", mediaId, conversationId);
+        systemLine(me, conversationId, name(me) + (mediaId == null ? " removed the picture" : " changed the picture"));
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
+    /** E38-S04: anyone in a group sets or clears its short description; a line says so. */
+    @Transactional
+    public ConversationView describe(UUID me, UUID conversationId, String description) {
+        requireGroup(me, conversationId);
+        String text = description == null || description.isBlank() ? null : description.strip();
+        if (text != null && text.length() > MAX_DESCRIPTION) {
+            throw new InvalidRequestException("CONVERSATION_DESCRIPTION_INVALID", "A description has at most " + MAX_DESCRIPTION + " characters.");
+        }
+        jdbc.update("update conversation.conversations set description = ? where id = ?", text, conversationId);
+        systemLine(me, conversationId, name(me) + (text == null ? " removed the description" : " changed the description"));
+        pushUpdated(concat(me, otherParticipants(me, conversationId)), conversationId);
+        return view(me, conversationId);
+    }
+
     private Map<String, Object> requireGroup(UUID me, UUID conversationId) {
         requireParticipant(me, conversationId);
         Map<String, Object> c = jdbc.queryForMap("select * from conversation.conversations where id = ?", conversationId);
@@ -231,8 +269,7 @@ public class ConversationService {
             insert into conversation.messages (conversation_id, author_id, body, created_at, system) values (?, ?, ?, ?, true)
             returning id""", Long.class, conversationId, me, text, now);
         jdbc.update("update conversation.conversations set last_message_at = ? where id = ?", now, conversationId);
-        DirectMessageView view = views(List.of(byId(id).orElseThrow())).getFirst();
-        push(me, otherParticipants(me, conversationId), "message.created", view);
+        pushMessage(me, otherParticipants(me, conversationId), "message.created", id);
     }
 
     private void pushUpdated(Set<UUID> people, UUID conversationId) {
@@ -290,29 +327,49 @@ public class ConversationService {
             order by id desc limit ?""", ConversationService::message, conversationId, before, before, conversationId, me, PAGE);
         List<Message> ascending = new ArrayList<>(page);
         java.util.Collections.reverse(ascending);
-        return views(ascending);
+        return views(ascending, me);
     }
 
     @Transactional
     public DirectMessageView send(UUID me, UUID conversationId, String body) {
+        return send(me, conversationId, body, null, List.of());
+    }
+
+    /**
+     * E38-S01: replyToId, a message of this conversation that mine answers (null: none). E38-S02: up to 10 attachments
+     * uploaded for chat; a message needs text or an attachment.
+     */
+    @Transactional
+    public DirectMessageView send(UUID me, UUID conversationId, String body, Long replyToId, List<UUID> mediaIds) {
         requireParticipant(me, conversationId);
-        String text = cleaned(body);
+        List<UUID> attached = mediaIds == null ? List.of() : mediaIds.stream().distinct().toList();
+        if (attached.size() > MAX_ATTACHMENTS) {
+            throw new InvalidRequestException("TOO_MANY_ATTACHMENTS", "Up to " + MAX_ATTACHMENTS + " attachments per message.");
+        }
+        String text = attached.isEmpty() || (body != null && !body.isBlank()) ? cleaned(body) : "";
+        requireMentionsOfParticipants(me, conversationId, text);
+        if (replyToId != null && byId(replyToId).filter(m -> m.conversationId().equals(conversationId) && !m.system()).isEmpty()) {
+            throw new InvalidRequestException("REPLY_NOT_FOUND", "The message you're replying to isn't in this conversation.");
+        }
         Set<UUID> others = otherParticipants(me, conversationId);
         if (!canWrite(me, conversationId, others)) {
             throw notAllowed();
         }
+        media.attach(attached, me, pt.vclubroom.media.api.MediaPurpose.CHAT_ATTACHMENT);       // BR-19, as in club chat
         Timestamp now = now();
+        String files = attached.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));   // uuid[] literal
         Long id = jdbc.queryForObject("""
-            insert into conversation.messages (conversation_id, author_id, body, created_at) values (?, ?, ?, ?) returning id""",
-            Long.class, conversationId, me, text, now);
+            insert into conversation.messages (conversation_id, author_id, body, created_at, reply_to_id, media_ids)
+            values (?, ?, ?, ?, ?, cast(? as uuid[])) returning id""", Long.class, conversationId, me, text, now, replyToId, files);
         jdbc.update("update conversation.conversations set last_message_at = ? where id = ?", now, conversationId);
         jdbc.update("""
             update conversation.participants set last_read_message_id = ?, last_read_at = ? where conversation_id = ? and user_id = ?""",
             id, now, conversationId, me);                                 // what I write, I've read
-        DirectMessageView view = views(List.of(byId(id).orElseThrow())).getFirst();
-        push(me, others, "message.created", view);
+        DirectMessageView view = pushMessage(me, others, "message.created", id);
         Map<String, Object> c = jdbc.queryForMap("select kind, title from conversation.conversations where id = ?", conversationId);
-        events.publishEvent(new DirectMessageSent(id, conversationId, me, others, "GROUP".equals(c.get("kind")), (String) c.get("title")));
+        boolean group = "GROUP".equals(c.get("kind"));
+        Set<UUID> mentioned = group ? Mentions.in(text).stream().filter(others::contains).collect(Collectors.toSet()) : Set.of();
+        events.publishEvent(new DirectMessageSent(id, conversationId, me, others, group, (String) c.get("title"), mentioned));
         return view;
     }
 
@@ -323,10 +380,10 @@ public class ConversationService {
         if (!canWrite(me, message.conversationId(), others)) {
             throw notAllowed();
         }
-        jdbc.update("update conversation.messages set body = ?, edited_at = ? where id = ?", cleaned(body), now(), messageId);
-        DirectMessageView view = views(List.of(byId(messageId).orElseThrow())).getFirst();
-        push(me, others, "message.updated", view);
-        return view;
+        String text = cleaned(body);
+        requireMentionsOfParticipants(me, message.conversationId(), text);
+        jdbc.update("update conversation.messages set body = ?, edited_at = ? where id = ?", text, now(), messageId);
+        return pushMessage(me, others, "message.updated", messageId);
     }
 
     /** Always allowed for my own messages, even when the conversation became read-only. */
@@ -334,8 +391,31 @@ public class ConversationService {
     public void delete(UUID me, long messageId) {
         Message message = ownMessage(me, messageId);
         jdbc.update("update conversation.messages set deleted_at = coalesce(deleted_at, ?) where id = ?", now(), messageId);
-        DirectMessageView view = views(List.of(byId(messageId).orElseThrow())).getFirst();
-        push(me, otherParticipants(me, message.conversationId()), "message.deleted", view);
+        pushMessage(me, otherParticipants(me, message.conversationId()), "message.deleted", messageId);
+    }
+
+    /**
+     * E38-S01: my reaction with any one emoji on a message of a conversation I'm in (not on the app's own lines). Allowed
+     * while I may read it, as in club chat; every participant gets the message again, as they see it.
+     */
+    @Transactional
+    public DirectMessageView react(UUID me, long messageId, String emoji, boolean add) {
+        Message message = byId(messageId).orElseThrow(() -> new NotFoundException("MESSAGE_NOT_FOUND", "Message not found"));
+        requireParticipant(me, message.conversationId());
+        if (message.system() || message.deletedAt() != null) {
+            throw new InvalidRequestException("CANNOT_REACT", "You can't react to this message.");
+        }
+        if (emoji == null || !pt.vclubroom.shared.text.Emoji.isSingle(emoji)) {
+            throw new InvalidRequestException("REACTION_INVALID", "Pick one emoji.");
+        }
+        if (add) {
+            jdbc.update("""
+                insert into conversation.reactions (message_id, user_id, emoji, created_at) values (?, ?, ?, ?)
+                on conflict do nothing""", messageId, me, emoji, now());
+        } else {
+            jdbc.update("delete from conversation.reactions where message_id = ? and user_id = ? and emoji = ?", messageId, me, emoji);
+        }
+        return pushMessage(me, otherParticipants(me, message.conversationId()), "message.updated", messageId);
     }
 
     /** Where I stopped reading: the last message I was shown (never moves back, never past the latest). */
@@ -362,7 +442,7 @@ public class ConversationService {
             Long.class, conversationId, me);
         DirectMessageView last = jdbc.query("""
             select * from conversation.messages where conversation_id = ? and created_at >= (select joined_at from conversation.participants where conversation_id = ? and user_id = ?)
-            order by id desc limit 1""", ConversationService::message, conversationId, conversationId, me).stream().findFirst().map(m -> views(List.of(m)).getFirst()).orElse(null);
+            order by id desc limit 1""", ConversationService::message, conversationId, conversationId, me).stream().findFirst().map(m -> views(List.of(m), me).getFirst()).orElse(null);
         Integer unread = jdbc.queryForObject("""
             select count(*) from (select 1 from conversation.messages where conversation_id = ? and author_id <> ?
                                   and deleted_at is null and not system and id > coalesce(?::bigint, 0)
@@ -372,7 +452,8 @@ public class ConversationService {
         return new ConversationView(conversationId, (String) c.get("kind"), (String) c.get("title"),
             others.stream().map(people::get).filter(java.util.Objects::nonNull).toList(), last,
             unread == null ? 0 : unread, lastRead, canWrite((String) c.get("kind"), me, others), lastAt == null ? null : lastAt.toInstant(),
-            (UUID) c.get("created_by"));
+            (UUID) c.get("created_by"), c.get("picture_id") == null ? null : media.resolve(List.of((UUID) c.get("picture_id"))).get((UUID) c.get("picture_id")),
+            (String) c.get("description"));
     }
 
     /**
@@ -389,6 +470,41 @@ public class ConversationService {
     private boolean canWrite(UUID me, UUID conversationId, Set<UUID> others) {
         return canWrite(jdbc.queryForObject("select kind from conversation.conversations where id = ?", String.class, conversationId),
             me, others);
+    }
+
+    /** E40-S01: who's typing in a conversation; their message, when it arrives, ends it. */
+    public record TypingView(UUID conversationId, UserSummary user) { }
+
+    /**
+     * E40-S01: I'm typing here. Pushed to the others (never across a block) unless I'm Invisible or turned it off, at
+     * most every two seconds.
+     */
+    @Transactional(readOnly = true)
+    public void typing(UUID me, UUID conversationId) {
+        requireParticipant(me, conversationId);
+        if (!typing.allow(me, conversationId) || !presence.showsTyping(me)) {
+            return;
+        }
+        UserSummary who = users.findById(me).orElse(null);
+        if (who == null) {
+            return;
+        }
+        TypingView view = new TypingView(conversationId, who);
+        otherParticipants(me, conversationId).stream().filter(other -> !blocks.eitherBlocked(me, other))
+            .forEach(other -> realtime.toUser(other, QUEUE, "conversation.typing", view));
+    }
+
+    /** E38-S03: only people in the conversation can be mentioned (myself included, harmlessly). */
+    private void requireMentionsOfParticipants(UUID me, UUID conversationId, String text) {
+        Set<UUID> mentioned = Mentions.in(text);
+        if (mentioned.isEmpty()) {
+            return;
+        }
+        Set<UUID> people = otherParticipants(me, conversationId);
+        people.add(me);
+        if (!people.containsAll(mentioned)) {
+            throw new InvalidRequestException("MENTION_NOT_IN_CONVERSATION", "You can only mention people in this conversation.");
+        }
     }
 
     private void requireParticipant(UUID me, UUID conversationId) {
@@ -419,15 +535,67 @@ public class ConversationService {
         return jdbc.query("select * from conversation.messages where id = ?", ConversationService::message, id).stream().findFirst();
     }
 
-    private void push(UUID me, Collection<UUID> others, String type, DirectMessageView view) {
-        realtime.toUser(me, QUEUE, type, view);                         // my other tabs and devices
-        others.forEach(other -> realtime.toUser(other, QUEUE, type, view));
+    /** Pushes a message to me (my other tabs and devices) and the others, each as they see it (E38-S01); mine back. */
+    private DirectMessageView pushMessage(UUID me, Collection<UUID> others, String type, long messageId) {
+        Message message = byId(messageId).orElseThrow();
+        DirectMessageView mine = views(List.of(message), me).getFirst();
+        realtime.toUser(me, QUEUE, type, mine);
+        others.forEach(other -> realtime.toUser(other, QUEUE, type, views(List.of(message), other).getFirst()));
+        return mine;
     }
 
-    private List<DirectMessageView> views(List<Message> messages) {
-        Map<UUID, UserSummary> authors = users.findByIds(messages.stream().map(Message::authorId).collect(Collectors.toSet()));
-        return messages.stream().map(m -> new DirectMessageView(m.id(), m.conversationId(), authors.get(m.authorId()),
-            m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system())).toList();
+    private static final int REPLY_PREVIEW = 140;
+
+    private List<DirectMessageView> views(List<Message> messages, UUID viewer) {
+        Map<Long, Message> quoted = new HashMap<>();
+        List<Long> replyIds = messages.stream().map(Message::replyToId).filter(java.util.Objects::nonNull).distinct().toList();
+        if (!replyIds.isEmpty()) {
+            jdbc.query("select * from conversation.messages where id = any(?)", ConversationService::message,
+                (Object) replyIds.toArray(Long[]::new)).forEach(m -> quoted.put(m.id(), m));
+        }
+        Map<UUID, pt.vclubroom.media.api.MediaView> files = media.resolve(messages.stream()
+            .filter(m -> m.deletedAt() == null).flatMap(m -> m.mediaIds().stream()).toList());
+        Set<UUID> authorIds = messages.stream().map(Message::authorId).collect(Collectors.toSet());
+        messages.stream().filter(m -> m.deletedAt() == null).forEach(m -> authorIds.addAll(Mentions.in(m.body())));
+        quoted.values().forEach(q -> authorIds.add(q.authorId()));
+        Map<UUID, UserSummary> authors = users.findByIds(authorIds);
+
+        // Reactions: counted without people across a block from the viewer (as elsewhere), and the viewer's own.
+        Set<UUID> hidden = new HashSet<>(blocks.blockedBy(viewer));
+        hidden.addAll(blocks.blockersOf(viewer));
+        Map<Long, Map<String, Long>> counts = new HashMap<>();
+        Map<Long, List<String>> mine = new HashMap<>();
+        List<Long> ids = messages.stream().map(Message::id).toList();
+        if (!ids.isEmpty()) {
+            jdbc.query("select message_id, user_id, emoji from conversation.reactions where message_id = any(?) order by created_at",
+                rs -> {
+                    long id = rs.getLong(1);
+                    UUID who = rs.getObject(2, UUID.class);
+                    String emoji = rs.getString(3);
+                    if (who.equals(viewer)) {
+                        mine.computeIfAbsent(id, k -> new ArrayList<>()).add(emoji);
+                    }
+                    if (!hidden.contains(who)) {
+                        counts.computeIfAbsent(id, k -> new java.util.LinkedHashMap<>()).merge(emoji, 1L, Long::sum);
+                    }
+                }, (Object) ids.toArray(Long[]::new));
+        }
+        return messages.stream().map(m -> {
+            Message q = m.replyToId() == null ? null : quoted.get(m.replyToId());
+            DirectMessageView.ReplyPreview reply = q == null ? null : new DirectMessageView.ReplyPreview(q.id(), authors.get(q.authorId()),
+                q.deletedAt() == null ? preview(Mentions.plain(q.body(), authors)) : null, q.deletedAt() != null);
+            List<UserSummary> mentions = m.deletedAt() != null ? List.of()
+                : Mentions.in(m.body()).stream().map(authors::get).filter(java.util.Objects::nonNull).toList();
+            return new DirectMessageView(m.id(), m.conversationId(), authors.get(m.authorId()),
+                m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system(), reply,
+                counts.getOrDefault(m.id(), Map.of()), mine.getOrDefault(m.id(), List.of()),
+                m.deletedAt() != null ? List.of() : m.mediaIds().stream().map(files::get).filter(java.util.Objects::nonNull).toList(),
+                mentions);
+        }).toList();
+    }
+
+    private static String preview(String body) {
+        return body == null || body.length() <= REPLY_PREVIEW ? body : body.substring(0, REPLY_PREVIEW - 1) + "…";
     }
 
     private static Message message(ResultSet rs, int n) throws SQLException {
@@ -435,7 +603,16 @@ public class ConversationService {
         Timestamp deleted = rs.getTimestamp("deleted_at");
         return new Message(rs.getLong("id"), rs.getObject("conversation_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), rs.getTimestamp("created_at").toInstant(), edited == null ? null : edited.toInstant(),
-            deleted == null ? null : deleted.toInstant(), rs.getBoolean("system"));
+            deleted == null ? null : deleted.toInstant(), rs.getBoolean("system"), (Long) rs.getObject("reply_to_id", Long.class),
+            uuids(rs.getArray("media_ids")));
+    }
+
+    private static List<UUID> uuids(java.sql.Array array) throws SQLException {
+        if (array == null) {
+            return List.of();
+        }
+        Object[] values = (Object[]) array.getArray();
+        return java.util.Arrays.stream(values).map(v -> v instanceof UUID u ? u : UUID.fromString(v.toString())).toList();
     }
 
     private static String cleaned(String body) {

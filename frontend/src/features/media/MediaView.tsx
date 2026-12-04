@@ -5,15 +5,22 @@ export interface MediaItem {
   kind?: "IMAGE" | "VIDEO" | "AUDIO";
   url?: string;
   contentType?: string;
+  name?: string;
+}
+
+/** Alt text when none is given: the file's name without its extension, never empty (E38-S02 review). */
+export function altFor(media: MediaItem): string {
+  const base = media.name?.replace(/\.[^./]+$/, "").trim();
+  return base || "Attached picture";
 }
 
 /** The right player for the kind: video and audio stream from storage with range requests (seeking works). */
-export function MediaView({ media, alt = "", className }: { media: MediaItem; alt?: string; className?: string }) {
+export function MediaView({ media, alt, className }: { media: MediaItem; alt?: string; className?: string }) {
   if (media.kind === "VIDEO") {
     return <video controls preload="metadata" src={media.url} className={cn("max-h-[28rem] w-full rounded-lg bg-black", className)} />;
   }
   if (media.kind === "AUDIO") {
     return <audio controls preload="metadata" src={media.url} className={cn("w-full", className)} />;
   }
-  return <img src={media.url} alt={alt} loading="lazy" className={cn("max-h-[28rem] rounded-lg object-contain", className)} />;
+  return <img src={media.url} alt={alt ?? altFor(media)} loading="lazy" className={cn("max-h-[28rem] rounded-lg object-contain", className)} />;
 }

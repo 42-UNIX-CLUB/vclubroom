@@ -12,6 +12,7 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type Comment, type Post, useAddComment, useComments, useDeleteComment, useEditComment, usePostLive } from "./api";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
+import { EmojiText } from "@/shared/ui/customEmoji";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -118,7 +119,7 @@ function UserComment({ comment, readOnly }: { comment: Comment; readOnly: boolea
                       })} />
         ) : (
           <>
-            <p className="break-words whitespace-pre-wrap">{comment.body}</p>
+            <p className="break-words whitespace-pre-wrap"><EmojiText>{comment.body ?? ""}</EmojiText></p>
             <div className="flex flex-wrap items-center gap-2">
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />

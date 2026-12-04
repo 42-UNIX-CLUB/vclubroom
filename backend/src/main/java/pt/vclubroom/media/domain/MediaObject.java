@@ -113,6 +113,7 @@ public class MediaObject {
     }
 
     public UUID id() { return id; }
+    public String originalFilename() { return originalFilename; }
     public UUID ownerId() { return ownerId; }
     public MediaPurpose purpose() { return purpose; }
     public MediaKind kind() { return kind; }
