@@ -146,7 +146,7 @@ class OAuthServerConfig {
             boolean app = trusted != null && !(trusted && authorization.getAuthorizedScopes().contains(
                 pt.vclubroom.identity.application.AuthorizedAppService.PLATFORM_SCOPE));
             users.findById(userId).ifPresent(user -> {
-                context.getClaims().claim("preferred_username", user.login());
+                context.getClaims().claim("preferred_username", user.handle());   // U-15: the Clubroom name; key on sub
                 if (user.displayName() != null) {
                     context.getClaims().claim("name", user.displayName());
                 }

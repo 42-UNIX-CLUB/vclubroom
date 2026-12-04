@@ -100,6 +100,11 @@ class AdminUserController {
             audit.record(me.userId(), "USER_LABEL_CHANGED", "USER", userId.toString(), updated.login(), java.util.Map.of(
                 "override", updated.labelOverride() == null ? "automatic" : updated.labelOverride()));
         }
+        if (request.fortyTwoLoginVisibility() != null) {                                     // U-15
+            updated = accounts.overrideFortyTwoLogin(userId, request.fortyTwoLoginVisibility());
+            audit.record(me.userId(), "USER_42_LOGIN_VISIBILITY_CHANGED", "USER", userId.toString(), updated.login(), java.util.Map.of(
+                "visibility", updated.fortyTwoLoginVisibility() == null ? "platform" : updated.fortyTwoLoginVisibility()));
+        }
         if (request.expectedFortyTwoLogin() != null) {                                       // E37-S02
             updated = accounts.expectFortyTwoLogin(userId, request.expectedFortyTwoLogin());
             audit.record(me.userId(), updated.expectedFortyTwoLogin() == null ? "USER_42_EXPECTATION_CLEARED" : "USER_42_EXPECTED",

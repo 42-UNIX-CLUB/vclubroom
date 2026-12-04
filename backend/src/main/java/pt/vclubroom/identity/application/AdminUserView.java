@@ -10,5 +10,6 @@ import pt.vclubroom.identity.domain.UserStatus;
 public record AdminUserView(UUID id, String login, String displayName, String email, AuthProvider provider,
                             PlatformRole role, UserStatus status, Instant createdAt, Instant lastLoginAt,
                             boolean twoFactorEnabled, String fortyTwoLogin, String expectedFortyTwoLogin,
-                            pt.vclubroom.identity.api.AccountLabel label, String labelOverride) {
+                            pt.vclubroom.identity.api.AccountLabel label, String labelOverride, String handle,
+                            String fortyTwoLoginVisibility) {
 }

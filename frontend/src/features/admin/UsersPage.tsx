@@ -17,7 +17,7 @@ import { Input } from "@/shared/ui/input";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { Switch } from "@/shared/ui/switch";
-import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess, useOverrideLabel } from "./api";
+import { type AdminUser, useAdminUsers, useCreateUser, useResetPassword, useResetUserTwoFactor, useRevokeUserTokens, useUpdateUser, useExpectFortyTwoLogin, useRestoreAccess, useFortyTwoLoginVisibility, useOverrideLabel } from "./api";
 import { temporaryPassword } from "./temporaryPassword";
 import { AccountLabel } from "@/shared/ui/AccountLabel";
 
@@ -74,7 +74,7 @@ export function UsersPage() {
                     <p className="flex flex-wrap items-center gap-2 font-medium">
                       {user.displayName}
                       <AccountLabel label={user.label} />
-                      <span className="text-sm font-normal text-muted-foreground">@{user.login}</span>
+                      <span className="text-sm font-normal text-muted-foreground">{user.login}{user.handle && user.handle !== user.login ? ` · @${user.handle}` : ""}</span>
                       <Badge variant="outline">{user.provider === "LOCAL" ? "Local" : "42"}</Badge>
                       {user.role === "ADMIN" && <Badge>Admin</Badge>}
                       {user.twoFactorEnabled
@@ -106,6 +106,7 @@ export function UsersPage() {
                         <Button variant="ghost" size="sm" onClick={() => setRestoring(user)}>Restore access</Button>
                       )}
                       <LabelChoice user={user} />
+                      {user.fortyTwoLogin && <FortyTwoLoginChoice user={user} />}
                       {!user.fortyTwoLogin && (
                         <Button variant="ghost" size="sm" onClick={() => setPreparing(user)}>{user.expectedFortyTwoLogin ? "Change 42 login" : "Prepare for 42"}</Button>
                       )}
@@ -356,6 +357,21 @@ function LabelChoice({ user }: { user: AdminUser }) {
       <option value="GUEST">Label: Guest</option>
       <option value="PARTNER">Label: Partner</option>
       <option value="NONE">No label</option>
+    </select>
+  );
+}
+
+/** U-15: follow the platform's setting, or show or hide this person's 42 login whatever it says (locks their switch). */
+function FortyTwoLoginChoice({ user }: { user: AdminUser }) {
+  const change = useFortyTwoLoginVisibility();
+  return (
+    <select aria-label={`42 login of ${user.displayName ?? user.login}`} value={user.fortyTwoLoginVisibility ?? ""} disabled={change.isPending}
+            onChange={(e) => change.mutate({ userId: user.id ?? "", visibility: e.target.value as "" | "SHOWN" | "HIDDEN" },
+              { onError: (err) => toast.error(err.message) })}
+            className="h-8 rounded-md border bg-background px-2 text-sm">
+      <option value="">42 login: as in Settings</option>
+      <option value="SHOWN">42 login: always shown</option>
+      <option value="HIDDEN">42 login: hidden</option>
     </select>
   );
 }

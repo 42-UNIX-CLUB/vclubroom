@@ -33,21 +33,26 @@ public class UserDirectoryService implements UserDirectory {
     private final UserRepository users;
     private final TwoFactorService twoFactor;
     private final Clock clock;
+    private final ClubroomNameService names;
 
-    public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock) {
+    public UserDirectoryService(UserRepository users, TwoFactorService twoFactor, Clock clock, ClubroomNameService names) {
         this.users = users;
         this.twoFactor = twoFactor;
         this.clock = clock;
+        this.names = names;
     }
 
     @Override
     public Optional<UserSummary> findById(UUID userId) {
-        return users.findById(userId).map(UserDirectoryService::summary);
+        boolean shows = names.platformShows();
+        return users.findById(userId).map(u -> summary(u, shows));
     }
 
+    /** U-15: by Clubroom name, or (local accounts, demo data) the sign-in login. */
     @Override
     public Optional<UserSummary> findByLogin(String login) {
-        return users.findByLoginIgnoreCase(login).map(UserDirectoryService::summary);
+        boolean shows = names.platformShows();
+        return users.findByHandle(login).or(() -> users.findByLoginIgnoreCase(login)).map(u -> summary(u, shows));
     }
 
     @Override
@@ -55,8 +60,9 @@ public class UserDirectoryService implements UserDirectory {
         if (userIds.isEmpty()) {
             return Map.of();
         }
+        boolean shows = names.platformShows();
         return users.findByIdIn(userIds).stream()
-            .map(UserDirectoryService::summary)
+            .map(u -> summary(u, shows))
             .collect(Collectors.toMap(UserSummary::id, Function.identity()));
     }
 
@@ -79,14 +85,17 @@ public class UserDirectoryService implements UserDirectory {
         if (q.length() < 2) {
             return List.of();
         }
-        return users.search(q, Limit.of(Math.clamp(limit, 1, 20))).stream().map(UserDirectoryService::summary).toList();
+        boolean shows = names.platformShows();
+        return users.search(q, shows, Limit.of(Math.clamp(limit, 1, 20))).stream().map(u -> summary(u, shows)).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<UserProfile> profileByLogin(String login) {
-        return users.findByLoginIgnoreCase(login).map(u -> new UserProfile(u.id(), u.login(), u.displayName(),
-            u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive(), u.label()));
+        boolean shows = names.platformShows();                               // U-15: /u/<Clubroom name>, no redirects
+        return users.findByHandle(login).map(u -> new UserProfile(u.id(), u.handle(), u.displayName(),
+            u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive(), u.label(),
+            u.ftLoginVisible(shows) ? u.ftLogin() : null));
     }
 
     /** Settings › Profile (E24-S01): plain text, up to 500 characters; blank clears it. */
@@ -120,13 +129,14 @@ public class UserDirectoryService implements UserDirectory {
         users.findById(userId).ifPresent(u -> u.recordLogin(clock.instant()));
     }
 
-    private static UserSummary summary(User u) {
-        return new UserSummary(u.id(), u.login(), u.displayName(), u.avatarUrl(), u.label());
+    private static UserSummary summary(User u, boolean platformShows) {
+        return new UserSummary(u.id(), u.handle(), u.displayName(), u.avatarUrl(), u.label(),
+            u.ftLoginVisible(platformShows) ? u.ftLogin() : null);
     }
 
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
-        return new MeResponse(u.id(), u.login(), u.displayName(), u.email(), u.avatarUrl(),
+        return new MeResponse(u.id(), u.handle(), u.displayName(), u.email(), u.avatarUrl(),
             u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange());
     }
 }

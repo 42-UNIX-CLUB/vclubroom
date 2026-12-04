@@ -63,7 +63,8 @@ public class LocalAccountService {
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
                         AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
                         Clock clock,
-                        org.springframework.context.ApplicationEventPublisher events) {
+                        org.springframework.context.ApplicationEventPublisher events, ClubroomNameService names) {
+        this.names = names;
         this.events = events;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
@@ -91,7 +92,8 @@ public class LocalAccountService {
             throw new InvalidRequestException("INVALID_LOGIN",
                 "Use 3 to 30 lowercase letters, digits, dots, dashes or underscores, starting with a letter or digit.");
         }
-        if (users.existsByLoginIgnoreCase(login)) {                                         // BR-23: 42 logins too
+        if (users.existsByLoginIgnoreCase(login) || users.existsOtherWithHandleOrLogin(login, UUID.randomUUID())
+            || pt.vclubroom.identity.domain.HandleRules.RESERVED.contains(login)) {         // BR-23: 42 logins too; U-15: names
             throw new ConflictException("LOGIN_TAKEN", "Someone already uses the login " + login + ".");
         }
         String email = account.email() == null || account.email().isBlank() ? null : account.email().strip();
@@ -221,12 +223,21 @@ public class LocalAccountService {
         return passwordEncoder.encode(password);
     }
 
+    private final ClubroomNameService names;
+
+    /** U-15: an admin shows or hides someone's 42 login (SHOWN, HIDDEN, "" = the platform's). */
+    @Transactional
+    public AdminUserView overrideFortyTwoLogin(UUID userId, String visibility) {
+        return view(names.overrideFortyTwoLogin(userId, visibility));
+    }
+
     private AdminUserView view(User u) {
         return view(u, twoFactors.findById(u.id()).map(TwoFactor::isOn).orElse(false));
     }
 
     private static AdminUserView view(User u, boolean twoFactorEnabled) {
         return new AdminUserView(u.id(), u.login(), u.displayName(), u.email(), u.provider(), u.platformRole(), u.status(),
-            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride());
+            u.createdAt(), u.lastLoginAt(), twoFactorEnabled, u.ftLogin(), u.expectedFtLogin(), u.label(), u.labelOverride(),
+            u.handle(), u.ftLoginOverride());
     }
 }
