@@ -116,7 +116,43 @@ class PresenceIntegrationTests {
     }
 
     @Autowired
+    pt.vclubroom.social.application.PresenceService presence;
+
+    /** U-18: Busy ends by itself (default the next 04:00 Lisbon), and stops holding back email when it does. */
+    @Test
+    void busyEndsByItself() throws Exception {
+        User rui = person("Rui");
+        as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"1H\"}")
+            .andExpect(jsonPath("$.mode").value("BUSY")).andExpect(jsonPath("$.busyUntil").isNotEmpty());
+        as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"UNTIL_TURNED_OFF\"}")
+            .andExpect(jsonPath("$.busyUntil").doesNotExist());
+        String body = as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\"}").andReturn().getResponse().getContentAsString();
+        java.time.Instant until = java.time.Instant.parse(com.jayway.jsonpath.JsonPath.read(body, "$.busyUntil"));
+        org.assertj.core.api.Assertions.assertThat(until.atZone(java.time.ZoneId.of("Europe/Lisbon")).getHour()).isEqualTo(4);
+        as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\",\"duration\":\"FOREVER\"}").andExpect(jsonPath("$.code").value("BUSY_DURATION_INVALID"));
+
+        jdbc.update("update social.statuses set busy_until = now() - interval '1 minute' where user_id = ?", rui.id());   // time has passed
+        mvc.perform(get("/api/me/status").with(user(rui.id(), false))).andExpect(jsonPath("$.mode").value("AUTO"));
+        assertThat(presence.busy(java.util.List.of(rui.id()))).isEmpty();
+        presence.endExpiredBusy();
+        assertThat(jdbc.queryForObject("select mode from social.statuses where user_id = ?", String.class, rui.id())).isEqualTo("AUTO");
+    }
+
+    @Autowired
     pt.vclubroom.notification.application.NotificationDispatcher dispatcher;
+
+    /** U-19: what's sent through Busy (the reminder of an event you're going to) is still emailed. */
+    @Test
+    void remindersOfEventsYouGoToGetThroughBusy() throws Exception {
+        User rui = person("Rui");
+        as(rui, put("/api/me/status"), "{\"mode\":\"BUSY\"}").andExpect(status().isOk());
+        String key = "EVENT_REMINDER:" + java.util.UUID.randomUUID();
+        dispatcher.dispatch(new pt.vclubroom.notification.application.NotificationDraft(
+            pt.vclubroom.notification.domain.NotificationType.EVENT_REMINDER, "In an hour: Chess night", null, "/events/x",
+            java.util.Map.of(), key), java.util.List.of(rui.id()), true);
+        assertThat(jdbc.queryForObject("select email_requested from notification.notifications where recipient_id = ? and dedup_key = ?",
+            Boolean.class, rui.id(), key)).isTrue();
+    }
 
     /** Security alerts are emailed even while Busy (owner decision, 2026-12-03). */
     @Test

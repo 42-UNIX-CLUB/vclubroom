@@ -8,7 +8,7 @@ export function FollowButton({ userId, name }: { userId: string; name: string })
   const follow = useFollow(userId);
   const following = !!data?.followedByMe;
   return (
-    <Button size="sm" variant={following ? "outline" : "default"} disabled={!data || follow.isPending}
+    <Button size="sm" variant="outline" disabled={!data || follow.isPending}
             aria-label={following ? `Unfollow ${name}` : `Follow ${name}`}
             onClick={() => follow.mutate(!following, { onError: (e) => toast.error(e.message) })}>
       {following ? "Following" : "Follow"}
