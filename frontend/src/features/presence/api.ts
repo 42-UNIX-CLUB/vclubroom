@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/shared/api/client";
+import { useTopic } from "@/shared/realtime/RealtimeProvider";
 import type { components } from "@/shared/api/schema";
 
 export type Presence = components["schemas"]["PresenceView"];
@@ -63,4 +64,23 @@ export function useActiveNow() {
     },
     refetchInterval: 60_000,
   });
+}
+
+/** Keeps my status current when the server changes it, e.g. when Busy runs out (E32-S06, U-18). */
+export function useMyStatusLive() {
+  const queryClient = useQueryClient();
+  useTopic<MyStatus>("/user/queue/status", (envelope) => {
+    if (envelope.type === "status.changed") queryClient.setQueryData(keys.mine, envelope.payload);
+  });
+}
+
+export type BusyDuration = NonNullable<MyStatus["duration"]>;
+
+/** "until 4:00", or "until you turn it off" when Busy has no end. */
+export function busyUntilText(status?: MyStatus): string {
+  if (!status?.busyUntil) return "until you turn it off";
+  const at = new Date(status.busyUntil);
+  const time = at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Lisbon" });
+  const sameDay = at.toLocaleDateString("en-GB", { timeZone: "Europe/Lisbon" }) === new Date().toLocaleDateString("en-GB", { timeZone: "Europe/Lisbon" });
+  return sameDay ? `until ${time}` : `until ${time} tomorrow`;
 }

@@ -8,5 +8,5 @@ import java.util.UUID;
  */
 public record MeResponse(UUID id, String login, String displayName, String email,
                          String avatarUrl, String provider, boolean admin, boolean twoFactorSetupRequired,
-                         boolean welcomePending, String fortyTwoLogin) {
+                         boolean welcomePending, String fortyTwoLogin, boolean passwordChangeRequired) {
 }

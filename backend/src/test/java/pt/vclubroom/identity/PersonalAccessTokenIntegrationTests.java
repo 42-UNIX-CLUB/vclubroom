@@ -142,12 +142,12 @@ class PersonalAccessTokenIntegrationTests {
         String adas = JsonPath.read(create(ada, "{\"name\":\"a\",\"scopes\":[\"profile:read\"]}").andReturn().getResponse().getContentAsString(), "$.token");
         String bobs = JsonPath.read(create(bob, "{\"name\":\"b\",\"scopes\":[\"profile:read\"]}").andReturn().getResponse().getContentAsString(), "$.token");
 
-        mvc.perform(delete("/api/admin/users/" + ada.id() + "/tokens").with(user(admin.id(), true)).with(xsrf(mvc)))
+        mvc.perform(delete("/api/admin/users/" + ada.id() + "/tokens").param("reason", "Leaked token").with(user(admin.id(), true)).with(xsrf(mvc)))
             .andExpect(status().isNoContent());
         mvc.perform(get("/api/me").with(bearer(adas))).andExpect(status().isUnauthorized());
 
         mvc.perform(patch("/api/admin/users/" + bob.id()).with(user(admin.id(), true)).with(xsrf(mvc))
-                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\"}"))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"DISABLED\",\"reason\":\"Left the school\"}"))
             .andExpect(status().isOk());
         assertThat(tokens.findByTokenHash(PersonalAccessToken.hash(bobs)).orElseThrow().revokedAt()).isNotNull();
     }

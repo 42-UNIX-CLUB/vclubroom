@@ -25,6 +25,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByFtLoginIgnoreCase(String ftLogin);
 
+    List<User> findByEmailIgnoreCase(String email);
+
     Optional<User> findByLoginIgnoreCase(String login);
 
     /** Accounts that can log in with a password (E37-S01: 42 accounts too, once they set one). */

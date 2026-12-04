@@ -22,10 +22,17 @@ class AuditController {
     @GetMapping("/api/admin/audit")
     AuditPage auditLog(@RequestParam(name = "action", required = false) String action,
                        @RequestParam(name = "actor", required = false) UUID actor,
+                       @RequestParam(name = "target", required = false) String target,
                        @RequestParam(name = "from", required = false) Instant from,
                        @RequestParam(name = "to", required = false) Instant to,
                        @RequestParam(name = "before", required = false) Instant before) {
-        return audit.page(action, actor, from, to, before);
+        return audit.page(action, actor, target, from, to, before);
+    }
+
+    /** U-21: every admin who appears in the log. */
+    @GetMapping("/api/admin/audit/actors")
+    List<UUID> auditActors() {
+        return audit.actors();
     }
 
     @GetMapping("/api/admin/audit/actions")
