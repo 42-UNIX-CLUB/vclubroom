@@ -181,7 +181,7 @@ function SideCard({ title, side, moves, onChange }: { title: string; side: Side;
         </dl>
         <p className="text-sm text-muted-foreground">{owns.length > 0 ? owns.join(" · ") : "Nothing else yet."}</p>
         {moves && count(moves, "TOKENS_REVOKED")?.count ? (
-          <p className="text-xs text-muted-foreground">{count(moves, "TOKENS_REVOKED")!.count} access tokens</p>
+          <p className="text-xs text-muted-foreground">{count(moves, "TOKENS_REVOKED")!.count} access {count(moves, "TOKENS_REVOKED")!.count === 1 ? "token" : "tokens"}</p>
         ) : null}
       </CardContent>
     </Card>
