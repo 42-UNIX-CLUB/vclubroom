@@ -2,10 +2,13 @@ import { useState } from "react";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { type AuthorizedApp, useAuthorizedApps, useRevokeAuthorizedApp } from "./api";
-import { describeScopes } from "./scopes";
+import { consentLine } from "./scopes";
+import { BadgeCheckIcon, CheckIcon } from "lucide-react";
+import { useMe } from "@/features/auth";
 
 /** Settings › Authorized apps (E20-S05): the apps you let use Virtual Clubroom as you, and taking that back. */
 export function AuthorizedAppsPanel() {
+  const { data: me } = useMe();
   const { data: apps } = useAuthorizedApps();
   const revoke = useRevokeAuthorizedApp();
   const [revoking, setRevoking] = useState<AuthorizedApp | null>(null);
@@ -22,8 +25,14 @@ export function AuthorizedAppsPanel() {
                 {app.homepageUrl
                   ? <a href={app.homepageUrl} target="_blank" rel="noopener noreferrer" className="underline">{app.name}</a>
                   : app.name}
+                {app.verified && <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
+                  <BadgeCheckIcon aria-hidden="true" className="size-3.5 text-primary" /> Verified</span>}
               </p>
-              <p className="text-xs text-muted-foreground">{describeScopes(app.scopes ?? [])}</p>
+              <ul className="space-y-0.5 text-xs text-muted-foreground">
+                {(app.scopes ?? []).map((scope) => consentLine(scope, me?.fortyTwoLogin)).filter(Boolean).map((line) => (
+                  <li key={line} className="flex items-start gap-1.5"><CheckIcon aria-hidden="true" className="mt-0.5 size-3 shrink-0" />{line}</li>
+                ))}
+              </ul>
             </div>
             <Button variant="ghost" size="sm" onClick={() => setRevoking(app)}>Remove access</Button>
           </li>

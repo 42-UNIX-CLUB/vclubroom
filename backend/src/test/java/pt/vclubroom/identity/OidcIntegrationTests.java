@@ -128,14 +128,14 @@ class OidcIntegrationTests {
             .clientSecret(passwords.encode(secret))
             .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
             .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
-            .redirectUri(CALLBACK).scope("openid")
+            .redirectUri(CALLBACK).scope("openid").scope("platform:identity")                // U-23: the 42 details by scope
             .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build())
             .build());
         String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
         String nonce = UUID.randomUUID().toString();
 
         String redirect = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
-                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", nonce)
+                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid platform:identity").queryParam("state", "st").queryParam("nonce", nonce)
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
                 .cookie(signedIn("pwd otp"))
                 .with(user(ada.id(), false)))
@@ -363,20 +363,23 @@ class OidcIntegrationTests {
             .containsEntry("permissions", List.of()).containsEntry("roles", List.of());
     }
 
-    /** E31-S03: a trusted app may ask for platform:identity and gets the first-party claims; others can't. */
+    /**
+     * U-23: any app may ask for platform:identity and gets the 42 details once the person allows it; "trusted" is only a
+     * Verified mark an admin sets, and changes nothing about claims.
+     */
     @Test
-    void trustedAppsGetTheFirstPartyClaimsWithPlatformIdentity() throws Exception {
+    void anyAppGetsTheFortyTwoDetailsWithConsentToPlatformIdentity() throws Exception {
         User ada = person("Ada Trusted");
         var app = apps.register(person("Dev").id(), new pt.vclubroom.identity.application.AppDetails("UC.OS", null, null, List.of(CALLBACK)), true);
         String clientId = app.app().clientId();
 
-        // Not trusted: platform:identity isn't among its scopes, so the request is refused.
-        String refused = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
-                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid platform:identity").queryParam("state", "st")
-                .queryParam("code_challenge", challenge("v".repeat(43))).queryParam("code_challenge_method", "S256")
-                .cookie(signedIn("pwd")).with(user(ada.id(), false)))
-            .andReturn().getResponse().getRedirectedUrl();
-        assertThat(refused).contains("error=invalid_scope");
+        mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "openid platform:identity").with(user(ada.id(), false)))
+            .andExpect(jsonPath("$.scopes", org.hamcrest.Matchers.contains("openid", "platform:identity")))
+            .andExpect(jsonPath("$.verified").value(false));
+        JWTClaimsSet claims = appIdToken(app, ada, "openid platform:identity", "openid", "platform:identity");
+        assertThat(claims.getClaim("status")).isEqualTo("active");
+        assertThat(claims.getClaim("ft_linked")).isEqualTo(false);
+        assertThat(claims.getClaim("preferred_username")).isEqualTo(ada.handle());
 
         UUID admin = UUID.randomUUID();
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/apps/{id}", app.app().id())
@@ -385,15 +388,10 @@ class OidcIntegrationTests {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch("/api/admin/apps/{id}", app.app().id())
                 .with(user(admin, true)).with(pt.vclubroom.TestRequests.xsrf(mvc)).contentType(MediaType.APPLICATION_JSON).content("{\"trusted\":true}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.trusted").value(true));
-        mvc.perform(get("/api/admin/apps").with(user(admin, true)))
-            .andExpect(jsonPath("$[?(@.app.id == '" + app.app().id() + "')].app.trusted").value(org.hamcrest.Matchers.hasItem(true)));
+        mvc.perform(get("/api/oauth/consent").param("client_id", clientId).param("scope", "openid").with(user(ada.id(), false)))
+            .andExpect(jsonPath("$.verified").value(true));
 
-        JWTClaimsSet claims = appIdToken(app, ada, "openid platform:identity", "openid", "platform:identity");
-        assertThat(claims.getClaim("status")).isEqualTo("active");
-        assertThat(claims.getClaim("ft_linked")).isEqualTo(false);
-        assertThat(claims.getClaim("preferred_username")).isEqualTo(ada.login());
-
-        // Trusted but signing in without platform:identity: the standard claims only.
+        // Signing in without platform:identity: the standard claims only, verified or not.
         User bob = person("Bob");
         assertThat(appIdToken(app, bob, "openid", "openid").getClaims()).doesNotContainKey("status");
     }
@@ -420,11 +418,11 @@ class OidcIntegrationTests {
         String secret = UUID.randomUUID().toString();
         clients.save(RegisteredClient.withId(UUID.randomUUID().toString()).clientId(clientId).clientSecret(passwords.encode(secret))
             .clientAuthenticationMethod(ClientAuthenticationMethod.CLIENT_SECRET_BASIC)
-            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).redirectUri(CALLBACK).scope("openid")
+            .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE).redirectUri(CALLBACK).scope("openid").scope("platform:identity")
             .clientSettings(ClientSettings.builder().requireProofKey(true).requireAuthorizationConsent(false).build()).build());
         String verifier = UUID.randomUUID() + "-" + UUID.randomUUID();
         String redirect = mvc.perform(get("/oauth2/authorize").queryParam("response_type", "code").queryParam("client_id", clientId)
-                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid").queryParam("state", "st").queryParam("nonce", "n")
+                .queryParam("redirect_uri", CALLBACK).queryParam("scope", "openid platform:identity").queryParam("state", "st").queryParam("nonce", "n")
                 .queryParam("code_challenge", challenge(verifier)).queryParam("code_challenge_method", "S256")
                 .cookie(signedIn(amr))
                 .with(user(who.id(), false)))
