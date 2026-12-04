@@ -1,10 +1,11 @@
 import { CalendarIcon, MessageSquareTextIcon, NewspaperIcon, SparklesIcon, UserPlusIcon } from "lucide-react";
-import ReactMarkdown from "react-markdown";
 import { Link, useSearchParams } from "react-router";
 import { CommunityTab } from "@/features/community";
+import { CustomEmojiProvider } from "@/features/emoji";
 import { formatDateTime, formatRelative } from "@/shared/lib/dates";
 import { Button } from "@/shared/ui/button";
 import { EmptyState } from "@/shared/ui/EmptyState";
+import { MarkdownWords } from "@/shared/ui/Markdown";
 import { PageHeader } from "@/shared/ui/PageHeader";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { Skeleton } from "@/shared/ui/skeleton";
@@ -48,7 +49,10 @@ function FeedCard({ item }: { item: FeedItem }) {
         {item.kind === "POSTED" && item.excerpt && (
           // Excerpts are Markdown: show their words, not the ** and _ around them.
           <p className="line-clamp-2 text-sm text-muted-foreground break-words">
-            <ReactMarkdown allowedElements={[]} unwrapDisallowed>{item.excerpt}</ReactMarkdown>
+            {/* E39-S02: the post's own club emoji (only clubs I'm in answer with a set) */}
+            <CustomEmojiProvider clubId={item.clubId ?? ""} label={item.clubName ?? "Club"} enabled={!!item.clubId}>
+              <MarkdownWords>{item.excerpt}</MarkdownWords>
+            </CustomEmojiProvider>
           </p>
         )}
         <p className="text-xs text-muted-foreground"><time dateTime={item.at} title={item.at ? formatDateTime(item.at) : undefined}>{item.at ? formatRelative(item.at) : ""}</time></p>

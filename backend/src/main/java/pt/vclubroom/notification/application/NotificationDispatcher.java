@@ -63,6 +63,12 @@ public class NotificationDispatcher {
     /** Joins the listener's transaction. */
     @Transactional
     public void dispatch(NotificationDraft draft, Collection<UUID> recipients) {
+        dispatch(draft, recipients, false);
+    }
+
+    /** throughBusy (U-19): emailed even to people who are Busy, e.g. the reminder of an event they're going to. */
+    @Transactional
+    public void dispatch(NotificationDraft draft, Collection<UUID> recipients, boolean throughBusy) {
         if (recipients.isEmpty()) {
             return;
         }
@@ -71,11 +77,11 @@ public class NotificationDispatcher {
         List<Object[]> rows = new ArrayList<>();
         List<NotificationView> views = new ArrayList<>();
         List<UUID> viewRecipients = new ArrayList<>();
-        java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile
+        java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile, but support and security
         preferences.effective(recipients, draft.type()).forEach((userId, preference) -> {
-            // Busy holds back email, but never support emails or locked ones (security alerts, reset links: E37-S03).
-            var p = busy.contains(userId) && !draft.type().support() && !draft.type().locked()
-                ? new PreferenceService.Effective(preference.inApp(), false) : preference;
+            boolean held = !throughBusy && busy.contains(userId) && !draft.type().support()      // U-19: throughBusy;
+                && !draft.type().security() && !draft.type().locked();                             // security alerts get through
+            var p = held ? new PreferenceService.Effective(preference.inApp(), false) : preference;
             if (!p.inApp() && !p.email()) {
                 return;                                                   // this person muted the type
             }

@@ -1,6 +1,8 @@
 import { SmilePlusIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cn } from "@/shared/lib/utils";
+import { ClubAvatar } from "./ClubAvatar";
+import { type CustomEmojiItem, type CustomEmojiSet, EmojiGlyph, isEmojiToken, recentEmoji, rememberEmoji, useCustomEmoji } from "./customEmoji";
 
 /** The full picker is big: it loads the first time someone opens it. */
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
@@ -24,6 +26,10 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
   const panel = useRef<HTMLDivElement>(null);
   const myEmoji = new Set(mine);
   const used = Object.entries(counts ?? {}).filter(([, n]) => n > 0);
+  const set = useCustomEmoji();                                        // E39-S02: the place's own emoji
+  const custom = set && set.items.length > 0 ? set : null;
+  const [tab, setTab] = useState<"custom" | "standard">("custom");
+  const itemFor = (emoji: string) => (isEmojiToken(emoji) ? set?.items.find((e) => `:${e.name}:` === emoji) : undefined);
 
   useEffect(() => {
     if (!open) return;
@@ -42,6 +48,7 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
   }, [open]);
 
   function pick(emoji: string) {
+    if (set) rememberEmoji(set.key, emoji);
     onToggle(emoji, !myEmoji.has(emoji));
     setOpen(false);
     setFull(false);
@@ -52,12 +59,14 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
     <div role="group" aria-label="Reactions" className="relative flex flex-wrap items-center gap-1">
       {used.map(([emoji, n]) => (
         <button key={emoji} type="button" aria-pressed={myEmoji.has(emoji)} aria-label={`${emoji} ${n}`} disabled={readOnly}
+                title={isEmojiToken(emoji) ? emoji : undefined}
                 onClick={() => onToggle(emoji, !myEmoji.has(emoji))}
                 className={cn(
                   "inline-flex h-7 items-center gap-1 rounded-full border px-2 text-xs tabular-nums transition-colors outline-none enabled:hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50",
                   myEmoji.has(emoji) && "border-primary/50 bg-primary/10",
                 )}>
-          <span aria-hidden="true" className="text-sm">{emoji}</span>{n}
+          {itemFor(emoji) ? <EmojiGlyph item={itemFor(emoji)!} className="size-4" />
+            : <span aria-hidden="true" className={isEmojiToken(emoji) ? "font-mono text-xs" : "text-sm"}>{emoji}</span>}{n}
         </button>
       ))}
       {!readOnly && (
@@ -68,7 +77,19 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
           </button>
           {open && (
             <div role="dialog" aria-label="Pick a reaction" className="absolute bottom-full left-0 z-50 mb-1 rounded-xl border bg-popover p-1 shadow-lg">
-              {full ? (
+              {custom && (
+                <div role="tablist" aria-label="Emoji sets" className="mb-1 flex gap-1 border-b pb-1">
+                  <button type="button" role="tab" aria-label={custom.label} aria-selected={tab === "custom"} onClick={() => setTab("custom")}
+                          className={cn("flex max-w-40 items-center gap-1.5 rounded-md px-2 py-1 text-xs", tab === "custom" ? "bg-muted font-medium" : "hover:bg-muted")}>
+                    <span className="inline-flex size-5 shrink-0 overflow-hidden rounded [&_[data-slot=avatar]]:size-5"><ClubAvatar name={custom.label} url={custom.iconUrl} size="sm" /></span><span className="truncate">{custom.label}</span>
+                  </button>
+                  <button type="button" role="tab" aria-selected={tab === "standard"} onClick={() => setTab("standard")}
+                          className={cn("rounded-md px-2 py-1 text-xs", tab === "standard" ? "bg-muted font-medium" : "hover:bg-muted")}>Standard</button>
+                </div>
+              )}
+              {custom && tab === "custom" ? (
+                <CustomEmojiPanel set={custom} onPick={pick} />
+              ) : full ? (
                 <Suspense fallback={<p className="p-4 text-sm text-muted-foreground">Loading emoji…</p>}>
                   <EmojiPicker onEmojiClick={(data) => pick(data.emoji)} lazyLoadEmojis skinTonesDisabled={false}
                                previewConfig={{ showPreview: false }} width={300} height={360}
@@ -89,6 +110,45 @@ export function ReactionBar({ counts, mine, onToggle, readOnly, quick = QUICK_RE
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** The place's own emoji (E39-S02): search by :name:, what I used lately on top, then the whole set. */
+function CustomEmojiPanel({ set, onPick }: { set: CustomEmojiSet; onPick: (emoji: string) => void }) {
+  const [query, setQuery] = useState("");
+  const q = query.toLowerCase().replace(/:/g, "").trim();
+  const recent = recentEmoji(set.key);
+  const recentItems = q ? [] : recent.slice(0, 8);
+  const matches = set.items.filter((e) => !q || e.name.includes(q));
+  const itemFor = (emoji: string) => set.items.find((e) => `:${e.name}:` === emoji);
+  const cell = "flex size-9 items-center justify-center rounded-md outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
+  const glyph = (item: CustomEmojiItem) => (
+    <button key={item.id} type="button" aria-label={`React with :${item.name}:`} onClick={() => onPick(`:${item.name}:`)} className={cell}>
+      <EmojiGlyph item={item} className="size-6" />
+    </button>
+  );
+  return (
+    <div role="tabpanel" aria-label={set.label} className="w-72 space-y-2 p-1">
+      <input type="search" aria-label={`Search ${set.label} emoji`} placeholder="Search :name:" value={query} onChange={(e) => setQuery(e.target.value)}
+             className="h-8 w-full rounded-md border bg-transparent px-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />
+      {recentItems.length > 0 && (
+        <div>
+          <p className="px-1 text-xs text-muted-foreground">Recently used</p>
+          <div className="flex flex-wrap">
+            {recentItems.map((emoji) => {
+              const item = itemFor(emoji);
+              if (item) return glyph(item);
+              if (isEmojiToken(emoji)) return null;                          // removed since
+              return <button key={emoji} type="button" aria-label={`React with ${emoji}`} onClick={() => onPick(emoji)} className={cn(cell, "text-lg")}>{emoji}</button>;
+            })}
+          </div>
+        </div>
+      )}
+      <div className="flex max-h-48 flex-wrap overflow-y-auto">
+        {matches.map(glyph)}
+        {matches.length === 0 && <p className="p-2 text-sm text-muted-foreground">No emoji called that.</p>}
+      </div>
     </div>
   );
 }

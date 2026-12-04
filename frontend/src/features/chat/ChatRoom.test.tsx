@@ -6,6 +6,7 @@ import { api } from "@/shared/api/client";
 import { ChatRoom, type ChatChannel } from "./ChatRoom";
 
 vi.mock("@/shared/api/client", () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }));
+vi.mock("./typing", () => ({ sendChatTyping: vi.fn() }));      // E40-S01: its POST is tested on its own
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 vi.mock("@/features/media/uploadMedia", () => ({ uploadMedia: vi.fn(() => Promise.resolve("m-1")) }));
 const live = vi.hoisted(() => ({ handlers: new Map<string, (envelope: { type: string; payload: unknown }) => void>() }));

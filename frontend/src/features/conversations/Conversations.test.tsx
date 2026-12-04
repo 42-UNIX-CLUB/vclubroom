@@ -39,6 +39,17 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("conversation list previews (E38-S02)", () => {
+  it("says what was sent, and You: for mine", async () => {
+    const { preview } = await import("./MessagesPage");
+    const img = { kind: "IMAGE" as const };
+    expect(preview({ body: "hi", author: me }, "u-ada")).toBe("You: hi");
+    expect(preview({ body: "", media: [img, img, img], author: bob }, "u-ada")).toBe("Sent 3 photos");
+    expect(preview({ body: "", media: [{ kind: "VIDEO" }], author: bob }, "u-ada")).toBe("Sent a video");
+    expect(preview({ body: "", media: [img, { kind: "AUDIO" }], author: me }, "u-ada")).toBe("You: Sent 2 attachments");
+  });
+});
+
 describe("MessagesPage (E27-S02)", () => {
   it("lists conversations with the other person, the last message and what's unread", async () => {
     backend({ "/api/conversations": [conversation], "/api/me/friends": [] });
@@ -93,7 +104,68 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "on my way" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
-      { params: { path: { conversationId: "c1" } }, body: { body: "on my way" } }));
+      { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [] } }));
+  });
+
+  it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {
+    const quoted = [...messages.slice(0, 2), { ...messages[2], replyTo: { id: 10, author: me, body: "hi Bob", deleted: false },
+      reactionCounts: { "👍": 2 }, myReactions: [] }];
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": quoted });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    const third = within(list).getAllByRole("listitem")[2]!;
+    expect(within(third).getByRole("button", { name: /Ada: hi Bob/ })).toBeTruthy();               // the quote
+    const lost = [{ ...messages[2], replyTo: { id: 1, author: me, body: "long ago", deleted: false } }];
+    cleanup();
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": lost });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect((await screen.findByTitle("Older message, scroll up to find it")).tagName).toBe("P");  // not loaded: plain text
+    cleanup();
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": quoted });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    await screen.findByRole("list", { name: "Messages" });
+
+    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[2]!).getByRole("button", { name: /👍/ }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversation-messages/{messageId}/reactions/{emoji}",
+      { params: { path: { messageId: 12, emoji: "👍" } } }));
+
+    fireEvent.click(within(within(screen.getByRole("list", { name: "Messages" })).getAllByRole("listitem")[1]!).getByRole("button", { name: "Reply" }));
+    expect(screen.getByText(/Replying to/)).toBeTruthy();
+    fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "sure" } });
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
+      { params: { path: { conversationId: "c1" } }, body: { body: "sure", replyToId: 11, mediaIds: [] } }));
+    expect(screen.queryByText(/Replying to/)).toBeNull();
+  });
+
+  it("shows attachments, and says so in the list when a message is only a picture (E38-S02)", async () => {
+    const photo = { id: "m1", kind: "IMAGE", contentType: "image/png", sizeBytes: 10, url: "https://files.example/p.png", name: "Beach day.png" };
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": [{ ...messages[2], body: "", media: [photo] }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    expect(list.querySelector("img")?.getAttribute("src")).toBe("https://files.example/p.png");
+    expect(list.querySelector("img")?.getAttribute("alt")).toBe("Beach day");                     // the file name
+    cleanup();
+    backend({ "/api/conversations": [{ ...conversation, lastMessage: { ...conversation.lastMessage, body: "", media: [photo] } }], "/api/me/friends": [] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    expect(await screen.findByText("Sent a photo")).toBeTruthy();
+  });
+
+  it("suggests the group's people after @ and sends the pick as a mention (E38-S03)", async () => {
+    const cy = { id: "u-cy", login: "cy", displayName: "Cy Lopes" };
+    const group = { ...conversation, kind: "GROUP", title: "Crew", people: [bob, cy] };
+    backend({ ...answers, "/api/conversations/{conversationId}": group });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const box = await screen.findByRole("combobox", { name: "Write a message" });
+    fireEvent.change(box, { target: { value: "hi @lo", selectionStart: 6 } });
+    const options = await screen.findByRole("listbox", { name: "People to mention" });
+    expect(within(options).getAllByRole("option").map((o) => o.textContent)).toEqual(["Cy Lopes@cy"]);   // display name match
+    fireEvent.keyDown(box, { key: "Enter" });                                                         // picks, doesn't send
+    expect(api.POST).not.toHaveBeenCalledWith("/api/conversations/{conversationId}/messages", expect.anything());
+    await waitFor(() => expect((box as HTMLTextAreaElement).value).toBe("hi @cy "));
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
+      { params: { path: { conversationId: "c1" } }, body: { body: "hi <@u-cy>", mediaIds: [] } }));
   });
 
   it("lets me edit and delete only my own messages", async () => {
@@ -153,6 +225,24 @@ describe("groups (E27-S03)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(api.PATCH).toHaveBeenCalledWith("/api/conversations/{conversationId}",
       { params: { path: { conversationId: "c1" } }, body: { title: "Weekend trip" } }));
+  });
+
+  it("shows a group's picture and description, and lets anyone change them (E38-S04)", async () => {
+    const looked = { ...group, description: "Sunday walks", picture: { id: "p1", kind: "IMAGE", url: "https://files.example/g.png" } };
+    backend({ "/api/conversations/{conversationId}": looked, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
+      "/api/me/friends": [] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText("Sunday walks")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    const box = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(box, { target: { value: "Sunday hikes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save description" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/description",
+      { params: { path: { conversationId: "c1" } }, body: { description: "Sunday hikes" } }));
+    expect(screen.getByRole("img", { name: "The group's current picture" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("group", { name: "Picture" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/picture",
+      { params: { path: { conversationId: "c1" } }, body: { mediaId: null } }));
   });
 
   it("offers no Remove to others, and leaves after a confirmation", async () => {

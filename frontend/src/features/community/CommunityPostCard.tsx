@@ -10,6 +10,7 @@ import { PersonLink } from "@/shared/ui/PersonLink";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
 import { type CommunityPost, useCommunityModeration, useDeletePost, useReactToPost, useRemovePost, usePinToProfile, useRepost } from "./api";
 import { CommunityComposer } from "./CommunityComposer";
+import { EmojiText } from "@/shared/ui/customEmoji";
 
 /** The post a quote embeds (E32-S08): who and what, linking to it; removed ones say so. */
 function QuotedPost({ post }: { post: CommunityPost }) {
@@ -18,7 +19,7 @@ function QuotedPost({ post }: { post: CommunityPost }) {
     <Link to={`/community/posts/${post.id}`} className="block rounded-lg border px-3 py-2 text-sm hover:bg-muted/50">
       <span className="font-medium">{post.author?.displayName ?? post.author?.login}</span>
       <span className="ml-1.5 text-muted-foreground">@{post.author?.login}</span>
-      {post.body && <span className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap">{post.body}</span>}
+      {post.body && <span className="mt-1 line-clamp-3 block break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></span>}
     </Link>
   );
 }
@@ -63,7 +64,7 @@ export function CommunityPostCard({ post: item, linkToThread = true, showTopic =
           <span className="rounded-full bg-muted px-2 text-xs text-muted-foreground">{post.topic.name}</span>
         )}
       </div>
-      {post.body && <p className="text-sm break-words whitespace-pre-wrap">{post.body}</p>}
+      {post.body && <p className="text-sm break-words whitespace-pre-wrap"><EmojiText>{post.body}</EmojiText></p>}
       {!!post.media?.length && (
         <div className="grid max-w-md grid-cols-2 gap-2">
           {post.media.map((m) => <MediaView key={m.id} media={m} />)}

@@ -34,10 +34,12 @@ function Pin({ badge }: { badge: Badge }) {
   if (!art) return null;
   const info = describeBadge(badge);
   return (
-    <li className="flex items-center gap-2 text-sm">
-      <img src={art} alt="" width={32} height={32} className="shrink-0 [image-rendering:pixelated]" />
+    <li className="flex items-center gap-3 rounded-xl border bg-card p-3 text-sm">
+      <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-duck-soft">
+        <img src={art} alt="" width={32} height={32} className="[image-rendering:pixelated]" />
+      </span>
       <span>
-        <span className="font-medium">{info.name}</span>
+        <span className="font-bold">{info.name}</span>
         <span className="text-muted-foreground"> · <Link to={`/c/${badge.clubSlug}`} className="hover:underline">{badge.clubName}</Link></span>
         <span className="block text-xs text-muted-foreground">{info.says}</span>
       </span>
@@ -53,7 +55,7 @@ export function BadgeList({ userId }: { userId?: string }) {
     <section aria-labelledby="profile-badges" className="space-y-3">
       <h2 id="profile-badges" className="text-lg font-bold">Badges</h2>
       {data.shown === false && <p className="text-xs text-muted-foreground">Only you see these: they're hidden from your profile.</p>}
-      <ul className="grid gap-3 sm:grid-cols-2">{data.badges.map((b) => <Pin key={`${b.clubId}-${b.kind}`} badge={b} />)}</ul>
+      <ul className="grid gap-2 sm:grid-cols-2">{data.badges.map((b) => <Pin key={`${b.clubId}-${b.kind}`} badge={b} />)}</ul>
     </section>
   );
 }

@@ -1,13 +1,23 @@
 package pt.vclubroom.conversation.application;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import pt.vclubroom.identity.api.UserSummary;
 
 /**
- * One direct message (E27). The same for every participant, so it can be pushed as is. Deleted: body null. system: a line
- * the app writes in a group ("Ada added Bob"), shown differently and never edited.
+ * One direct message (E27), as one participant sees it. Deleted: body null. system: a line the app writes in a group
+ * ("Ada added Bob"), shown differently and never edited. E38-S01: the message it replies to, and reactions (counts
+ * without people across a block from the viewer, and the viewer's own), so each participant gets their own copy.
+ * E38-S02: attachments, with links only the participants are given (private files, short-lived links). E38-S03: the
+ * people the body's {@code <@id>} tokens mention, so clients show their current names.
  */
 public record DirectMessageView(long id, UUID conversationId, UserSummary author, String body, Instant createdAt,
-                                Instant editedAt, boolean deleted, boolean system) {
+                                Instant editedAt, boolean deleted, boolean system, ReplyPreview replyTo,
+                                Map<String, Long> reactionCounts, List<String> myReactions,
+                                List<pt.vclubroom.media.api.MediaView> media, List<UserSummary> mentions) {
+
+    /** What a reply quotes: who and the start of what they said (null once deleted). */
+    public record ReplyPreview(long id, UserSummary author, String body, boolean deleted) { }
 }

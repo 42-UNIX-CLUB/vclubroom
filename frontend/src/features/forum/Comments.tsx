@@ -12,6 +12,8 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type Comment, type Post, useAddComment, useComments, useDeleteComment, useEditComment, usePostLive } from "./api";
 import { SystemRow } from "@/shared/ui/SystemRow";
 import { Reactions } from "./Reactions";
+import { EmojiText } from "@/shared/ui/customEmoji";
+import { useEmojiAutocomplete } from "@/shared/ui/emojiAutocomplete";
 
 /**
  * The thread under a post (08-frontend §9.3): comments oldest first, each with its replies below it, one level
@@ -118,7 +120,7 @@ function UserComment({ comment, readOnly }: { comment: Comment; readOnly: boolea
                       })} />
         ) : (
           <>
-            <p className="break-words whitespace-pre-wrap">{comment.body}</p>
+            <p className="break-words whitespace-pre-wrap"><EmojiText>{comment.body ?? ""}</EmojiText></p>
             <div className="flex flex-wrap items-center gap-2">
               <Reactions target={{ kind: "comment", id: comment.id ?? "", postId }}
                          counts={comment.reactionCounts} mine={comment.myReactions} readOnly={readOnly} />
@@ -146,6 +148,7 @@ function CommentBox({ label, busy, autoFocus, initial = "", submitLabel, onSend,
   onCancel?: () => void;
 }) {
   const [body, setBody] = useState(initial);
+  const emoji = useEmojiAutocomplete<HTMLTextAreaElement>(body, setBody);     // E39-S03
   return (
     <form
       className="flex flex-col gap-2 sm:flex-row sm:items-end"
@@ -154,8 +157,12 @@ function CommentBox({ label, busy, autoFocus, initial = "", submitLabel, onSend,
         onSend(body.trim(), () => setBody(""));
       }}
     >
-      <Textarea aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
-                value={body} onChange={(event) => setBody(event.target.value)} />
+      <div className="min-w-0 flex-1 space-y-1">
+        <Textarea {...emoji.fieldProps} onKeyDown={(event) => { emoji.onKeyDown(event); }}
+                  aria-label={label} placeholder={`${label}…`} rows={1} className="min-h-9" autoFocus={autoFocus}
+                  value={body} onChange={(event) => setBody(event.target.value)} />
+        {emoji.list}
+      </div>
       <div className="flex gap-2">
         {onCancel && <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>}
         <Button type="submit" size="sm" disabled={!body.trim() || busy}>{submitLabel ?? (onCancel ? "Send reply" : "Comment")}</Button>

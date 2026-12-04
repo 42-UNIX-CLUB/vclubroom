@@ -52,6 +52,17 @@ describe("FeedPage (E30-S02)", () => {
     expect(feed.textContent).not.toContain("**");
   });
 
+  it("draws the post's own club emoji in its excerpt (E39-S02)", async () => {
+    vi.mocked(api.GET).mockImplementation(((path: string) => Promise.resolve({ data: path === "/api/clubs/{clubId}/emoji"
+      ? { emoji: [{ id: "e1", name: "knight", url: "https://files.example/k.png", animated: false }], canManage: false, max: 50 }
+      : { items: [{ ...post, excerpt: "Bring a **board** :knight: :nope_x:" }], nextBefore: null } })) as never);
+    renderPage(<FeedPage />);
+    const feed = await screen.findByRole("list", { name: "Feed" });
+    expect(await within(feed).findByRole("img", { name: ":knight:" })).toBeTruthy();
+    expect(feed.textContent).toContain(":nope_x:");
+    expect(api.GET).toHaveBeenCalledWith("/api/clubs/{clubId}/emoji", { params: { path: { clubId: "c1" } } });
+  });
+
   it("points to clubs when there's nothing yet", async () => {
     vi.mocked(api.GET).mockResolvedValue({ data: { items: [], nextBefore: null } } as never);
     renderPage(<FeedPage />);
@@ -69,5 +80,23 @@ describe("ActivitySharingForm (E30-S01)", () => {
     await waitFor(() => expect(toggle.getAttribute("aria-checked")).toBe("true"));
     fireEvent.click(toggle);
     await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/activity-sharing", { body: { shareWithFriends: false } }));
+  });
+
+  it("keeps joins to closed clubs private unless turned on, and only while sharing is on (U-20)", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { shareWithFriends: true, shareClosedClubJoins: false } } as never);
+    vi.mocked(api.PUT).mockResolvedValue({ data: { shareWithFriends: true, shareClosedClubJoins: true } } as never);
+    renderPage(<ActivitySharingForm />);
+    const closed = await screen.findByRole("switch", { name: "Also when I join clubs that need approval or an invite" });
+    await waitFor(() => expect(closed.getAttribute("aria-checked")).toBe("false"));
+    fireEvent.click(closed);
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/activity-sharing", { body: { shareClosedClubJoins: true } }));
+  });
+
+  it("can't share closed-club joins while sharing is off", async () => {
+    vi.mocked(api.GET).mockResolvedValue({ data: { shareWithFriends: false, shareClosedClubJoins: true } } as never);
+    renderPage(<ActivitySharingForm />);
+    const closed = await screen.findByRole("switch", { name: "Also when I join clubs that need approval or an invite" });
+    await waitFor(() => expect(closed.getAttribute("aria-checked")).toBe("false"));
+    expect(closed.hasAttribute("disabled") || closed.getAttribute("aria-disabled") === "true" || closed.hasAttribute("data-disabled")).toBe(true);
   });
 });
