@@ -35,6 +35,9 @@ public class User {
     @Column(name = "welcome_pending", nullable = false)
     private boolean welcomePending;                              // E37-S02: the one-time welcome after that first login
 
+    @Column(name = "password_must_change", nullable = false)
+    private boolean passwordMustChange;                          // E37-S06: logged in with a temporary password
+
     @Column(nullable = false)
     private String login;
 
@@ -205,6 +208,14 @@ public class User {
 
     public void welcomeSeen() { this.welcomePending = false; }
 
+    /** E37-S06: a temporary password from an admin; the person picks their own right after logging in. */
+    public void temporaryPassword(String hash, Instant now) {
+        changePasswordHash(hash, now);
+        this.passwordMustChange = true;
+    }
+
+    public boolean passwordMustChange() { return passwordMustChange; }
+
     public String expectedFtLogin() { return expectedFtLogin; }
 
     public boolean welcomePending() { return welcomePending; }
@@ -216,6 +227,7 @@ public class User {
     /** Any account may have a password (E37-S01); 42 accounts used to have none. */
     public void changePasswordHash(String newHash, Instant now) {
         this.passwordHash = newHash;
+        this.passwordMustChange = false;
         this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
 

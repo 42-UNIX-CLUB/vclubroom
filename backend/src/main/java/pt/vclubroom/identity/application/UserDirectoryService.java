@@ -127,6 +127,6 @@ public class UserDirectoryService implements UserDirectory {
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
         return new MeResponse(u.id(), u.login(), u.displayName(), u.email(), u.avatarUrl(),
-            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin());
+            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange());
     }
 }

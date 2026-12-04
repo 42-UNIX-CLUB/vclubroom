@@ -86,7 +86,7 @@ public class PasswordResetService {
     public void reset(String token, String newPassword) {
         Instant now = clock.instant();
         List<UUID> found = token == null ? List.of() : jdbc.queryForList("""
-            update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ?
+            update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ? and purpose = 'RESET'
             returning user_id""", UUID.class, Timestamp.from(now), hash(token), Timestamp.from(now));
         if (found.isEmpty()) {
             throw new InvalidRequestException("RESET_LINK_INVALID", "This link has expired or was already used. Ask for a new one.");
@@ -98,6 +98,27 @@ public class PasswordResetService {
         jdbc.update("update identity.password_resets set used_at = ? where user_id = ? and used_at is null", Timestamp.from(now), userId);
         sessions.revokeAll(userId);
         events.publishEvent(new SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), now));
+    }
+
+    /** E37-S06: a one-time sign-in link for an admin's "Restore access"; returns the token for the email. */
+    @Transactional
+    public String createSignInLink(UUID userId) {
+        byte[] raw = new byte[32];
+        RANDOM.nextBytes(raw);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        Instant now = clock.instant();
+        jdbc.update("insert into identity.password_resets (token_hash, user_id, created_at, expires_at, purpose) values (?, ?, ?, ?, 'SIGN_IN')",
+            hash(token), userId, Timestamp.from(now), Timestamp.from(now.plus(VALID)));
+        return token;
+    }
+
+    /** E37-S06: uses a sign-in link once; empty when unknown, used or expired. */
+    @Transactional
+    public java.util.Optional<UUID> useSignInLink(String token) {
+        Instant now = clock.instant();
+        return token == null ? java.util.Optional.empty() : jdbc.queryForList("""
+            update identity.password_resets set used_at = ? where token_hash = ? and used_at is null and expires_at > ? and purpose = 'SIGN_IN'
+            returning user_id""", UUID.class, Timestamp.from(now), hash(token), Timestamp.from(now)).stream().findFirst();
     }
 
     static String hash(String token) {

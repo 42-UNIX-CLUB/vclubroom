@@ -30,10 +30,24 @@ class SignInMethodsController {
 
     record PasswordChange(String currentPassword, String newPassword) { }
 
-    private final SignInMethodsService methods;
+    record NewPassword(String newPassword) { }
 
-    SignInMethodsController(SignInMethodsService methods) {
+    private final SignInMethodsService methods;
+    private final pt.vclubroom.identity.application.AccessRestoreService restore;
+    private final pt.vclubroom.identity.application.LocalAccountService accounts;
+
+    SignInMethodsController(SignInMethodsService methods, pt.vclubroom.identity.application.AccessRestoreService restore,
+                            pt.vclubroom.identity.application.LocalAccountService accounts) {
         this.methods = methods;
+        this.restore = restore;
+        this.accounts = accounts;
+    }
+
+    /** E37-S06: after logging in with an admin's temporary password, the person's own (no other proof needed). */
+    @PutMapping("/temporary-password")
+    SignInMethods replaceTemporaryPassword(@AuthenticationPrincipal AuthenticatedUser me, @RequestBody NewPassword request) {
+        restore.replaceTemporaryPassword(me.userId(), request.newPassword(), accounts);
+        return methods.of(me.userId());
     }
 
     @GetMapping

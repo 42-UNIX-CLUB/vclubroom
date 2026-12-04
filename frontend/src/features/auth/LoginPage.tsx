@@ -68,7 +68,9 @@ export function LoginPage() {
         <CardContent className="space-y-6">
           {params.has("error") && (
             <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              Logging in with 42 did not complete. Please try again.
+              {params.get("error") === "link"
+                ? "This sign-in link has expired or was already used. Contact support for a new one."
+                : "Logging in with 42 did not complete. Please try again."}
             </p>
           )}
           <Button size="lg" className="w-full" onClick={loginWith42}>
@@ -80,6 +82,7 @@ export function LoginPage() {
             <Separator className="flex-1" />
           </div>
           <LocalLoginForm returnTo={returnTo} />
+          <p className="text-center text-sm text-muted-foreground">Can't log in? <Link to="/cant-log-in" className="underline">Contact support</Link></p>
         </CardContent>
       </Card>
     </div>

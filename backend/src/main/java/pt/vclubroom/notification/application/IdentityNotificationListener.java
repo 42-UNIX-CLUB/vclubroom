@@ -52,6 +52,22 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** E37-S06: an admin restored access; with a sign-in link, the link goes by email separately. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.AccessRestored e) {
+        String method = "SIGN_IN_LINK".equals(e.method()) ? "a one-time sign-in link" : "a temporary password";
+        if (e.token() != null) {
+            dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_LINK, "Your Clubroom sign-in link",
+                "An admin sent you this link to get back into your account. It works once, for 30 minutes.",
+                "/api/public/sign-in-link?token=" + e.token(), Map.of(), "SIGN_IN_LINK:" + e.userId() + ":" + e.at().toEpochMilli()),
+                Set.of(e.userId()));
+        }
+        dispatcher.dispatch(new NotificationDraft(NotificationType.ACCESS_RESTORED, "Your Clubroom access was restored",
+            "An admin helped you get back into your account using " + method + ". If you didn't ask for this, reply to this email or contact support right away.",
+            "/settings/security", Map.of("method", e.method()), "ACCESS_RESTORED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
     /** E37-S03: the reset link, by email only; never shown in the app. */
     @ApplicationModuleListener
     void on(pt.vclubroom.identity.events.PasswordResetRequested e) {

@@ -105,7 +105,7 @@ final class RateLimitFilter extends OncePerRequestFilter {
             if (!anonymous || !path.startsWith("/api/public/") || isLoopback(request.getRemoteAddr())) {
                 return List.of();
             }
-            if (path.startsWith("/api/public/password-reset")) {                     // E37-S03: far fewer, per address
+            if (path.startsWith("/api/public/password-reset") || path.startsWith("/api/public/support/")) {   // E37-S03, E37-S06                     // E37-S03: far fewer, per address
                 return List.of(new Bucket("ip:" + request.getRemoteAddr(), limits.anonymous()),
                     new Bucket("password-resets:" + request.getRemoteAddr(), limits.passwordResets()));
             }

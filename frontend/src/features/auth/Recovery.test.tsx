@@ -1,0 +1,42 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "@/shared/api/client";
+import { CantLogInPage } from "./CantLogInPage";
+import { ChooseNewPasswordGate } from "./ChooseNewPasswordGate";
+
+vi.mock("@/shared/api/client", () => ({ api: { POST: vi.fn(), PUT: vi.fn() } }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+function wrap(node: React.ReactNode) {
+  render(<QueryClientProvider client={new QueryClient()}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
+}
+
+describe("Recovery through support (E37-S06)", () => {
+  it("someone who can't log in sends a ticket and is told we'll email them", async () => {
+    vi.mocked(api.POST).mockResolvedValue({ data: { ticket: "T-9" } } as never);
+    wrap(<CantLogInPage />);
+    expect((screen.getByRole("button", { name: "Send" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Your 42 login (if you have one)"), { target: { value: "alogin" } });
+    fireEvent.change(screen.getByLabelText("Email we can reach you at"), { target: { value: "ana@example.test" } });
+    fireEvent.click(screen.getByLabelText("I forgot my password"));
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/public/support/cant-log-in",
+      { body: expect.objectContaining({ fortyTwoLogin: "alogin", email: "ana@example.test", what: "FORGOT_PASSWORD" }) }));
+    expect(await screen.findByText(/will email ana@example.test/)).toBeTruthy();
+  });
+
+  it("after a temporary password, the person picks their own before anything else", async () => {
+    vi.mocked(api.PUT).mockResolvedValue({ data: {} } as never);
+    wrap(<ChooseNewPasswordGate me={{ id: "u1", passwordChangeRequired: true }} />);
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "my-own-password-1" } });
+    fireEvent.change(screen.getByLabelText("New password again"), { target: { value: "my-own-password-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save password" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/me/sign-in-methods/temporary-password", { body: { newPassword: "my-own-password-1" } }));
+  });
+});

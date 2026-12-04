@@ -80,11 +80,15 @@ export function SignInMethodsCard() {
   }
 
   if (!methods) return null;
+  const restored = params.get("restored") === "1";                     // E37-S06: back in through support
   const tooShort = next.length > 0 && next.length < MIN;
   const mismatch = again.length > 0 && again !== next;
 
   return (
     <div className="max-w-xl space-y-4">
+      {restored && (
+        <p role="status" className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">You're back in. Check how you log in, so it's easier next time.</p>
+      )}
       <ul className="divide-y rounded-lg border">
         <li className="flex flex-wrap items-center justify-between gap-3 p-3">
           <div>

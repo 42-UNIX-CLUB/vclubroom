@@ -90,6 +90,19 @@ describe("UsersPage", () => {
       { body: expect.objectContaining({ username: "ana", expectedFortyTwoLogin: "asilva" }) }));
   });
 
+  it("restores access with a temporary password shown once (E37-S06)", async () => {
+    renderPage();
+    vi.mocked(api.POST).mockResolvedValue({ data: { method: "TEMPORARY_PASSWORD", temporaryPassword: "Abc23defGhk456" } } as never);
+    fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Restore access" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Ticket (optional)"), { target: { value: "T-12" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set a temporary password" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Set temporary password" }));
+    await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/admin/users/{userId}/restore-access",
+      { params: { path: { userId: "u-sam" } }, body: { method: "TEMPORARY_PASSWORD", ticket: "T-12" } }));
+    expect(await screen.findByText("Abc23defGhk456")).toBeTruthy();
+  });
+
   it("revokes someone's personal access tokens after confirming", async () => {
     renderPage();
     fireEvent.click(within(await row("Sam Student")).getByRole("button", { name: "Revoke tokens" }));

@@ -6,7 +6,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Component;
 import pt.vclubroom.identity.persistence.UserRepository;
 
-/** Loads LOCAL accounts only: a 42 user can never log in with a password. */
+/** Loads accounts that have a password (E37-S01: 42 accounts too, once they set one). */
 @Component
 class LocalUserDetailsService implements UserDetailsService {
 
