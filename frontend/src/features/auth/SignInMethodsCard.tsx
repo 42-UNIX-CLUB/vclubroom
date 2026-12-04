@@ -141,8 +141,8 @@ export function SignInMethodsCard() {
 
       {signInAgain && (
         <div role="alert" className="rounded-lg border p-3 text-sm">
-          <p>For your safety, sign in again first: this needs a sign-in from the last 10 minutes.</p>
-          <Button size="sm" className="mt-2" onClick={() => void reauthenticate()}>Sign in again</Button>
+          <p>For your safety, log in again first: this needs a login from the last 10 minutes.</p>
+          <Button size="sm" className="mt-2" onClick={() => void reauthenticate()}>Log in again</Button>
         </div>
       )}
     </div>
