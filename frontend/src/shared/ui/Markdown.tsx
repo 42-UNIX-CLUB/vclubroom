@@ -56,6 +56,15 @@ const components: Components & { "emoji-text"?: (props: { children?: React.React
   },
 };
 
+/** A Markdown excerpt as its words only (no ** or _), with the place's custom emoji drawn (E39-S02: feed excerpts). */
+export function MarkdownWords({ children }: { children: string }) {
+  return (
+    <ReactMarkdown allowedElements={["emoji-text"]} unwrapDisallowed rehypePlugins={[rehypeEmojiText]} components={components as Components}>
+      {children}
+    </ReactMarkdown>
+  );
+}
+
 /**
  * Renders user-written Markdown (posts, club descriptions), with GitHub's extensions: bare links, tables, task lists
  * and strikethrough. Raw HTML is never rendered, and rehype-sanitize strips anything unsafe that Markdown itself can

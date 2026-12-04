@@ -17,7 +17,7 @@ export function CustomEmojiProvider({ clubId, label, iconUrl, enabled = true, ch
   return (
     <CustomEmojiContext value={enabled ? {
       key: clubId ?? "community", label, iconUrl, items,
-      report: (item) => <ReportButton targetType="EMOJI" targetId={item.id} />,
+      report: (item) => <ReportButton targetType="EMOJI" targetId={item.id} toAdmins={clubId === null} />,
     } : null}>
       {children}
     </CustomEmojiContext>
