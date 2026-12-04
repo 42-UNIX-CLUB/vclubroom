@@ -18,8 +18,9 @@ import pt.vclubroom.membership.persistence.ClubRoleRepository;
 
 /**
  * The "clubs" claim apps get with "clubs:roles" (E31-S02): one entry per active membership in an active club, by slug.
- * owner: whether they own it. permissions: what their roles other than Owner grant, so ownership alone doesn't imply
- * them (option A, to review). roles: the names of their club roles other than the built-in Owner and Member.
+ * owner: whether they own it. permissions: everything they can do in the club; owners hold every permission (owner
+ * decision U-17, option B: an owner could give themselves any role anyway). roles: the names of their club roles other
+ * than the built-in Owner and Member.
  */
 @Component
 class ClubRolesSignInClaims implements SignInClaims {
@@ -56,7 +57,11 @@ class ClubRolesSignInClaims implements SignInClaims {
             .forEach(club -> {
                 List<ClubRole> held = roles.findHeldRoles(club.id(), userId);
                 EnumSet<ClubPermission> granted = EnumSet.noneOf(ClubPermission.class);
-                held.stream().filter(r -> !r.isOwner()).forEach(r -> granted.addAll(r.effectivePermissions()));
+                if (held.stream().anyMatch(ClubRole::isOwner)) {
+                    granted.addAll(EnumSet.allOf(ClubPermission.class));                 // U-17: owners hold every permission
+                } else {
+                    held.forEach(r -> granted.addAll(r.effectivePermissions()));
+                }
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("slug", club.slug());
                 entry.put("owner", held.stream().anyMatch(ClubRole::isOwner));
