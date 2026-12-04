@@ -17,6 +17,7 @@ export function useEmojiSet(clubId: string | null) {
       ? (await api.GET("/api/clubs/{clubId}/emoji", { params: { path: { clubId } } })).data
       : (await api.GET("/api/community/emoji")).data) as EmojiSet,
     staleTime: 60_000,
+    retry: false,                                    // a club you're not in answers 403: no emoji, nothing to retry
   });
 }
 

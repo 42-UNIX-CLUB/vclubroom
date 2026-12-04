@@ -34,7 +34,8 @@ import pt.vclubroom.space.api.SpaceAccessPolicy;
 @Service
 public class ReportService {
 
-    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER", "DIRECT_MESSAGE", "COMMUNITY_POST", "ROOM_MESSAGE");
+    static final Set<String> TYPES = Set.of("POST", "COMMENT", "MESSAGE", "USER", "DIRECT_MESSAGE", "COMMUNITY_POST", "ROOM_MESSAGE",
+        "EMOJI");                                                    // E39-S02: a club's emoji to its queue, the Community's to admins
 
     /** Community content (E32-S03): no club; admins and community moderators handle it. */
     static final Set<String> COMMUNITY_TYPES = Set.of("COMMUNITY_POST", "ROOM_MESSAGE");
@@ -55,13 +56,15 @@ public class ReportService {
     private final pt.vclubroom.audit.api.AuditTrail audit;
     private final Clock clock;
     private final pt.vclubroom.club.api.ClubCatalog clubs;
+    private final pt.vclubroom.emoji.api.EmojiCatalog customEmoji;
 
     ReportService(JdbcTemplate jdbc, ForumContent forum, ChatContent chat, ConversationContent conversations,
                   pt.vclubroom.community.api.CommunityContent community, UserDirectory users,
                   ClubAuthorization authorization, SpaceAccessPolicy access, ApplicationEventPublisher events,
                   pt.vclubroom.audit.api.AuditTrail audit, Clock clock,
-                  pt.vclubroom.club.api.ClubCatalog clubs) {
+                  pt.vclubroom.club.api.ClubCatalog clubs, pt.vclubroom.emoji.api.EmojiCatalog customEmoji) {
         this.clubs = clubs;
+        this.customEmoji = customEmoji;
         this.audit = audit;
         this.community = community;
         this.jdbc = jdbc;
@@ -85,6 +88,8 @@ public class ReportService {
         }
         Target target = resolve(targetType, targetId)
             .filter(t -> canRead(actor, t))                              // what you can't read, you can't report
+            .filter(t -> !"EMOJI".equals(targetType) || t.clubId() == null || actor.admin()
+                || authorization.isActiveMember(t.clubId(), actor.userId()))   // a club's emoji: its members
             .orElseThrow(() -> new NotFoundException("REPORT_TARGET_NOT_FOUND", "What you're reporting doesn't exist anymore."));
         if (target.authorId().equals(actor.userId())) {
             throw new InvalidRequestException("CANNOT_REPORT_YOURSELF", "You can't report yourself.");
@@ -208,6 +213,8 @@ public class ReportService {
                     .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), r.link(), r.gone()));
                 case "ROOM_MESSAGE" -> community.roomMessage(Long.parseLong(id))
                     .map(r -> new Target(null, null, null, r.authorId(), r.excerpt(), null, r.gone()));
+                case "EMOJI" -> customEmoji.find(UUID.fromString(id))
+                    .map(e -> new Target(e.clubId(), null, null, e.addedBy(), ":" + e.name() + ":", null, false));
                 case "DIRECT_MESSAGE" -> conversations.message(Long.parseLong(id))
                     .map(r -> new Target(null, null, r.conversationId(), r.authorId(), r.excerpt(), null, r.deleted()));
                 default -> users.findById(UUID.fromString(id)).map(u -> new Target(null, null, null, u.id(), null, "/u/" + u.login(), false));

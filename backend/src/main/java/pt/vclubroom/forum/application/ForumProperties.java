@@ -19,6 +19,7 @@ public record ForumProperties(Map<String, String> reactions) {
         if (legacy != null) {
             return legacy;
         }
-        return pt.vclubroom.shared.text.Emoji.isSingle(codeOrEmoji) ? codeOrEmoji : null;
+        return pt.vclubroom.shared.text.Emoji.isSingle(codeOrEmoji) || pt.vclubroom.emoji.api.EmojiCatalog.isToken(codeOrEmoji)
+            ? codeOrEmoji : null;                                                             // E39-S02: or the club's :name:
     }
 }

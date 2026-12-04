@@ -149,4 +149,33 @@ class ReactionIntegrationTests {
         react("comments", commentId, "party", member, true)
             .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("HISTORY_READ_ONLY"));
     }
+
+    /** E39-S02: a club's own emoji react in that club only; an unknown :name: doesn't; members report an emoji to the club. */
+    @Test
+    void theClubsOwnEmojiReactAndCanBeReported() throws Exception {
+        var file = pt.vclubroom.media.domain.MediaObject.pending(founder, pt.vclubroom.media.api.MediaPurpose.EMOJI,
+            pt.vclubroom.media.api.MediaKind.IMAGE, "image/png", 1000, "parrot.png", "media-public", Instant.now());
+        file.markReady(1000, "image/png");
+        UUID mediaId = mediaObjects.save(file).id();
+        String emojiId = JsonPath.read(mvc.perform(post("/api/clubs/{id}/emoji", clubId).with(user(founder, false)).with(xsrf(mvc))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"parrot\",\"mediaId\":\"" + mediaId + "\"}"))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+
+        react("posts", postId, ":parrot:", member, true).andExpect(status().isOk())
+            .andExpect(jsonPath("$.counts[':parrot:']").value(1)).andExpect(jsonPath("$.mine", contains(":parrot:")));
+        react("posts", postId, ":nope_nope:", member, true).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("UNKNOWN_REACTION"));
+
+        mvc.perform(post("/api/reports").with(user(stranger, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"targetType\":\"EMOJI\",\"targetId\":\"" + emojiId + "\",\"reason\":\"INAPPROPRIATE\"}"))
+            .andExpect(status().isNotFound());                                                  // not a member
+        mvc.perform(post("/api/reports").with(user(member, false)).with(xsrf(mvc)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"targetType\":\"EMOJI\",\"targetId\":\"" + emojiId + "\",\"reason\":\"INAPPROPRIATE\"}"))
+            .andExpect(status().isCreated());
+        mvc.perform(get("/api/clubs/{id}/reports", clubId).with(user(founder, false)))
+            .andExpect(jsonPath("$[?(@.targetType == 'EMOJI')].excerpt", contains(":parrot:")));
+    }
+
+    @Autowired
+    pt.vclubroom.media.persistence.MediaObjectRepository mediaObjects;
 }

@@ -31,7 +31,7 @@ import pt.vclubroom.shared.security.Actor;
  * remove any emoji. Names are 2 to 32 of a-z, 0-9 and _, unique within the set; at most 50 per set.
  */
 @Service
-public class EmojiService {
+public class EmojiService implements pt.vclubroom.emoji.api.EmojiCatalog {
 
     public static final int MAX_PER_SET = 50;
     static final Pattern NAME = Pattern.compile("[a-z0-9_]{2,32}");
@@ -118,6 +118,21 @@ public class EmojiService {
         jdbc.update("delete from emoji.emoji where id = ?", emojiId);
         audit.record(actor.userId(), "EMOJI_REMOVED", "EMOJI", emojiId.toString(), ":" + row.name() + ":",
             row.clubId() == null ? Map.of("set", "community") : Map.of("clubId", row.clubId().toString()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean exists(UUID clubId, String token) {
+        var m = pt.vclubroom.emoji.api.EmojiCatalog.TOKEN.matcher(token == null ? "" : token);
+        return m.matches() && Boolean.TRUE.equals(jdbc.queryForObject(
+            "select exists (select 1 from emoji.emoji where club_id is not distinct from ? and name = ?)", Boolean.class, clubId, m.group(1)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.Optional<EmojiRef> find(UUID emojiId) {
+        return jdbc.query("select * from emoji.emoji where id = ?", (rs, n) -> row(rs), emojiId).stream().findFirst()
+            .map(r -> new EmojiRef(r.id(), r.clubId(), r.createdBy(), r.name()));
     }
 
     /** Whether this person may add and remove emoji in that set (the Community's: admins). */
