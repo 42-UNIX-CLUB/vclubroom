@@ -64,6 +64,9 @@ public enum NotificationType {
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
     public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED; }
 
+    /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
+    public boolean security() { return name().startsWith("TWO_FACTOR_"); }
+
     /** About one of your support tickets: sent as a support email, from its own address (E17-S03). */
     public boolean support() { return name().startsWith("SUPPORT_"); }
 }
