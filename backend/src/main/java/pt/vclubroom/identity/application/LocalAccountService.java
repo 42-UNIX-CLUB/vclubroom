@@ -46,10 +46,13 @@ public class LocalAccountService {
     private final AuthorizedAppService authorizedApps;
     private final TwoFactorRepository twoFactors;
     private final Clock clock;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
     LocalAccountService(UserRepository users, PasswordEncoder passwordEncoder, SessionRevocationService sessions,
                         AccessTokenService tokens, AuthorizedAppService authorizedApps, TwoFactorRepository twoFactors,
-                        Clock clock) {
+                        Clock clock,
+                        org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.sessions = sessions;
@@ -123,12 +126,16 @@ public class LocalAccountService {
     /** The owner of a local account; their other browsers are logged out, this one stays. */
     @Transactional
     public void changeOwnPassword(UUID userId, String currentPassword, String newPassword, String keptSessionId) {
-        User user = requireLocal(load(userId));
+        User user = load(userId);
+        if (user.passwordHash() == null) {
+            throw new BusinessRuleException("NO_PASSWORD", "This account has no password yet: set one in Sign-in methods.");
+        }
         if (currentPassword == null || !passwordEncoder.matches(currentPassword, user.passwordHash())) {
             throw new BusinessRuleException("WRONG_PASSWORD", "Your current password is not right.");
         }
         user.changePasswordHash(encode(newPassword), clock.instant());
         sessions.revokeAllExcept(userId, keptSessionId);
+        events.publishEvent(new pt.vclubroom.identity.events.SignInMethodChanged(userId, "PASSWORD_CHANGED", user.ftLogin(), clock.instant()));   // E37-S01
     }
 
     private User load(UUID userId) {
@@ -140,6 +147,10 @@ public class LocalAccountService {
             throw new BusinessRuleException("NOT_LOCAL_ACCOUNT", "This account logs in with 42 and has no password here.");
         }
         return user;
+    }
+
+    String encodeForSignInMethods(String password) {
+        return encode(password);
     }
 
     private String encode(String password) {

@@ -1,6 +1,7 @@
 // Public API of the auth feature: other features and src/app import only from here.
 export { LoginPage } from "./LoginPage";
 export { PasswordForm } from "./PasswordForm";
+export { SignInMethodsCard } from "./SignInMethodsCard";
 export { TwoFactorPanel } from "./TwoFactorPanel";
 export { useTwoFactorStatus } from "./twoFactor";
 export { PostLoginRedirect } from "./PostLoginRedirect";

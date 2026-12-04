@@ -153,11 +153,11 @@ class OAuthServerConfig {
                 if (app) {
                     return;
                 }
-                boolean linked = user.provider() == AuthProvider.FORTY_TWO;
+                boolean linked = user.fortyTwoLinked();                          // E37-S01: the link, not how it was made
                 context.getClaims().claim("status", user.status().name().toLowerCase(Locale.ROOT));
                 context.getClaims().claim("ft_linked", linked);
                 if (linked) {
-                    context.getClaims().claim("login", user.login());
+                    context.getClaims().claim("login", user.ftLogin());
                     if (user.ftActive() != null) {
                         context.getClaims().claim("ft_active", user.ftActive());
                     }

@@ -52,6 +52,22 @@ class IdentityNotificationListener {
             Set.of(e.userId()));
     }
 
+    /** E37-S01: any change to how someone signs in, so a stranger's change never goes unnoticed. */
+    @ApplicationModuleListener
+    void on(pt.vclubroom.identity.events.SignInMethodChanged e) {
+        String what = switch (e.change()) {
+            case "FORTY_TWO_LINKED" -> "42 was linked to your account" + (e.ftLogin() == null ? "" : " (" + e.ftLogin() + ")");
+            case "FORTY_TWO_UNLINKED" -> "42 was unlinked from your account";
+            case "PASSWORD_SET" -> "A password was added to your account";
+            case "PASSWORD_REMOVED" -> "The password was removed from your account";
+            default -> "Your password was changed";
+        };
+        dispatcher.dispatch(new NotificationDraft(NotificationType.SIGN_IN_METHOD_CHANGED, what,
+            "This happened on " + day.format(e.at()) + ". If it wasn't you, contact support now.",
+            "/settings/security", Map.of("change", e.change()), "SIGN_IN_METHOD_CHANGED:" + e.userId() + ":" + e.at().toEpochMilli()),
+            Set.of(e.userId()));
+    }
+
     /** #376: someone may be guessing an account's codes with its password in hand; admins look (and can disable it). */
     @ApplicationModuleListener
     void on(TwoFactorLockedOutRepeatedly e) {
