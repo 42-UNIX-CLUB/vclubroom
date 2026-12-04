@@ -43,6 +43,7 @@ public class ConversationService {
 
     static final int MAX_BODY = 4000;
     static final int PAGE = 50;
+    static final int MAX_ATTACHMENTS = 10;
     static final int UNREAD_CAP = 100;
     static final String QUEUE = "/queue/conversations";
     static final int MAX_PEOPLE = 20;
@@ -58,11 +59,13 @@ public class ConversationService {
     private final Clock clock;
     private final pt.vclubroom.social.api.Presence presence;
     private final pt.vclubroom.shared.realtime.TypingThrottle typing;
+    private final pt.vclubroom.media.api.MediaCatalog media;
 
     ConversationService(JdbcTemplate jdbc, UserDirectory users, Blocks blocks, Friends friends, ClubAuthorization clubs,
                         RealtimePublisher realtime, ApplicationEventPublisher events, Clock clock,
-                        pt.vclubroom.social.api.Presence presence) {
+                        pt.vclubroom.social.api.Presence presence, pt.vclubroom.media.api.MediaCatalog media) {
         this.presence = presence;
+        this.media = media;
         this.typing = new pt.vclubroom.shared.realtime.TypingThrottle(clock);
         this.jdbc = jdbc;
         this.users = users;
@@ -75,7 +78,7 @@ public class ConversationService {
     }
 
     private record Message(long id, UUID conversationId, UUID authorId, String body, Instant createdAt, Instant editedAt,
-                           Instant deletedAt, boolean system, Long replyToId) { }
+                           Instant deletedAt, boolean system, Long replyToId, List<UUID> mediaIds) { }
 
     // --- who may message whom -------------------------------------------------------------------------------------
 
@@ -300,14 +303,21 @@ public class ConversationService {
 
     @Transactional
     public DirectMessageView send(UUID me, UUID conversationId, String body) {
-        return send(me, conversationId, body, null);
+        return send(me, conversationId, body, null, List.of());
     }
 
-    /** E38-S01: replyToId, a message of this conversation that mine answers (null: none). */
+    /**
+     * E38-S01: replyToId, a message of this conversation that mine answers (null: none). E38-S02: up to 10 attachments
+     * uploaded for chat; a message needs text or an attachment.
+     */
     @Transactional
-    public DirectMessageView send(UUID me, UUID conversationId, String body, Long replyToId) {
+    public DirectMessageView send(UUID me, UUID conversationId, String body, Long replyToId, List<UUID> mediaIds) {
         requireParticipant(me, conversationId);
-        String text = cleaned(body);
+        List<UUID> attached = mediaIds == null ? List.of() : mediaIds.stream().distinct().toList();
+        if (attached.size() > MAX_ATTACHMENTS) {
+            throw new InvalidRequestException("TOO_MANY_ATTACHMENTS", "Up to " + MAX_ATTACHMENTS + " attachments per message.");
+        }
+        String text = attached.isEmpty() || (body != null && !body.isBlank()) ? cleaned(body) : "";
         if (replyToId != null && byId(replyToId).filter(m -> m.conversationId().equals(conversationId) && !m.system()).isEmpty()) {
             throw new InvalidRequestException("REPLY_NOT_FOUND", "The message you're replying to isn't in this conversation.");
         }
@@ -315,10 +325,12 @@ public class ConversationService {
         if (!canWrite(me, conversationId, others)) {
             throw notAllowed();
         }
+        media.attach(attached, me, pt.vclubroom.media.api.MediaPurpose.CHAT_ATTACHMENT);       // BR-19, as in club chat
         Timestamp now = now();
+        String files = attached.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));   // uuid[] literal
         Long id = jdbc.queryForObject("""
-            insert into conversation.messages (conversation_id, author_id, body, created_at, reply_to_id) values (?, ?, ?, ?, ?)
-            returning id""", Long.class, conversationId, me, text, now, replyToId);
+            insert into conversation.messages (conversation_id, author_id, body, created_at, reply_to_id, media_ids)
+            values (?, ?, ?, ?, ?, cast(? as uuid[])) returning id""", Long.class, conversationId, me, text, now, replyToId, files);
         jdbc.update("update conversation.conversations set last_message_at = ? where id = ?", now, conversationId);
         jdbc.update("""
             update conversation.participants set last_read_message_id = ?, last_read_at = ? where conversation_id = ? and user_id = ?""",
@@ -493,6 +505,8 @@ public class ConversationService {
             jdbc.query("select * from conversation.messages where id = any(?)", ConversationService::message,
                 (Object) replyIds.toArray(Long[]::new)).forEach(m -> quoted.put(m.id(), m));
         }
+        Map<UUID, pt.vclubroom.media.api.MediaView> files = media.resolve(messages.stream()
+            .filter(m -> m.deletedAt() == null).flatMap(m -> m.mediaIds().stream()).toList());
         Set<UUID> authorIds = messages.stream().map(Message::authorId).collect(Collectors.toSet());
         quoted.values().forEach(q -> authorIds.add(q.authorId()));
         Map<UUID, UserSummary> authors = users.findByIds(authorIds);
@@ -523,7 +537,8 @@ public class ConversationService {
                 q.deletedAt() == null ? preview(q.body()) : null, q.deletedAt() != null);
             return new DirectMessageView(m.id(), m.conversationId(), authors.get(m.authorId()),
                 m.deletedAt() == null ? m.body() : null, m.createdAt(), m.editedAt(), m.deletedAt() != null, m.system(), reply,
-                counts.getOrDefault(m.id(), Map.of()), mine.getOrDefault(m.id(), List.of()));
+                counts.getOrDefault(m.id(), Map.of()), mine.getOrDefault(m.id(), List.of()),
+                m.deletedAt() != null ? List.of() : m.mediaIds().stream().map(files::get).filter(java.util.Objects::nonNull).toList());
         }).toList();
     }
 
@@ -536,7 +551,16 @@ public class ConversationService {
         Timestamp deleted = rs.getTimestamp("deleted_at");
         return new Message(rs.getLong("id"), rs.getObject("conversation_id", UUID.class), rs.getObject("author_id", UUID.class),
             rs.getString("body"), rs.getTimestamp("created_at").toInstant(), edited == null ? null : edited.toInstant(),
-            deleted == null ? null : deleted.toInstant(), rs.getBoolean("system"), (Long) rs.getObject("reply_to_id", Long.class));
+            deleted == null ? null : deleted.toInstant(), rs.getBoolean("system"), (Long) rs.getObject("reply_to_id", Long.class),
+            uuids(rs.getArray("media_ids")));
+    }
+
+    private static List<UUID> uuids(java.sql.Array array) throws SQLException {
+        if (array == null) {
+            return List.of();
+        }
+        Object[] values = (Object[]) array.getArray();
+        return java.util.Arrays.stream(values).map(v -> v instanceof UUID u ? u : UUID.fromString(v.toString())).toList();
     }
 
     private static String cleaned(String body) {

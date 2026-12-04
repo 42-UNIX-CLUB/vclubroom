@@ -34,7 +34,7 @@ export function MessagesPage() {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{name}</span>
                     <span className="block truncate text-sm text-muted-foreground">
-                      {last ? (last.deleted ? "Message removed" : last.body) : "No messages yet"}
+                      {last ? (last.deleted ? "Message removed" : last.body || "Sent an attachment") : "No messages yet"}
                     </span>
                   </span>
                   <span className="flex shrink-0 flex-col items-end gap-1">

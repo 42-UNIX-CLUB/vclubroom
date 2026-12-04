@@ -17,6 +17,7 @@ import { useConversationTyping, type DirectMessage, flatten, useChangeDirectMess
   useSendDirectMessage } from "./api";
 import { TypingLine } from "@/shared/realtime/typing";
 import { ReactionBar } from "@/shared/ui/ReactionBar";
+import { MediaPicker, MediaView } from "@/features/media";
 import { GroupPanel } from "./GroupPanel";
 import { conversationName } from "./names";
 
@@ -113,9 +114,9 @@ export function ConversationPage() {
             </div>
           )}
           <Composer disabled={send.isPending} onTyping={typing.typed}
-                    onSend={(body) => {
+                    onSend={(body, mediaIds) => {
                       typing.stop();
-                      send.mutate({ body, replyToId: replyingTo?.id }, { onError: (e) => toast.error(e.message) });
+                      send.mutate({ body, replyToId: replyingTo?.id, mediaIds }, { onError: (e) => toast.error(e.message) });
                       setReplyingTo(null);
                     }} />
         </>
@@ -188,7 +189,14 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
           </form>
         ) : (
           <div className="flex items-start gap-2">
-            <p className="min-w-0 flex-1 text-sm whitespace-pre-wrap break-words">{message.body}</p>
+            <div className="min-w-0 flex-1 space-y-1">
+              {message.body && <p className="text-sm whitespace-pre-wrap break-words">{message.body}</p>}
+              {!!message.media?.length && (                 // E38-S02: links only the conversation's people get
+                <div className="grid max-w-md gap-2">
+                  {message.media.map((media, i) => <MediaView key={media.id ?? i} media={media} />)}
+                </div>
+              )}
+            </div>
             {onReply && (
               <span className="shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                 <Button variant="ghost" size="icon" className="size-7" aria-label="Reply" onClick={onReply}><CornerUpLeftIcon /></Button>
@@ -223,25 +231,45 @@ function MessageRow({ message, conversationId, mine, canEdit, onReply, quoteLoad
   );
 }
 
-/** Enter sends, Shift+Enter starts a new line (not while an input method is composing). */
-function Composer({ onSend, onTyping, disabled }: { onSend: (body: string) => void; onTyping?: () => void; disabled: boolean }) {
+/** Up to 4 attachments per message, as in club chat (the backend allows 10). */
+const MAX_ATTACHMENTS = 4;
+
+/**
+ * Enter sends, Shift+Enter starts a new line (not while an input method is composing). E38-S02: attachments with the
+ * club chat's upload; a message needs text or an attachment, and waits for its uploads.
+ */
+function Composer({ onSend, onTyping, disabled }: {
+  onSend: (body: string, mediaIds: string[]) => void; onTyping?: () => void; disabled: boolean;
+}) {
   const [body, setBody] = useState("");
+  const [mediaIds, setMediaIds] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [pickerKey, setPickerKey] = useState(0);       // a new key empties the picker after sending
+  const ready = (!!body.trim() || mediaIds.length > 0) && !uploading && !disabled;
   const send = () => {
-    if (!body.trim() || disabled) return;
-    onSend(body.trim());
+    if (!ready) return;
+    onSend(body.trim(), mediaIds);
     setBody("");
+    setMediaIds([]);
+    setPickerKey((key) => key + 1);
   };
   return (
-    <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      <Textarea aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
-                value={body} onChange={(e) => { setBody(e.target.value); if (e.target.value.trim()) onTyping?.(); }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                    e.preventDefault();
-                    send();
-                  }
-                }} />
-      <Button type="submit" size="icon" aria-label="Send" disabled={!body.trim() || disabled}><SendHorizontalIcon /></Button>
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      <div className="flex items-end gap-2">
+        <Textarea aria-label="Write a message" placeholder="Write a message…" rows={1} maxLength={4000} className="min-h-10 resize-none"
+                  value={body} onChange={(e) => { setBody(e.target.value); if (e.target.value.trim()) onTyping?.(); }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }} />
+        <Button type="submit" size="icon" aria-label={uploading ? "Send (waiting for uploads)" : "Send"} disabled={!ready}>
+          <SendHorizontalIcon />
+        </Button>
+      </div>
+      <MediaPicker key={pickerKey} purpose="CHAT_ATTACHMENT" max={MAX_ATTACHMENTS}
+                   onChange={(ids, busy) => { setMediaIds(ids); setUploading(busy); }} />
     </form>
   );
 }

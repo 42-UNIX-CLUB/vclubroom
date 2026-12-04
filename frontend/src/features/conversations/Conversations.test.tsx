@@ -93,7 +93,7 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "on my way" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
-      { params: { path: { conversationId: "c1" } }, body: { body: "on my way" } }));
+      { params: { path: { conversationId: "c1" } }, body: { body: "on my way", mediaIds: [] } }));
   });
 
   it("replies to a message, shows the quote, and reacts (E38-S01)", async () => {
@@ -123,8 +123,20 @@ describe("ConversationPage (E27-S02)", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Write a message" }), { target: { value: "sure" } });
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Write a message" }), { key: "Enter" });
     await waitFor(() => expect(api.POST).toHaveBeenCalledWith("/api/conversations/{conversationId}/messages",
-      { params: { path: { conversationId: "c1" } }, body: { body: "sure", replyToId: 11 } }));
+      { params: { path: { conversationId: "c1" } }, body: { body: "sure", replyToId: 11, mediaIds: [] } }));
     expect(screen.queryByText(/Replying to/)).toBeNull();
+  });
+
+  it("shows attachments, and says so in the list when a message is only a picture (E38-S02)", async () => {
+    const photo = { id: "m1", kind: "IMAGE", contentType: "image/png", sizeBytes: 10, url: "https://files.example/p.png" };
+    backend({ ...answers, "/api/conversations/{conversationId}/messages": [{ ...messages[2], body: "", media: [photo] }] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    const list = await screen.findByRole("list", { name: "Messages" });
+    expect(list.querySelector("img")?.getAttribute("src")).toBe("https://files.example/p.png");
+    cleanup();
+    backend({ "/api/conversations": [{ ...conversation, lastMessage: { ...conversation.lastMessage, body: "" } }], "/api/me/friends": [] });
+    renderAt("/messages", [{ path: "/messages", element: <MessagesPage /> }]);
+    expect(await screen.findByText("Sent an attachment")).toBeTruthy();
   });
 
   it("lets me edit and delete only my own messages", async () => {
