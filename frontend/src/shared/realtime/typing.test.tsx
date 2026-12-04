@@ -51,7 +51,8 @@ describe("typing indicators (E40-S01)", () => {
     const { rerender } = render(<TypingLine names={[]} />);
     expect(screen.getByTestId("typing-line").textContent).toBe("");
     rerender(<TypingLine names={["Ana"]} />);
-    expect(screen.getByText("Ana is typing")).toBeTruthy();
+    expect(screen.getByTestId("typing-line").textContent).toBe("Ana" + "is typing");
+    expect(screen.getByText("Ana").className).toContain("truncate");
     expect(screen.getByTestId("typing-line").querySelectorAll(".typing-dot")).toHaveLength(3);
   });
 });

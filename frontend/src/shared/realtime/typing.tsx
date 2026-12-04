@@ -64,7 +64,7 @@ export function typingText(names: string[]): string | null {
 export function TypingLine({ names }: { names: string[] }) {
   const text = typingText(names);
   return (
-    <p className="flex h-5 items-center gap-1.5 px-1 text-xs text-muted-foreground" data-testid="typing-line">
+    <p className="flex h-5 min-w-0 items-center gap-1 px-1 text-xs text-muted-foreground" data-testid="typing-line">
       {text && (
         <>
           <span aria-hidden="true" className="inline-flex items-end gap-0.5">
@@ -73,7 +73,9 @@ export function TypingLine({ names }: { names: string[] }) {
                     style={{ animationDelay: `${i * 200}ms` }} />
             ))}
           </span>
-          <span>{text}</span>
+          {/* The names truncate so "is typing" stays visible on a narrow phone (design review). */}
+          <span className="max-w-[60%] truncate">{text.replace(/ (is|are) typing$/, "")}</span>
+          <span className="shrink-0">{text.endsWith("are typing") ? "are typing" : "is typing"}</span>
         </>
       )}
     </p>
