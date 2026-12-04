@@ -70,7 +70,7 @@ class TrackerSyncJob {
     public void sendTickets() {
         Instant now = clock.instant();
         List<Ticket> due = tickets.claimUnsent(now, BATCH);
-        Map<UUID, UserSummary> reporters = users.findByIds(due.stream().map(Ticket::reporterId).toList());
+        Map<UUID, UserSummary> reporters = users.findByIds(due.stream().map(Ticket::reporterId).filter(java.util.Objects::nonNull).toList());
         for (Ticket t : due) {
             try {
                 int issue = tracker.createIssue(new NewIssue(t.id(), t.number(), t.type(), IssueText.title(t),

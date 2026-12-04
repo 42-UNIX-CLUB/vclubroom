@@ -9,5 +9,6 @@ public enum TicketType {
     REPORT,          // content or behaviour that breaks the rules
     ACCESSIBILITY,
     PRIVACY,         // access, correction or deletion of personal data
+    CANT_LOG_IN,     // E37-S06: from the sign-in page, without an account
     OTHER
 }

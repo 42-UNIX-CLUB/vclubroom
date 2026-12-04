@@ -86,7 +86,7 @@ public class UserDirectoryService implements UserDirectory {
     @Transactional(readOnly = true)
     public Optional<UserProfile> profileByLogin(String login) {
         return users.findByLoginIgnoreCase(login).map(u -> new UserProfile(u.id(), u.login(), u.displayName(),
-            u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive()));
+            u.avatarUrl(), u.isActive() ? u.bio() : null, u.createdAt(), u.isActive(), u.label()));
     }
 
     /** Settings › Profile (E24-S01): plain text, up to 500 characters; blank clears it. */
@@ -121,12 +121,12 @@ public class UserDirectoryService implements UserDirectory {
     }
 
     private static UserSummary summary(User u) {
-        return new UserSummary(u.id(), u.login(), u.displayName(), u.avatarUrl());
+        return new UserSummary(u.id(), u.login(), u.displayName(), u.avatarUrl(), u.label());
     }
 
     private MeResponse me(User u) {
         boolean setupRequired = u.isAdmin() && twoFactor.adminNeedsSetup(u.id());
         return new MeResponse(u.id(), u.login(), u.displayName(), u.email(), u.avatarUrl(),
-            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin());
+            u.provider().name(), u.isAdmin(), setupRequired, u.welcomePending(), u.ftLogin(), u.passwordMustChange());
     }
 }

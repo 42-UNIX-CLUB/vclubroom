@@ -85,7 +85,8 @@ public class MemberQueryService {
                 List<ClubRole> held = m.roleIds().stream().map(roleById::get).filter(java.util.Objects::nonNull)
                     .sorted(Comparator.comparingInt(ClubRole::position)).toList();
                 return new MemberView(user.id(), user.login(), user.displayName(), user.avatarUrl(),
-                    held.stream().anyMatch(ClubRole::isOwner), held.stream().map(MemberQueryService::view).toList(), m.joinedAt());
+                    held.stream().anyMatch(ClubRole::isOwner), held.stream().map(MemberQueryService::view).toList(), m.joinedAt(),
+                    user.label());                                                       // U-16
             })
             .filter(v -> needle.isEmpty() || v.login().toLowerCase(java.util.Locale.ROOT).contains(needle)
                 || v.displayName().toLowerCase(java.util.Locale.ROOT).contains(needle))

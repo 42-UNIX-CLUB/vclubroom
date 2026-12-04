@@ -14,7 +14,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("app.rate-limits")
 public record RateLimitProperties(@Valid Limit token, @Valid Limit tokenWrites, @Valid Limit user, @Valid Limit anonymous,
-                                  @Valid Limit sessionWrites, @Valid Limit chatMessages, @Valid Limit reports) {
+                                  @Valid Limit sessionWrites, @Valid Limit chatMessages, @Valid Limit reports, @Valid Limit passwordResets) {
 
     /** The defaults, for a group application.yml leaves out (@DefaultValue can't build a Limit from two strings). */
     public RateLimitProperties {
@@ -25,6 +25,7 @@ public record RateLimitProperties(@Valid Limit token, @Valid Limit tokenWrites, 
         sessionWrites = sessionWrites != null ? sessionWrites : new Limit(60, 1200);
         chatMessages = chatMessages != null ? chatMessages : new Limit(30, 600);
         reports = reports != null ? reports : new Limit(5, 20);
+        passwordResets = passwordResets != null ? passwordResets : new Limit(5, 20);      // E37-S03: per address
     }
 
     public record Limit(@Positive int burst, @Positive int perHour) {
