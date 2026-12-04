@@ -26,6 +26,9 @@ public enum NotificationType {
     ACCESS_TOKEN_EXPIRING(true, true),          // E20: a personal access token expires within a week
     TWO_FACTOR_RESET(true, true),               // E23: an administrator reset your second factor (not in the form)
     SIGN_IN_METHOD_CHANGED(true, true),         // E37-S01: 42 linked or unlinked, a password set, changed or removed
+    PASSWORD_RESET_LINK(false, true),           // E37-S03: the "Forgot password?" link, by email only
+    SIGN_IN_LINK(false, true),                  // E37-S06: an admin's one-time sign-in link, by email only
+    ACCESS_RESTORED(true, true),                // E37-S06: an admin restored your access
     TWO_FACTOR_LOCKOUTS(true, true),            // #376, admins: an account's code checks locked 3 times in a day
     REPORT_RECEIVED(true, false),               // E25: a report for the club's moderators, or for admins
     REPORT_HANDLED(true, false),                // E25: a report you made was handled
@@ -57,12 +60,13 @@ public enum NotificationType {
         if (n.equals("NEW_DIRECT_MESSAGE")) return Group.MESSAGES;
         if (n.startsWith("FRIEND_") || n.startsWith("COMMUNITY_")) return Group.PEOPLE;
         if (n.startsWith("SUPPORT_") || n.startsWith("ACCESS_TOKEN_") || n.startsWith("TWO_FACTOR_")
-            || n.startsWith("SIGN_IN_")) return Group.ACCOUNT;
+            || n.startsWith("SIGN_IN_") || n.startsWith("PASSWORD_") || n.startsWith("ACCESS_RESTORED")) return Group.ACCOUNT;
         return Group.CLUBS;              // clubs, joining, ownership, forum posts, reports
     }
 
     /** A security alert, always sent in-app and by email: not in the form, and no switch or stored choice turns it off. */
-    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED; }
+    public boolean locked() { return this == TWO_FACTOR_RESET || this == SIGN_IN_METHOD_CHANGED || this == PASSWORD_RESET_LINK
+        || this == SIGN_IN_LINK || this == ACCESS_RESTORED; }
 
     /** Security alerts: emailed even while the person is Busy (owner decision, 2026-12-03). */
     public boolean security() { return name().startsWith("TWO_FACTOR_") || name().startsWith("SIGN_IN_"); }

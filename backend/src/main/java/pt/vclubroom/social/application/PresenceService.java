@@ -30,6 +30,8 @@ import pt.vclubroom.social.api.Presence;
 @Service
 public class PresenceService implements Presence {
 
+    private final pt.vclubroom.realtime.api.RealtimePublisher realtime;
+
     static final Duration HEARTBEAT_TTL = Duration.ofSeconds(150);
     static final int MAX_LOOKUP = 100;
     private static final String KEY = "presence:";
@@ -44,7 +46,9 @@ public class PresenceService implements Presence {
     private final Clock clock;
 
     PresenceService(StringRedisTemplate redis, NamedParameterJdbcTemplate jdbc, Blocks blocks, pt.vclubroom.identity.api.UserDirectory users,
-                    Clock clock) {
+                    Clock clock,
+                    pt.vclubroom.realtime.api.RealtimePublisher realtime) {
+        this.realtime = realtime;
         this.users = users;
         this.redis = redis;
         this.jdbc = jdbc;
@@ -97,13 +101,49 @@ public class PresenceService implements Presence {
             throw new InvalidRequestException("STATUS_EMOJI_INVALID", "Pick one emoji.");
         }
         Instant expires = text == null && emoji == null ? null : status.expiresAt();
+        Instant busyUntil = "BUSY".equals(mode) ? busyUntil(status) : null;
         jdbc.update("""
-            insert into social.statuses (user_id, mode, text, emoji, expires_at) values (:me, :mode, :text, :emoji, :expires)
+            insert into social.statuses (user_id, mode, text, emoji, expires_at, busy_until) values (:me, :mode, :text, :emoji, :expires, :busy)
             on conflict (user_id) do update set mode = excluded.mode, text = excluded.text, emoji = excluded.emoji,
-                                                expires_at = excluded.expires_at""",
+                                                expires_at = excluded.expires_at, busy_until = excluded.busy_until""",
             new MapSqlParameterSource("me", me).addValue("mode", mode).addValue("text", text).addValue("emoji", emoji)
-                .addValue("expires", expires == null ? null : Timestamp.from(expires)));
+                .addValue("expires", expires == null ? null : Timestamp.from(expires))
+                .addValue("busy", busyUntil == null ? null : Timestamp.from(busyUntil)));
         return myStatus(me);
+    }
+
+    /** U-18: when Busy ends: from the duration (default the next 04:00 Lisbon), or the time given (null = until turned off). */
+    private Instant busyUntil(MyStatus status) {
+        String duration = status == null ? null : status.duration();
+        Instant now = clock.instant();
+        if (duration == null) {
+            return status == null || status.busyUntil() == null ? nextFourAm(now) : status.busyUntil();
+        }
+        return switch (duration) {
+            case "1H" -> now.plus(java.time.Duration.ofHours(1));
+            case "4H" -> now.plus(java.time.Duration.ofHours(4));
+            case "UNTIL_TURNED_OFF" -> null;
+            case "UNTIL_4AM" -> nextFourAm(now);
+            default -> throw new InvalidRequestException("BUSY_DURATION_INVALID", "Choose until 4 a.m., 1 hour, 4 hours or until you turn it off.");
+        };
+    }
+
+    static Instant nextFourAm(Instant now) {
+        java.time.ZoneId lisbon = java.time.ZoneId.of("Europe/Lisbon");
+        java.time.ZonedDateTime at = now.atZone(lisbon).toLocalDate().atTime(4, 0).atZone(lisbon);
+        return at.toInstant().isAfter(now) ? at.toInstant() : at.plusDays(1).toInstant();
+    }
+
+    /** U-18: Busy that has run out ends, and its owner's open tabs hear it at once (the menu and banner update). */
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelayString = "${app.presence.busy-check:PT30S}")
+    @Transactional
+    public void endExpiredBusy() {
+        List<UUID> ended = jdbc.queryForList("""
+            update social.statuses set mode = 'AUTO', busy_until = null where mode = 'BUSY' and busy_until <= :now returning user_id""",
+            new MapSqlParameterSource("now", Timestamp.from(clock.instant())), UUID.class);
+        for (UUID id : ended) {
+            realtime.toUser(id, "/queue/status", "status.changed", myStatus(id));
+        }
     }
 
     /** Presence of up to 100 people as I see them (myself included, as others see me). */
@@ -159,8 +199,9 @@ public class PresenceService implements Presence {
         if (userIds.isEmpty()) {
             return Set.of();
         }
-        return Set.copyOf(jdbc.queryForList("select user_id from social.statuses where mode = 'BUSY' and user_id in (:ids)",
-            new MapSqlParameterSource("ids", userIds), UUID.class));
+        return Set.copyOf(jdbc.queryForList(
+            "select user_id from social.statuses where mode = 'BUSY' and (busy_until is null or busy_until > :now) and user_id in (:ids)",
+            new MapSqlParameterSource("ids", userIds).addValue("now", Timestamp.from(clock.instant())), UUID.class));
     }
 
     /** Chosen statuses, with custom statuses past their expiry left out. */
@@ -170,9 +211,12 @@ public class PresenceService implements Presence {
         jdbc.query("select * from social.statuses where user_id in (:ids)", new MapSqlParameterSource("ids", ids), rs -> {
             Timestamp expires = rs.getTimestamp("expires_at");
             boolean expired = expires != null && !expires.toInstant().isAfter(now);
-            result.put(rs.getObject("user_id", UUID.class), new MyStatus(rs.getString("mode"),
+            Timestamp until = rs.getTimestamp("busy_until");
+            boolean busyOver = until != null && !until.toInstant().isAfter(now);               // U-18: even before the job runs
+            String mode = "BUSY".equals(rs.getString("mode")) && busyOver ? "AUTO" : rs.getString("mode");
+            result.put(rs.getObject("user_id", UUID.class), new MyStatus(mode,
                 expired ? null : rs.getString("text"), expired ? null : rs.getString("emoji"),
-                expired || expires == null ? null : expires.toInstant()));
+                expired || expires == null ? null : expires.toInstant(), "BUSY".equals(mode) && until != null ? until.toInstant() : null, null));
         });
         return result;
     }

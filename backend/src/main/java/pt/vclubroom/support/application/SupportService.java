@@ -61,6 +61,38 @@ public class SupportService {
         return TicketView.of(ticket);
     }
 
+    /** E37-S06: what the "I can't log in" form sends. what: LOST_42, NO_PASSWORD, FORGOT_PASSWORD or OTHER. */
+    public record CantLogIn(String fortyTwoLogin, String displayName, String email, String what, String proof) { }
+
+    /** E37-S06: an "I can't log in" ticket, without an account; three a day per email, on top of the per-address limit. */
+    @Transactional
+    public String submitCantLogIn(CantLogIn form) {
+        String email = form.email() == null ? "" : form.email().strip();
+        if (email.isEmpty() || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+") || email.length() > 320) {
+            throw new pt.vclubroom.shared.error.InvalidRequestException("EMAIL_MISSING", "Add an email so we can answer you.");
+        }
+        Instant now = clock.instant();
+        if (tickets.countByContactEmailIgnoreCaseAndCreatedAtAfter(email, now.minus(Duration.ofDays(1))) >= 3) {
+            throw new BusinessRuleException("TOO_MANY_TICKETS", "You've sent a few already. We'll answer the first one soon.");
+        }
+        String what = switch (form.what() == null ? "" : form.what()) {
+            case "LOST_42" -> "I lost access to my 42 account";
+            case "NO_PASSWORD" -> "I never set a password and 42 login doesn't work";
+            case "FORGOT_PASSWORD" -> "I forgot my password";
+            default -> "Something else";
+        };
+        String description = "What happened: " + what
+            + "\n42 login: " + trim(blankToDash(form.fortyTwoLogin()), 64)
+            + "\nClubroom display name: " + trim(blankToDash(form.displayName()), 100)
+            + "\nTo check it's them: " + trim(blankToDash(form.proof()), 2000);
+        Ticket ticket = tickets.save(Ticket.openCantLogIn(tickets.nextNumber(), "Can't log in", description, email, now));
+        return ticket.ref();
+    }
+
+    private static String blankToDash(String s) {
+        return s == null || s.isBlank() ? "-" : s.strip();
+    }
+
     @Transactional(readOnly = true)
     public List<TicketView> mine(Actor actor) {
         return tickets.findByReporterIdOrderByCreatedAtDesc(actor.userId()).stream().map(TicketView::of).toList();
