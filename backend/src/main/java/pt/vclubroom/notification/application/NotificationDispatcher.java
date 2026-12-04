@@ -77,9 +77,10 @@ public class NotificationDispatcher {
         List<Object[]> rows = new ArrayList<>();
         List<NotificationView> views = new ArrayList<>();
         List<UUID> viewRecipients = new ArrayList<>();
-        java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile
+        java.util.Set<UUID> busy = presence.busy(recipients);                 // E32-S06: Busy means no email meanwhile, but support and security
         preferences.effective(recipients, draft.type()).forEach((userId, preference) -> {
-            boolean held = !throughBusy && busy.contains(userId) && !draft.type().support();   // U-19: throughBusy
+            boolean held = !throughBusy && busy.contains(userId) && !draft.type().support()      // U-19: throughBusy;
+                && !draft.type().security() && !draft.type().locked();                             // security alerts get through
             var p = held ? new PreferenceService.Effective(preference.inApp(), false) : preference;
             if (!p.inApp() && !p.email()) {
                 return;                                                   // this person muted the type
