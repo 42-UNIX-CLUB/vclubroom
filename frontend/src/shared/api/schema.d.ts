@@ -480,6 +480,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conversations/{conversationId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["changeConversationPicture"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversationId}/description": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["describeConversation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conversations/{conversationId}/typing": {
         parameters: {
             query?: never;
@@ -3957,7 +3989,7 @@ export interface components {
         };
         CreateUploadRequest: {
             /** @enum {string} */
-            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER";
+            purpose: "POST_ATTACHMENT" | "CHAT_ATTACHMENT" | "CLUB_AVATAR" | "CLUB_BANNER" | "EVENT_COVER" | "PROFILE_BANNER" | "GROUP_PICTURE";
             fileName: string;
             contentType: string;
             /** Format: int64 */
@@ -4075,6 +4107,15 @@ export interface components {
             lastMessageAt?: string;
             /** Format: uuid */
             createdBy?: string;
+            picture?: components["schemas"]["MediaView"];
+            description?: string;
+        };
+        PictureRequest: {
+            /** Format: uuid */
+            mediaId?: string | null;
+        };
+        DescriptionRequest: {
+            description?: string;
         };
         DirectMessageView: {
             /** Format: int64 */
@@ -9195,6 +9236,58 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    changeConversationPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PictureRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    describeConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DescriptionRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

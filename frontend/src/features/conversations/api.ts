@@ -112,12 +112,17 @@ export function useStartConversation() {
   });
 }
 
-/** Group changes (E27-S03): add someone, remove someone (or myself: leave), rename. */
+/** Group changes (E27-S03): add someone, remove someone (or myself: leave), rename; E38-S04: picture, description. */
 export function useGroupAction(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (action: { kind: "add" | "remove"; userId: string } | { kind: "rename"; title: string }) => {
-      if (action.kind === "rename") {
+    mutationFn: async (action: { kind: "add" | "remove"; userId: string } | { kind: "rename"; title: string }
+      | { kind: "picture"; mediaId: string | null } | { kind: "describe"; description: string }) => {
+      if (action.kind === "picture") {
+        await api.PUT("/api/conversations/{conversationId}/picture", { params: { path: { conversationId: id } }, body: { mediaId: action.mediaId } });
+      } else if (action.kind === "describe") {
+        await api.PUT("/api/conversations/{conversationId}/description", { params: { path: { conversationId: id } }, body: { description: action.description } });
+      } else if (action.kind === "rename") {
         await api.PATCH("/api/conversations/{conversationId}", { params: { path: { conversationId: id } }, body: { title: action.title } });
       } else if (action.kind === "add") {
         await api.POST("/api/conversations/{conversationId}/participants", { params: { path: { conversationId: id } }, body: { userId: action.userId } });

@@ -50,7 +50,7 @@ export function MessagesPage() {
             return (
               <li key={c.id}>
                 <Link to={`/messages/${c.id}`} className="flex items-center gap-3 p-3 hover:bg-accent">
-                  <ClubAvatar name={name} url={c.people?.[0]?.avatarUrl} size="sm" />
+                  <ClubAvatar name={name} url={c.picture?.url ?? c.people?.[0]?.avatarUrl} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{name}</span>
                     <span className="block truncate text-sm text-muted-foreground">

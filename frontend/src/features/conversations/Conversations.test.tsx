@@ -227,6 +227,24 @@ describe("groups (E27-S03)", () => {
       { params: { path: { conversationId: "c1" } }, body: { title: "Weekend trip" } }));
   });
 
+  it("shows a group's picture and description, and lets anyone change them (E38-S04)", async () => {
+    const looked = { ...group, description: "Sunday walks", picture: { id: "p1", kind: "IMAGE", url: "https://files.example/g.png" } };
+    backend({ "/api/conversations/{conversationId}": looked, "/api/conversations/{conversationId}/messages": lines, "/api/me": me,
+      "/api/me/friends": [] });
+    renderAt("/messages/c1", [{ path: "/messages/:id", element: <ConversationPage /> }]);
+    expect(await screen.findByText("Sunday walks")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "People (3)" }));
+    const box = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(box, { target: { value: "Sunday hikes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save description" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/description",
+      { params: { path: { conversationId: "c1" } }, body: { description: "Sunday hikes" } }));
+    expect(screen.getByRole("img", { name: "The group's current picture" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("group", { name: "Picture" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.PUT).toHaveBeenCalledWith("/api/conversations/{conversationId}/picture",
+      { params: { path: { conversationId: "c1" } }, body: { mediaId: null } }));
+  });
+
   it("offers no Remove to others, and leaves after a confirmation", async () => {
     backend({ "/api/conversations/{conversationId}": { ...group, createdBy: "u-bob" }, "/api/conversations/{conversationId}/messages": lines,
       "/api/me": me, "/api/me/friends": [] });

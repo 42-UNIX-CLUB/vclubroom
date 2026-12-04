@@ -3,15 +3,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { useFriends } from "@/features/friends";
+import { MediaPicker } from "@/features/media";
 import { Button } from "@/shared/ui/button";
 import { ConfirmDialog } from "@/shared/ui/ConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/ui/dialog";
 import { Input } from "@/shared/ui/input";
+import { Textarea } from "@/shared/ui/textarea";
 import { PersonLink } from "@/shared/ui/PersonLink";
 import { type Conversation, useGroupAction } from "./api";
 
 /**
  * A group's people (E27-S03): anyone adds a friend, whoever started it removes people, anyone renames it or leaves.
+ * E38-S04: anyone sets its picture and description (each change is a line in the conversation).
  * The server checks each of these too.
  */
 export function GroupPanel({ conversation, meId }: { conversation: Conversation; meId?: string }) {
@@ -19,6 +22,8 @@ export function GroupPanel({ conversation, meId }: { conversation: Conversation;
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [title, setTitle] = useState(conversation.title ?? "");
+  const [description, setDescription] = useState(conversation.description ?? "");
+  const [pickerKey, setPickerKey] = useState(0);
   const act = useGroupAction(id);
   const { data: friends } = useFriends();
   const navigate = useNavigate();
@@ -35,13 +40,39 @@ export function GroupPanel({ conversation, meId }: { conversation: Conversation;
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>People in this group</DialogTitle>
-            <DialogDescription>New people see the conversation from when they're added.</DialogDescription>
+            <DialogTitle>About this group</DialogTitle>
+            <DialogDescription>Everyone in it sees changes here. New people see the conversation from when they're added.</DialogDescription>
           </DialogHeader>
           <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); run({ kind: "rename", title }, "Group renamed."); }}>
             <Input aria-label="Group name" placeholder="Group name" maxLength={80} value={title} onChange={(e) => setTitle(e.target.value)} />
             <Button type="submit" variant="outline" disabled={act.isPending || title === (conversation.title ?? "")}>Rename</Button>
           </form>
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); run({ kind: "describe", description }, description.trim() ? "Description saved." : "Description removed."); }}>
+            <Textarea aria-label="Description" placeholder="What's this group for?" rows={2} maxLength={200} className="resize-none"
+                      value={description} onChange={(e) => setDescription(e.target.value)} />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground" aria-live="polite">{description.length}/200</span>
+              <Button type="submit" variant="outline" size="sm" disabled={act.isPending || description === (conversation.description ?? "")}>Save description</Button>
+            </div>
+          </form>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium">Picture</legend>
+            {conversation.picture?.url && (
+              <div className="flex items-center gap-3">
+                <img src={conversation.picture.url} alt="The group's current picture" className="size-12 rounded-full object-cover" />
+                <Button type="button" variant="outline" size="sm" disabled={act.isPending}
+                        onClick={() => run({ kind: "picture", mediaId: null }, "Picture removed.")}>Remove</Button>
+              </div>
+            )}
+            <MediaPicker key={pickerKey} purpose="GROUP_PICTURE" accept="image/*" max={1}
+                         onChange={(ids) => {
+                           if (!ids[0]) return;
+                           act.mutate({ kind: "picture", mediaId: ids[0] }, {
+                             onSuccess: () => { toast.success("Picture changed."); setPickerKey((k) => k + 1); },
+                             onError: (e) => toast.error(e.message),
+                           });
+                         }} />
+          </fieldset>
           <ul aria-label="People" className="divide-y rounded-lg border">
             <li className="p-3 text-sm">You{creator && " · started it"}</li>
             {people.map((p) => (

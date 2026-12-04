@@ -10,7 +10,8 @@ public enum MediaPurpose {
     CLUB_AVATAR(true, EnumSet.of(MediaKind.IMAGE)),
     CLUB_BANNER(true, EnumSet.of(MediaKind.IMAGE)),
     EVENT_COVER(true, EnumSet.of(MediaKind.IMAGE)),
-    PROFILE_BANNER(true, EnumSet.of(MediaKind.IMAGE));          // E32-S09
+    PROFILE_BANNER(true, EnumSet.of(MediaKind.IMAGE)),          // E32-S09
+    GROUP_PICTURE(false, EnumSet.of(MediaKind.IMAGE));          // E38-S04: private, only the group's people
 
     private final boolean publicAccess;
     private final Set<MediaKind> allowedKinds;
