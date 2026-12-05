@@ -33,6 +33,8 @@ function backend(count: number) {
  * give it room. A passing test still moves on as soon as the bell shows what it should.
  */
 const underLoad = { timeout: 10_000 };
+/** Room for those waits inside the test, past Vitest's default 5 s per test. */
+const testUnderLoad = 30_000;
 
 function renderBell(queryClient = new QueryClient()) {
   const router = createMemoryRouter([
@@ -62,7 +64,7 @@ describe("NotificationBell", () => {
     expect(queryClient.isFetching({ queryKey: notificationKeys.unreadCount })).toBe(1);
     await act(() => queryClient.refetchQueries({ queryKey: notificationKeys.unreadCount }, { cancelRefetch: false }));
     expect(await screen.findByRole("button", { name: "Notifications, 2 unread" }, underLoad)).toBeTruthy();
-  });
+  }, testUnderLoad);
 
   it("opens a notification: marks it read and goes to its target", async () => {
     backend(1);
@@ -73,5 +75,5 @@ describe("NotificationBell", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/posts/p1"));
     expect(api.POST).toHaveBeenCalledWith("/api/notifications/{notificationId}/read", { params: { path: { notificationId: "n1" } } });
-  });
+  }, testUnderLoad);
 });
