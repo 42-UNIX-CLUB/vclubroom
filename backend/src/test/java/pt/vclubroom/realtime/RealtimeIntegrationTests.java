@@ -17,7 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -28,7 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.converter.ByteArrayMessageConverter;
 import org.springframework.messaging.converter.CompositeMessageConverter;
-import org.springframework.messaging.converter.MappingJackson2MessageConverter;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
@@ -66,6 +67,7 @@ import pt.vclubroom.space.persistence.SpaceRepository;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = "app.realtime.access-recheck-interval=PT0S")              // every push checks access again
+@AutoConfigureTestRestTemplate
 @Import(TestcontainersConfiguration.class)
 class RealtimeIntegrationTests {
 
@@ -135,13 +137,17 @@ class RealtimeIntegrationTests {
 
     /** Logs in like the SPA: the CSRF cookie first, then POST /api/auth/login; returns the SESSION cookie. */
     private String sessionOf(User user) {
-        ResponseEntity<Void> csrf = rest.getForEntity("/api/auth/csrf", Void.class);
+        // A fresh browser tab: no cookies kept between calls (Boot 4's TestRestTemplate keeps them).
+        org.springframework.web.client.RestTemplate tab =
+            new org.springframework.web.client.RestTemplate(new org.springframework.http.client.SimpleClientHttpRequestFactory());
+        String base = "http://localhost:" + port;
+        ResponseEntity<Void> csrf = tab.getForEntity(base + "/api/auth/csrf", Void.class);
         String xsrf = cookie(csrf, "XSRF-TOKEN");
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.add("X-XSRF-TOKEN", xsrf);
         headers.add(HttpHeaders.COOKIE, "XSRF-TOKEN=" + xsrf);
-        ResponseEntity<String> login = rest.exchange("/api/auth/login", HttpMethod.POST,
+        ResponseEntity<String> login = tab.exchange(base + "/api/auth/login", HttpMethod.POST,
             new HttpEntity<>("{\"username\":\"" + user.login() + "\",\"password\":\"secret\"}", headers), String.class);
         assertThat(login.getStatusCode().is2xxSuccessful()).as(login.getBody()).isTrue();
         return cookie(login, "SESSION");
@@ -198,7 +204,7 @@ class RealtimeIntegrationTests {
 
     private Tab connect(String session, String origin) throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
-        client.setMessageConverter(new CompositeMessageConverter(List.of(new MappingJackson2MessageConverter(), new ByteArrayMessageConverter())));
+        client.setMessageConverter(new CompositeMessageConverter(List.of(new JacksonJsonMessageConverter(), new ByteArrayMessageConverter())));
         WebSocketHttpHeaders handshake = new WebSocketHttpHeaders();
         handshake.setOrigin(origin);
         if (session != null) {

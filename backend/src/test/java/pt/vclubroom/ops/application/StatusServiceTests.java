@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.actuate.health.HealthEndpoint;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpoint;
 import pt.vclubroom.media.api.StorageProbe;
 import pt.vclubroom.notification.api.EmailBacklog;
 import pt.vclubroom.notification.api.EmailOutbox;

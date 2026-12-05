@@ -1,7 +1,7 @@
 package pt.vclubroom.notification.application;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -102,7 +102,7 @@ public class NotificationDispatcher {
     private String toJson(Map<String, Object> data) {
         try {
             return objectMapper.writeValueAsString(data == null ? Map.of() : data);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalArgumentException("Notification data not serializable", e);
         }
     }

@@ -1,7 +1,7 @@
 package pt.vclubroom.realtime.infrastructure;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import org.slf4j.Logger;
@@ -39,7 +39,7 @@ class RedisRealtimeRelay implements MessageListener {
             } else {
                 messagingTemplate.convertAndSend(destination, envelope);
             }
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             log.warn("Dropping malformed realtime message", e);                // best effort by design
         }
     }

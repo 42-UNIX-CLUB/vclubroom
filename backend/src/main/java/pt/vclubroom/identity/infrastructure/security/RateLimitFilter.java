@@ -94,7 +94,7 @@ final class RateLimitFilter extends OncePerRequestFilter {
     }
 
     /**
-     * /api/public without logging in, per IP (the proxy passes the visitor's, application.yml forward-headers-strategy).
+     * /api/public without logging in, per IP (the proxy passes the visitor's, application.yml server.request.header.forwarded.strategy).
      * Not from this machine: local development and the backend's own calls.
      */
     static RateLimitFilter forAnonymous(RateLimiter limiter, TokenErrors errors, RateLimitProperties limits) {
